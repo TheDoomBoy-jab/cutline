@@ -1,11 +1,75 @@
 {
-  "brand":"Pattern Atlas",
-  "networks":[{"name":"pattern_atlas","front_man":"pattern_librarian","hocon":"./pattern_atlas.network.json","description":"Explore public narrative structures for short videos.","tags":["public-patterns","agentified-website"],"sample_queries":["Which patterns are available?","What are the beats of Mystery to Reveal?","Do these templates guarantee more views?"]}],
-  "llm_router":{"base_url":"https://api.otari.ai/api/v1","mock":false,"byok_router":"https://api.otari.ai/api/v1"},
-  "allowed_peers":[],"peer_policy":{"mode":"closed","deny_origins":[],"note":"Public pattern reads only."},
-  "agent_mcp":{"protocol":"nsdeploy-agent-mcp/v1","network":"pattern_atlas","front_man":"pattern_librarian","available":false,"reason":"Static site; no public MCP facade."},
-  "theme":{"primary":"#314816"},
-  "linking":{"protocol":"nsdeploy-link/v1","exports":[{"network":"pattern_atlas","front_man":"pattern_librarian","aliases":["pattern_atlas","pattern_librarian"],"url":"pattern_atlas"}],"imports":[],"link_updates":{"mode":"browser-local"}},
-  "deployment":{"mode":"static","self_contained_runtime":true,"browser_mock":false,"direct_byok":true,"direct_mcp_requires_cors":true,"public_mcp_facade":false},
-  "actions":{"version":1,"module":"./site-actions.js","bridge":"./bridge/action-bridge.html","agentTools":["list_patterns"]}
+  "brand": "Pattern Atlas",
+  "networks": [
+    {
+      "name": "pattern_atlas",
+      "front_man": "pattern_librarian",
+      "hocon": "./pattern_atlas.network.json",
+      "description": "Explore public narrative structures for short videos.",
+      "tags": [
+        "public-patterns",
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "Which patterns are available?",
+        "What are the beats of Mystery to Reveal?",
+        "Do these templates guarantee more views?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "byok_router": "https://api.otari.ai/api/v1",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Public pattern reads only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "pattern_atlas",
+    "front_man": "pattern_librarian",
+    "available": false,
+    "reason": "Static site; no public MCP facade."
+  },
+  "theme": {
+    "primary": "#314816"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "pattern_atlas",
+        "front_man": "pattern_librarian",
+        "aliases": [
+          "pattern_atlas",
+          "pattern_librarian"
+        ],
+        "url": "pattern_atlas"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "list_patterns"
+    ]
+  }
 }

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readEditorialState} from '../creator-studio/editorial-state.js';
+const input={niche:'education',goal:'teach',canon:'unpublished secret',shareCanon:false,title:'A better opening',cover:{width:1080,height:1920},safeInset:12};
+test('private canon stays out of model tool result unless explicitly shared',()=>{const result=readEditorialState(input);assert.equal(result.canon,null);assert.ok(!JSON.stringify(result).includes('unpublished secret'));assert.equal(readEditorialState({...input,shareCanon:true}).canon,input.canon)});
+test('cover evidence reflects supplied dimensions and title',()=>{const result=readEditorialState(input);assert.equal(result.cover.titleWords,3);assert.deepEqual(result.cover.dimensions,input.cover);assert.equal(result.cover.safeInsetPercent,12)});

@@ -1,0 +1,21 @@
+.verdict-panel { margin-top: 22px; background: #ffdc23; padding: clamp(20px,3vw,38px); }
+.verdict-panel h2 { font-family: Impact, Haettenschweiler, "Arial Black", sans-serif; font-size: clamp(30px,4vw,60px); margin: .25em 0; }
+.verdict-detail { font-size: 1.2rem; max-width: 65ch; }
+.verdict-action { font-weight: 700; }
+.verdict-seek { margin-top: 12px; }
+.verdict-seek[hidden] { display: none; }
+.opening-signals { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 10px; }
+.opening-signal { border-top: 2px solid #181716; padding: 10px 0; display: grid; gap: 4px; }
+.opening-signal span { font-size: 1.5rem; font-weight: 800; }
+.opening-signal small { font-size: .875rem; }
+.telemetry-strip { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; margin: 14px 0 18px; }
+.telemetry-chip { border: 1.5px solid #181716; background: #fffaf0; padding: 10px 12px; display: grid; gap: 3px; }
+.telemetry-chip span { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+.telemetry-chip strong { font-size: 1.25rem; }
+.provenance-panel { margin-top: 22px; }
+.provenance-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 12px; margin: 12px 0; }
+.provenance-card { border-top: 2px solid #181716; padding: 10px 0; display: grid; gap: 4px; }
+.policy-bars { display: grid; gap: 8px; margin: 12px 0; }
+.policy-row { display: grid; grid-template-columns: 120px 1fr 90px; gap: 10px; align-items: center; font-size: .85rem; }
+.policy-track { height: 12px; border: 1.5px solid #181716; background: #fffaf0; }
+.policy-fill { height: 100%; background: #c9ee69; }

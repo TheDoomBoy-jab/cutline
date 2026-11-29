@@ -29,11 +29,32 @@ export async function analyzeAudio(file) {
 export async function analyzeFrames(video, duration, onProgress = () => {}) {
   const canvas=document.createElement('canvas');canvas.width=48;canvas.height=48;const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const times=[];const step=Math.max(.35,duration/110);for(let t=0;t<duration;t+=step)times.push(t);
-  const cuts=[];let previous=null;for(let i=0;i<times.length;i++){
+  const cuts=[],motion=[];let previous=null;for(let i=0;i<times.length;i++){
     await seek(video,times[i]);ctx.drawImage(video,0,0,48,48);const data=ctx.getImageData(0,0,48,48).data;const current=new Uint8Array(48*48);for(let p=0;p<current.length;p++){const j=p*4;current[p]=(data[j]*.21+data[j+1]*.72+data[j+2]*.07)|0}
-    if(previous){let difference=0;for(let p=0;p<current.length;p++)difference+=Math.abs(current[p]-previous[p]);difference/=current.length;if(difference>24)cuts.push({at:times[i],difference:Math.round(difference)})}previous=current;onProgress(Math.round((i+1)/times.length*100));
-  }return {cuts,sampleInterval:step};
+    if(previous){let difference=0;for(let p=0;p<current.length;p++)difference+=Math.abs(current[p]-previous[p]);difference/=current.length;motion.push({at:times[i],difference});if(difference>24)cuts.push({at:times[i],difference:Math.round(difference)})}previous=current;onProgress(Math.round((i+1)/times.length*100));
+  }return {cuts,motion,sampleInterval:step};
 }
-function seek(video,time){return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{cleanup();reject(new Error('Video seeking timed out'))},8000);const cleanup=()=>{clearTimeout(timeout);video.removeEventListener('seeked',done);video.removeEventListener('error',failed)};const done=()=>{cleanup();resolve()};const failed=()=>{cleanup();reject(new Error('Video could not be decoded'))};video.addEventListener('seeked',done,{once:true});video.addEventListener('error',failed,{once:true});video.currentTime=Math.min(time,Math.max(0,video.duration-.01))})}
+function seek(video,time){if(Math.abs(video.currentTime-time)<.001&&video.readyState>=2)return Promise.resolve();return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{cleanup();reject(new Error('Video seeking timed out'))},8000);const cleanup=()=>{clearTimeout(timeout);video.removeEventListener('seeked',done);video.removeEventListener('error',failed)};const done=()=>{cleanup();resolve()};const failed=()=>{cleanup();reject(new Error('Video could not be decoded'))};video.addEventListener('seeked',done,{once:true});video.addEventListener('error',failed,{once:true});video.currentTime=Math.min(time,Math.max(0,video.duration-.01))})}
 
 export function findingsFrom({audio,frames,duration}){const out=[];if(audio){const opening=audio.silent.find(s=>s.start<.1);if(opening&&opening.end>=.5)out.push({at:0,title:'Opening audio gap',detail:`Audio remains quiet for ${opening.end.toFixed(2)}s. Consider beginning closer to the first sound.`,source:'WebAudio'});for(const gap of audio.silent.filter(s=>s.start>.1&&s.end-s.start>=1).slice(0,5))out.push({at:gap.start,title:'Long quiet interval',detail:`A ${(gap.end-gap.start).toFixed(2)}s quiet interval may be intentional; review its visual context.`,source:'WebAudio'});if(audio.clipped>0)out.push({at:0,title:'Possible clipped audio',detail:`${audio.clipped} samples reached full scale. Listen for distortion.`,source:'WebAudio'})}if(frames){const points=[0,...frames.cuts.map(c=>c.at),duration];for(let i=1;i<points.length;i++){const gap=points[i]-points[i-1];if(gap>=4)out.push({at:points[i-1],title:'Long stretch without a detected cut',detail:`No strong frame change detected for ${gap.toFixed(1)}s. Camera movement may still be present.`,source:'Frame sampling'})}if(frames.cuts.length===0)out.push({at:0,title:'No detected scene changes',detail:'The sampled frames showed no strong scene boundary. This is a heuristic, not a judgment of quality.',source:'Frame sampling'})}return out.sort((a,b)=>a.at-b.at)}
+
+export function summarizeTelemetry({audio,frames,duration}){
+  if(!Number.isFinite(duration)||duration<=0)return null;
+  const cuts=frames?.cuts??[];
+  const points=[0,...cuts.map(c=>c.at).filter(t=>t>0&&t<duration),duration];
+  const shots=[];
+  for(let i=1;i<points.length;i++)shots.push(points[i]-points[i-1]);
+  shots.sort((a,b)=>a-b);
+  const medianShotSeconds=shots.length?shots[Math.floor(shots.length/2)]:duration;
+  const maxStaticSeconds=shots.length?shots[shots.length-1]:duration;
+  const peakDbfs=audio&&audio.peak>0?Number((20*Math.log10(audio.peak)).toFixed(1)):null;
+  const cutsPer10s=Number(((cuts.length/duration)*10).toFixed(2));
+  const bucketSeconds=Math.max(2,Math.min(5,duration/6));
+  const cadence=[];
+  for(let start=0;start<duration;start+=bucketSeconds){
+    const end=Math.min(duration,start+bucketSeconds);
+    const count=cuts.filter(c=>c.at>=start&&c.at<end).length;
+    cadence.push({at:start,end,count});
+  }
+  return {medianShotSeconds:Number(medianShotSeconds.toFixed(2)),maxStaticSeconds:Number(maxStaticSeconds.toFixed(2)),peakDbfs,cutsPer10s,cadence};
+}

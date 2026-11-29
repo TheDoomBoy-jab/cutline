@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {validatePeerRequest} from '../creator-studio/privacy.js';
+const config={peerNetworkUrl:'http://localhost:8089/pattern_atlas',maxDurationSeconds:180,niches:['education'],goals:['teach'],arcs:['before-after']};
+const payload={niche:'education',duration_seconds:30,goal:'teach',desired_arc:'before-after'};
+test('allows only configured peer and approved public categories',()=>{const info={kind:'network',peerOrigin:'localhost:8089',requestText:JSON.stringify(payload)};assert.deepEqual(validatePeerRequest(info,config),payload);assert.equal(validatePeerRequest({...info,peerOrigin:'evil.example'},config),null);assert.equal(validatePeerRequest({...info,requestText:JSON.stringify({...payload,script:'secret'})},config),null);assert.equal(validatePeerRequest({...info,requestText:JSON.stringify({...payload,niche:'private draft text'})},config),null)});

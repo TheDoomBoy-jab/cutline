@@ -1,0 +1,24 @@
+{
+  "peerNetworkUrl": "https://pattern-atlas-omega.vercel.app/pattern_atlas",
+  "providerUrl": "https://api.otari.ai/api/v1",
+  "model": "alibaba/qwen3.8-flash",
+  "maxDurationSeconds": 180,
+  "niches": [
+    "education",
+    "technology",
+    "fitness",
+    "cooking",
+    "lifestyle"
+  ],
+  "goals": [
+    "explain",
+    "demonstrate",
+    "entertain",
+    "teach"
+  ],
+  "arcs": [
+    "mystery-to-reveal",
+    "before-after",
+    "challenge-result"
+  ]
+}

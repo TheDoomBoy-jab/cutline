@@ -1,0 +1,3 @@
+Pinned browser encoder packages from npm: @ffmpeg/ffmpeg 0.12.15 (MIT), @ffmpeg/core 0.12.10 (FFmpeg GPL build).
+Upstream source and build instructions: https://github.com/ffmpegwasm/ffmpeg.wasm and https://github.com/ffmpegwasm/ffmpeg.wasm/tree/main/build
+Review redistribution obligations before distributing this bundled GPL encoder.

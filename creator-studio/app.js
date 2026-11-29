@@ -1,22 +1,93 @@
+import {setupEditor} from './editor.js';
+import {assessOpening} from './opening-analysis.js';
+import {createOutcomeRecord} from './outcome-record.js';
+import {setupLearning} from './learning-ui.js';
+import {creatorVerdict} from './creator-verdict.js';
 import {patterns} from './catalog.js';
-import {analyzeAudio,analyzeFrames,findingsFrom} from './analyzer.js';
+import {analyzeAudio,analyzeFrames,findingsFrom,summarizeTelemetry} from './analyzer.js';
+import {inspectMediaProvenance,classifyPacingStyle} from './provenance.js';
 import {setupHistory} from './history-ui.js';
+import {setupProject} from './project.js';
+import {readEditorialState} from './editorial-state.js';
+import {getReceipts} from './receipts.js';
 const $=s=>document.querySelector(s);
-const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null};
-export function getAgentTimelineState(){return {analysedRealVideo:Boolean(state.file&&state.frames),illustrativeSample:Boolean(state.sample&&!state.file),durationSeconds:state.duration,findings:state.findings.map(({at,title,detail,source})=>({at,title,detail,source})),audio:state.audio?{silent:state.audio.silent,peaks:state.audio.peaks,clipped:state.audio.clipped}:null,detectedCuts:state.frames?.cuts??[]}}
+const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
+export function getEditorialState(){return readEditorialState({niche:$('#niche').value,goal:$('#goal').value,canon:$('#canon-input').value,shareCanon:$('#share-canon').checked,title:$('#cover-title').value,cover:state.cover?{width:state.cover.width,height:state.cover.height}:null,safeInset:Number($('#inset').value)})}
+export function getAgentTimelineState(){return {analysedRealVideo:Boolean(state.file&&state.frames),illustrativeSample:Boolean(state.sample&&!state.file),durationSeconds:state.duration,findings:state.findings.map(({at,title,detail,source})=>({at,title,detail,source})),audio:state.audio?{silent:state.audio.silent,peaks:state.audio.peaks,clipped:state.audio.clipped}:null,detectedCuts:state.frames?.cuts??[],telemetry:summarizeTelemetry(state),pacingStyle:classifyPacingStyle(state),provenance:state.provenance}}
 const video=$('#video'),status=$('#status');
 setupHistory(state,$);
+setupLearning();
+setupProject($);
+const editor=setupEditor(state,video);
+const verdictPanel=document.createElement('section');
+verdictPanel.className='panel verdict-panel';
+verdictPanel.innerHTML='<p class="eyebrow">EDITORIAL REVIEW</p><h2></h2><p class="verdict-detail"></p><p class="verdict-action"></p><button class="button verdict-seek" hidden>Watch this moment</button>';
+document.querySelector('#metrics').before(verdictPanel);
+function renderVerdict(){
+  const verdict=creatorVerdict(state);
+  verdictPanel.querySelector('h2').textContent=verdict.headline;
+  verdictPanel.querySelector('.verdict-detail').textContent=verdict.detail;
+  verdictPanel.querySelector('.verdict-action').textContent=verdict.action;
+  const seek=verdictPanel.querySelector('.verdict-seek');seek.hidden=!state.file||verdict.at===undefined;
+  seek.onclick=()=>{video.currentTime=verdict.at;video.scrollIntoView({block:'center'})};
+}
+renderVerdict();
+document.addEventListener('cutline-analysis-updated',renderVerdict);
+const openingPanel=document.createElement('section');
+openingPanel.className='panel opening-panel';
+openingPanel.innerHTML='<h2>First three seconds</h2><p class="opening-verdict">Analyze a video to see the measured opening signals.</p><div class="opening-signals"></div><p class="muted">Editorial observations only. Retention probability needs measured viewer outcomes.</p>';
+document.querySelector('.editor').after(openingPanel);
+function renderOpening(){
+  const result=assessOpening(state);
+  openingPanel.querySelector('.opening-verdict').textContent=result?.assessment??'Analyze a video to see the measured opening signals.';
+  const signals=openingPanel.querySelector('.opening-signals');signals.replaceChildren();
+  for(const signal of result?.signals??[]){const row=document.createElement('div');row.className='opening-signal';const label=document.createElement('strong');label.textContent=signal.label;const value=document.createElement('span');value.textContent=signal.value;const note=document.createElement('small');note.textContent=signal.observation;row.append(label,value,note);signals.append(row)}
+}
+renderOpening();
+document.addEventListener('cutline-analysis-updated',renderOpening);
+const provenancePanel=document.createElement('section');
+provenancePanel.className='panel provenance-panel';
+provenancePanel.innerHTML='<h2>Pacing archetype &amp; container provenance</h2><div class="provenance-grid"><div class="provenance-card"><strong>Measured pacing style</strong><span class="style-value">Analyze a video to classify pacing.</span><small class="style-note muted"></small></div><div class="provenance-card"><strong>Container metadata / AI tags</strong><span class="prov-status">Load a local video to inspect headers.</span><small class="prov-detail muted"></small></div></div><p class="small muted">Container inspection runs locally on header/footer bytes and cannot detect stripped or unlabelled AI media.</p>';
+openingPanel.after(provenancePanel);
+function renderProvenance(){
+  const style=classifyPacingStyle(state);
+  provenancePanel.querySelector('.style-value').textContent=style?style.style:'Analyze a video to classify pacing.';
+  provenancePanel.querySelector('.style-note').textContent=style?style.rationale:'';
+  const prov=state.provenance;
+  provenancePanel.querySelector('.prov-status').textContent=prov?`${prov.status}${prov.c2paPresent?' · C2PA present':''}`:state.sample?'Illustrative sample (no file container)':'Load a local video to inspect headers.';
+  provenancePanel.querySelector('.prov-detail').textContent=prov?prov.summary:'';
+}
+renderProvenance();
+document.addEventListener('cutline-analysis-updated',renderProvenance);
+$('#export').addEventListener('click',event=>{event.stopImmediatePropagation();const createdAt=new Date().toISOString();const editPlan=editor.getPlan();const opening=assessOpening(state);const report={schema:'cutline-preflight/v0.5',editPlan,createdAt,opening,telemetry:summarizeTelemetry(state),pacingStyle:classifyPacingStyle(state),provenance:state.provenance,learningRecord:state.file&&opening?createOutcomeRecord({sourceId:state.file.name+':'+state.file.size,analyzedAt:createdAt,editPlan,opening}):null,editorial:getEditorialState(),timeline:getAgentTimelineState(),pattern:patterns.find(p=>p.id===$('#format-select').value),privacy:{receipts:getReceipts(),videoUploaded:false,peerRequestsApproved:getReceipts().filter(r=>r.decision==='allow').length}};const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='cutline-preflight.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},true);
 function setStatus(message){status.textContent=message}
 function formatTime(seconds){const m=Math.floor(seconds/60),s=(seconds%60).toFixed(1).padStart(4,'0');return `${m}:${s}`}
-document.querySelectorAll('[data-stage]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-stage]').forEach(x=>x.classList.toggle('active',x===button));document.querySelectorAll('.stage').forEach(x=>x.classList.toggle('active',x.id===button.dataset.stage));if(button.dataset.stage==='cover')drawCovers()}));
-function loadVideo(file){if(!file.type.startsWith('video/')){setStatus('Choose a video file.');return}if(file.size>250*1024*1024){setStatus('This first version supports videos up to 250 MB.');return}if(state.objectURL)URL.revokeObjectURL(state.objectURL);state.file=file;state.objectURL=URL.createObjectURL(file);video.src=state.objectURL;state.audio=state.frames=null;state.findings=[];renderFindings();$('#analyze').disabled=false;$('#capture').disabled=false;setStatus(`Loaded ${file.name}. The file remains on this device.`)}
+const stageButtons = document.querySelectorAll('[data-stage]');
+for (const button of stageButtons) {
+  button.addEventListener('click', () => {
+    for (const other of stageButtons) {
+      other.classList.toggle('active', other === button);
+      other.setAttribute('aria-pressed', String(other === button));
+    }
+    const target = document.getElementById(button.dataset.stage);
+    for (const panel of document.querySelectorAll('.stage')) {
+      panel.classList.toggle('active', panel === target);
+    }
+    if (target.id === 'cover') drawCovers();
+    const heading = target.querySelector('h2');
+    heading.tabIndex = -1;
+    heading.focus({preventScroll: true});
+    target.scrollIntoView({block: 'start'});
+  });
+}
+async function loadVideo(file){if(!file.type.startsWith('video/')){setStatus('Choose a video file.');return}if(file.size>250*1024*1024){setStatus('This first version supports videos up to 250 MB.');return}if(state.objectURL)URL.revokeObjectURL(state.objectURL);state.sample=false;state.duration=0;state.file=file;state.objectURL=URL.createObjectURL(file);video.src=state.objectURL;state.audio=state.frames=null;state.findings=[];state.provenance=null;renderFindings();$('#analyze').disabled=false;$('#capture').disabled=false;setStatus(`Loaded ${file.name}. The file remains on this device.`);try{state.provenance=await inspectMediaProvenance(file);renderProvenance()}catch{}}
 $('#video-file').addEventListener('change',e=>{if(e.target.files[0])loadVideo(e.target.files[0])});video.addEventListener('loadedmetadata',()=>{state.duration=video.duration;setStatus(`Ready: ${formatTime(state.duration)}. Video stays in this browser.`)});
+$('#load-sample').addEventListener('click',()=>{video.pause();video.removeAttribute('src');video.load();if(state.objectURL)URL.revokeObjectURL(state.objectURL);state.file=null;state.objectURL=null;state.provenance=null;$('#analyze').disabled=true},true);
 $('#load-sample').addEventListener('click',()=>{state.sample=true;$('#canon-input').value='Episode 1: The green sticky note marks the workflow bottleneck. Open thread: can we remove the second manual review? Recurring line: “one less click.”';state.duration=24;state.audio={silent:[{start:0,end:.8},{start:13.2,end:14.4}],peaks:[2.1,5.5,9.9,16.2,20.4],peak:.74,clipped:0};state.frames={cuts:[{at:3.4},{at:6.1},{at:9.8},{at:14.2},{at:18.4},{at:21.7}],sampleInterval:.35};state.findings=findingsFrom(state);renderFindings();renderCanon();setStatus('Illustrative sample loaded. Its measurements are fixture data; load your own video for real analysis.');$('#capture').disabled=true});
-$('#analyze').addEventListener('click',async()=>{if(!state.file)return;const button=$('#analyze');button.disabled=true;setStatus('Reading video locally…');try{if(!Number.isFinite(video.duration)||video.duration<=0)throw Error('Video duration is unavailable');state.duration=video.duration;try{state.audio=await analyzeAudio(state.file)}catch(error){state.audio=null;setStatus(`Audio decoding unavailable (${error.message}); continuing with video frames.`)}video.pause();const position=video.currentTime;state.frames=await analyzeFrames(video,state.duration,p=>setStatus(`Sampling frames locally: ${p}%`));video.currentTime=position;state.findings=findingsFrom(state);renderFindings();setStatus(`Analysis complete: ${state.findings.length} review points. The video was not uploaded.`)}catch(error){setStatus(`Analysis stopped: ${error.message}`)}finally{button.disabled=false}});
-function renderFindings(){const root=$('#findings');root.replaceChildren();root.classList.toggle('empty',!state.findings.length);$('#finding-count').textContent=`${state.findings.length} signals`;if(!state.findings.length){root.textContent='Measurements appear here after analysis.'}for(const f of state.findings){const item=document.createElement('article');item.className='finding';const time=document.createElement('time');time.textContent=formatTime(f.at)+' · '+f.source;const title=document.createElement('b');title.textContent=f.title;const detail=document.createElement('p');detail.textContent=f.detail;item.append(time,title,detail);root.append(item)}const metrics=$('#metrics');metrics.replaceChildren();if(state.duration){const values=[['Duration',formatTime(state.duration)],['Detected cuts',state.frames?.cuts.length??'—'],['Audio peaks',state.audio?.peaks.length??'—'],['Review points',state.findings.length]];for(const[label,value]of values){const card=document.createElement('div');card.className='metric';const strong=document.createElement('strong');strong.textContent=value;const span=document.createElement('span');span.textContent=label;card.append(strong,span);metrics.append(card)}}}
+$('#analyze').addEventListener('click',async()=>{if(!state.file)return;const button=$('#analyze');$('#video-file').disabled=true;$('#load-sample').disabled=true;button.disabled=true;state.analyzing=true;state.audio=null;state.frames=null;state.findings=[];renderFindings();setStatus('Reading video locally…');try{if(!Number.isFinite(video.duration)||video.duration<=0)throw Error('Video duration is unavailable');state.duration=video.duration;try{state.audio=await analyzeAudio(state.file)}catch(error){state.audio=null;setStatus(`Audio decoding unavailable (${error.message}); continuing with video frames.`)}video.pause();const position=video.currentTime;state.frames=await analyzeFrames(video,state.duration,p=>setStatus(`Sampling frames locally: ${p}%`));video.currentTime=position;state.findings=findingsFrom(state);renderFindings();setStatus(`Analysis complete: ${state.findings.length} review points. The video was not uploaded.`)}catch(error){setStatus(`Analysis stopped: ${error.message}`)}finally{state.analyzing=false;editor.refresh();button.disabled=false;$('#video-file').disabled=false;$('#load-sample').disabled=false}});
+function renderFindings(){editor.refresh();const root=$('#findings');root.replaceChildren();root.classList.toggle('empty',!state.findings.length);$('#finding-count').textContent=`${state.findings.length} signals`;if(!state.findings.length){root.textContent='Measurements appear here after analysis.'}for(const f of state.findings){const item=document.createElement('article');item.className='finding';const time=document.createElement('time');time.textContent=formatTime(f.at)+' · '+f.source;const title=document.createElement('b');title.textContent=f.title;const detail=document.createElement('p');detail.textContent=f.detail;item.append(time,title,detail);root.append(item)}const metrics=$('#metrics');metrics.replaceChildren();if(state.duration){const values=[['Duration',formatTime(state.duration)],['Detected cuts',state.frames?.cuts.length??'—'],['Audio peaks',state.audio?.peaks.length??'—'],['Review points',state.findings.length]];for(const[label,value]of values){const card=document.createElement('div');card.className='metric';const strong=document.createElement('strong');strong.textContent=value;const span=document.createElement('span');span.textContent=label;card.append(strong,span);metrics.append(card)}}}
 $('#inset').addEventListener('input',e=>{$('.safe-overlay').style.inset=e.target.value+'%';$('#inset-value').textContent=e.target.value+'%'});
 const select=$('#format-select');for(const p of patterns){const option=document.createElement('option');option.value=p.id;option.textContent=p.name;select.append(option)}select.addEventListener('change',renderPattern);function renderPattern(){const p=patterns.find(x=>x.id===select.value);const root=$('#format-details');root.replaceChildren();const desc=document.createElement('p');desc.textContent=p.description;root.append(desc);for(const b of p.beats){const row=document.createElement('div');row.className='beat';const at=document.createElement('span');at.textContent=`${Math.round(b.at*100)}%`;const label=document.createElement('strong');label.textContent=b.label;row.append(at,label);root.append(row)}}renderPattern();
 function renderCanon(){const notes=$('#canon-input').value.trim(),root=$('#canon-checks');root.replaceChildren();for(const s of [notes?'Private notes present; review which details may be published.':'Add a past episode or recurring element.',notes.toLowerCase().includes('open thread')?'An unresolved thread is noted.':'Mark an unresolved question for a future episode.', 'A new viewer should understand the video without prior episodes.']){const div=document.createElement('div');div.textContent=s;root.append(div)}}$('#canon-input').addEventListener('input',renderCanon);renderCanon();
 $('#capture').addEventListener('click',()=>{if(!state.file)return;const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;c.getContext('2d').drawImage(video,0,0);const img=new Image();img.onload=()=>{state.cover=img;drawCovers()};img.src=c.toDataURL('image/png')});$('#cover-file').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{state.cover=img;drawCovers();URL.revokeObjectURL(url)};img.src=url});$('#cover-title').addEventListener('input',drawCovers);
 function drawCovers(){for(const id of ['reel','grid','square']){const canvas=$(`#${id}-canvas`),ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.fillStyle='#273834';ctx.fillRect(0,0,w,h);if(state.cover){const iw=state.cover.width,ih=state.cover.height,scale=Math.max(w/iw,h/ih);ctx.drawImage(state.cover,(w-iw*scale)/2,(h-ih*scale)/2,iw*scale,ih*scale)}else{ctx.fillStyle='#455951';ctx.font='15px system-ui';ctx.fillText('LOAD A COVER IMAGE',26,h/2)}ctx.fillStyle='rgba(0,0,0,.53)';ctx.fillRect(0,h*.72,w,h*.23);ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';const title=$('#cover-title').value||'Cover title';const words=title.split(' ');let line='',y=h*.79;for(const word of words){if(ctx.measureText(line+' '+word).width>w-35){ctx.fillText(line.trim(),16,y);line='';y+=25}line+=' '+word}ctx.fillText(line.trim(),16,y);ctx.strokeStyle='#d5ff70';ctx.setLineDash([5,5]);ctx.strokeRect(w*.12,h*.12,w*.76,h*.76);ctx.setLineDash([])}}drawCovers();
-$('#export').addEventListener('click',()=>{const selected=patterns.find(x=>x.id===select.value);const report={schema:'cutline-preflight/v0.1',createdAt:new Date().toISOString(),sample:state.sample&&!state.file,project:{niche:$('#niche').value,goal:$('#goal').value,durationSeconds:state.duration,canonNotes:$('#canon-input').value,coverTitle:$('#cover-title').value},pattern:{id:selected.id,name:selected.name,beats:selected.beats},measurements:{audio:state.audio?{silent:state.audio.silent,peaks:state.audio.peaks,peak:state.audio.peak,clipped:state.audio.clipped}:null,frames:state.frames},findings:state.findings,disclosure:{externalPeerContacted:false,videoUploaded:false}};const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='cutline-preflight.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
