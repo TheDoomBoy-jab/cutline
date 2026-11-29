@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "cutline_studio",
+      "front_man": "studio_director",
+      "aliases": [
+        "cutline_studio",
+        "studio_director"
+      ],
+      "url": "cutline_studio"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

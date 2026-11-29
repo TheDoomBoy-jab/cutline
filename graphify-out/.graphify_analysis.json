@@ -1,0 +1,108 @@
+{
+  "communities": {
+    "0": [
+      "creator_studio_analyzer",
+      "creator_studio_analyzer_analyzeaudio",
+      "creator_studio_analyzer_analyzeframes",
+      "creator_studio_analyzer_analyzelevels",
+      "creator_studio_analyzer_findingsfrom",
+      "creator_studio_analyzer_seek",
+      "ref_node_assert",
+      "ref_node_test",
+      "tests_analyzer_test"
+    ],
+    "1": [
+      "creator_studio_app",
+      "creator_studio_app_drawcovers",
+      "creator_studio_app_rendercanon",
+      "creator_studio_app_renderpattern",
+      "creator_studio_app_select",
+      "creator_studio_app_state",
+      "creator_studio_app_status",
+      "creator_studio_app_video"
+    ],
+    "2": [
+      "package",
+      "package_name",
+      "package_private",
+      "package_scripts",
+      "package_scripts_dev",
+      "package_scripts_test",
+      "package_type"
+    ],
+    "3": [
+      "creator_studio_app_formattime",
+      "creator_studio_app_loadvideo",
+      "creator_studio_app_renderfindings",
+      "creator_studio_app_setstatus"
+    ],
+    "4": [
+      "pattern_atlas_catalog",
+      "pattern_atlas_catalog_patterns"
+    ]
+  },
+  "cohesion": {
+    "0": 0.3333333333333333,
+    "1": 0.25,
+    "2": 0.2857142857142857,
+    "3": 0.5,
+    "4": 1.0
+  },
+  "gods": [
+    {
+      "id": "creator_studio_analyzer_analyzelevels",
+      "label": "analyzeLevels()",
+      "degree": 3
+    },
+    {
+      "id": "creator_studio_analyzer_analyzeaudio",
+      "label": "analyzeAudio()",
+      "degree": 3
+    },
+    {
+      "id": "creator_studio_analyzer_analyzeframes",
+      "label": "analyzeFrames()",
+      "degree": 3
+    },
+    {
+      "id": "creator_studio_analyzer_findingsfrom",
+      "label": "findingsFrom()",
+      "degree": 3
+    },
+    {
+      "id": "creator_studio_app_loadvideo",
+      "label": "loadVideo()",
+      "degree": 3
+    },
+    {
+      "id": "creator_studio_app_renderfindings",
+      "label": "renderFindings()",
+      "degree": 3
+    },
+    {
+      "id": "package_scripts",
+      "label": "scripts",
+      "degree": 3
+    },
+    {
+      "id": "creator_studio_analyzer_seek",
+      "label": "seek()",
+      "degree": 2
+    },
+    {
+      "id": "creator_studio_app_setstatus",
+      "label": "setStatus()",
+      "degree": 2
+    },
+    {
+      "id": "creator_studio_app_formattime",
+      "label": "formatTime()",
+      "degree": 2
+    }
+  ],
+  "surprises": [],
+  "tokens": {
+    "input": 0,
+    "output": 0
+  }
+}

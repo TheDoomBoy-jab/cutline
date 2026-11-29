@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "cutline_studio",
+  "front_man": "studio_director",
+  "available": false,
+  "reason": "Static site; no public MCP facade."
+}

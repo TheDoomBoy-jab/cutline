@@ -1,0 +1,5 @@
+export const patterns = [
+  {id:"mystery-reveal",name:"Mystery → Reveal",origin:"Explainer and puzzle formats",description:"Delay the answer while each beat narrows the question.",beats:[{at:0,label:"Show the surprising outcome"},{at:0.2,label:"Expose the unanswered question"},{at:0.48,label:"Add one clear piece of evidence"},{at:0.78,label:"Reveal the mechanism"},{at:0.93,label:"Connect the payoff to the next episode"}]},
+  {id:"before-after",name:"Before → After",origin:"Transformation formats",description:"Make the contrast visible early, then explain the one change that produced it.",beats:[{at:0,label:"Show the before state"},{at:0.17,label:"Flash the after state"},{at:0.38,label:"Name the bottleneck"},{at:0.68,label:"Demonstrate the change"},{at:0.9,label:"Restate the result"}]},
+  {id:"constraint-sprint",name:"Constraint Sprint",origin:"Challenge and build formats",description:"A clear constraint creates tension while progress keeps the middle moving.",beats:[{at:0,label:"State the constraint"},{at:0.18,label:"Show the first attempt"},{at:0.42,label:"Reveal the setback"},{at:0.66,label:"Change strategy"},{at:0.9,label:"Show the result and lesson"}]}
+];

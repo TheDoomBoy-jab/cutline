@@ -1,0 +1,2 @@
+import {getAgentTimelineState} from './app.js';
+export function registerActions(actions){actions.register({name:'get_timeline_findings',description:'Read the currently visible local video measurements and timestamped findings. Call before discussing the video; distinguish illustrative sample data from a real analysis.',effect:'read',inputSchema:{type:'object',properties:{},additionalProperties:false},execute:()=>getAgentTimelineState()})}

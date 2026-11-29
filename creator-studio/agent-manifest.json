@@ -1,0 +1,11 @@
+{
+  "brand":"Cutline Studio",
+  "networks":[{"name":"cutline_studio","front_man":"studio_director","hocon":"./cutline_studio.network.json","description":"Ask about the measured findings in your local video.","tags":["creator-tools","agentified-website"],"sample_queries":["What did the local analysis find in my opening three seconds?","Which timestamps should I review?","Can you predict how many views this will get?"]}],
+  "llm_router":{"base_url":"https://api.otari.ai/api/v1","mock":false,"byok_router":"https://api.otari.ai/api/v1"},
+  "allowed_peers":["http://localhost:8089"],"peer_policy":{"mode":"closed","deny_origins":[],"note":"Only the local Pattern Atlas peer, after visitor consent."},
+  "agent_mcp":{"protocol":"nsdeploy-agent-mcp/v1","network":"cutline_studio","front_man":"studio_director","available":false,"reason":"Static site; no public MCP facade."},
+  "theme":{"primary":"#314816"},
+  "linking":{"protocol":"nsdeploy-link/v1","exports":[{"network":"cutline_studio","front_man":"studio_director","aliases":["cutline_studio","studio_director"],"url":"cutline_studio"}],"imports":[],"link_updates":{"mode":"browser-local"}},
+  "deployment":{"mode":"static","self_contained_runtime":true,"browser_mock":false,"direct_byok":true,"direct_mcp_requires_cors":true,"public_mcp_facade":false},
+  "actions":{"version":1,"module":"./site-actions.js","bridge":"./bridge/action-bridge.html","agentTools":["get_timeline_findings"]}
+}

@@ -1,0 +1,668 @@
+{
+  "creator-studio/analyzer.js": {
+    "mtime": 1795963316.8260102,
+    "seen": 1795963406.35016,
+    "ast_hash": "6a6aa8eab854528a7b6ac600e466cb7a",
+    "semantic_hash": "6a6aa8eab854528a7b6ac600e466cb7a"
+  },
+  "creator-studio/app.js": {
+    "mtime": 1795963359.7240372,
+    "seen": 1795963406.3501608,
+    "ast_hash": "ae2a27228bf29f4d85dddbdc28873aa1",
+    "semantic_hash": ""
+  },
+  "package.json": {
+    "mtime": 1795963523.0139215,
+    "seen": 1795963590.4988742,
+    "ast_hash": "47d8d96630f3d6f6ab2138a6d006e4c6",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/catalog.js": {
+    "mtime": 1795963316.8492117,
+    "seen": 1795963406.350184,
+    "ast_hash": "ffbda8513255e65546bcd178b56b1447",
+    "semantic_hash": "ffbda8513255e65546bcd178b56b1447"
+  },
+  "tests/analyzer.test.mjs": {
+    "mtime": 1795961987.362809,
+    "seen": 1795962766.326349,
+    "ast_hash": "cc42d25b169eae87b14b20b78802f860",
+    "semantic_hash": "cc42d25b169eae87b14b20b78802f860"
+  },
+  ".codex/hooks.json": {
+    "mtime": 1795962787.6201267,
+    "seen": 1795963018.142247,
+    "ast_hash": "a6e98cc31e83ee4fac8745e29848a445",
+    "semantic_hash": ""
+  },
+  "creator-studio/history-model.js": {
+    "mtime": 1795963316.8426058,
+    "seen": 1795963406.350163,
+    "ast_hash": "e794b206f515ed468857d67b9f77b3e4",
+    "semantic_hash": ""
+  },
+  "creator-studio/history-ui.js": {
+    "mtime": 1795963316.8423805,
+    "seen": 1795963406.350164,
+    "ast_hash": "23c604c25ac735b03a4a44aceeac539e",
+    "semantic_hash": ""
+  },
+  "tests/history-model.test.mjs": {
+    "mtime": 1795963030.1389818,
+    "seen": 1795963039.7850711,
+    "ast_hash": "e1031e24a1f314881cb154e6d96201b3",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1795962787.6199074,
+    "seen": 1795963018.142259,
+    "ast_hash": "f36539ecc9af68f33ebd72770ce4a19e",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1795963523.01419,
+    "seen": 1795963590.498901,
+    "ast_hash": "f6e57ba11fcd9fdf3aa8ed8031dc08f8",
+    "semantic_hash": ""
+  },
+  "creator-studio/index.html": {
+    "mtime": 1795963316.8262968,
+    "seen": 1795963406.350206,
+    "ast_hash": "f945661be94dacae7a0607c1e556eb05",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/index.html": {
+    "mtime": 1795963316.846686,
+    "seen": 1795963406.350208,
+    "ast_hash": "b1c3bbfab2bfe72b5ae0a920690d66c1",
+    "semantic_hash": ""
+  },
+  "creator-studio/.well-known/nsdeploy-agent.json": {
+    "mtime": 1795963522.9945583,
+    "seen": 1795963590.498847,
+    "ast_hash": "a3afc67a15492b0995f9fc24b9d2ca2c",
+    "semantic_hash": ""
+  },
+  "creator-studio/.well-known/nsdeploy.json": {
+    "mtime": 1795963522.994841,
+    "seen": 1795963590.498849,
+    "ast_hash": "b40f49dca54eba6eaf8e75d201417db5",
+    "semantic_hash": ""
+  },
+  "creator-studio/agent-manifest.json": {
+    "mtime": 1795963523.0111635,
+    "seen": 1795963590.49885,
+    "ast_hash": "cf7353e2d2e90aaa857caa7d146388cc",
+    "semantic_hash": ""
+  },
+  "creator-studio/agent-mcp.json": {
+    "mtime": 1795963523.011375,
+    "seen": 1795963590.49885,
+    "ast_hash": "a3afc67a15492b0995f9fc24b9d2ca2c",
+    "semantic_hash": ""
+  },
+  "creator-studio/bridge/agent-manifest.json": {
+    "mtime": 1795963522.9941204,
+    "seen": 1795963590.4988532,
+    "ast_hash": "d84040cd772f1f8e45ea29ec2aa006af",
+    "semantic_hash": ""
+  },
+  "creator-studio/catalog.js": {
+    "mtime": 1795963359.7244084,
+    "seen": 1795963406.350162,
+    "ast_hash": "ffbda8513255e65546bcd178b56b1447",
+    "semantic_hash": ""
+  },
+  "creator-studio/cutline_studio.network.json": {
+    "mtime": 1795963522.9953399,
+    "seen": 1795963590.498854,
+    "ast_hash": "344c6f67b2f13ff56ae796466bb4e6cf",
+    "semantic_hash": ""
+  },
+  "creator-studio/links.json": {
+    "mtime": 1795963522.995087,
+    "seen": 1795963590.4988558,
+    "ast_hash": "7dc4c67368b8399074b04cbb2856ed15",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/action-bridge.js": {
+    "mtime": 1795963523.0088215,
+    "seen": 1795963590.4988558,
+    "ast_hash": "0b8fcd277b76667a36d14d0eae9dbf03",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/action-transport.js": {
+    "mtime": 1795963523.0039718,
+    "seen": 1795963590.498857,
+    "ast_hash": "5ae9e64108d4f8a87faaabe88f299695",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/actions.js": {
+    "mtime": 1795963523.0044787,
+    "seen": 1795963590.498857,
+    "ast_hash": "850f232952822d8952c11b2a9abfee0b",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/byok.js": {
+    "mtime": 1795963523.0023305,
+    "seen": 1795963590.498858,
+    "ast_hash": "889343ff61fb0c207b3472bc91ed82db",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/cruse-render.js": {
+    "mtime": 1795963523.008431,
+    "seen": 1795963590.498858,
+    "ast_hash": "c554847b5f59eb1fa21d6713a78323fd",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/cruse.js": {
+    "mtime": 1795963523.0109515,
+    "seen": 1795963590.498859,
+    "ast_hash": "5dde8f3ad80d91a01457f39ca531ad7f",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/discovered-actions.js": {
+    "mtime": 1795963523.0005074,
+    "seen": 1795963590.498859,
+    "ast_hash": "fa1e21467610d7c7f3723b82e746091c",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/engine.js": {
+    "mtime": 1795963523.009292,
+    "seen": 1795963590.4988601,
+    "ast_hash": "743920ddf0e528da2c513d6e04ebec3c",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/enter-key.js": {
+    "mtime": 1795963523.0065868,
+    "seen": 1795963590.4988601,
+    "ast_hash": "bdd93d2bc6d13d09ac63819b8a9e0936",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/execution-stream.js": {
+    "mtime": 1795963523.008661,
+    "seen": 1795963590.498861,
+    "ast_hash": "5fd7f9b4fb644efb0944148d7e6b5299",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/form-actions.js": {
+    "mtime": 1795963523.0073395,
+    "seen": 1795963590.498861,
+    "ast_hash": "4cdbae84e4bcb978b0026fbe55da530f",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/generated/agent-runner.bundle.js": {
+    "mtime": 1795963522.9986486,
+    "seen": 1795963590.498861,
+    "ast_hash": "8f2fdfd7f778cfab36956cf65f276eb1",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/generated/graph.gen.mjs": {
+    "mtime": 1795963522.9993644,
+    "seen": 1795963590.498862,
+    "ast_hash": "7fef5ecc31dbe8023fa01b9acb81a0b9",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/generated/sly_data.gen.mjs": {
+    "mtime": 1795963522.9999428,
+    "seen": 1795963590.498862,
+    "ast_hash": "5652ba4eca3aec189475874f773c3970",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/generated/validation.gen.mjs": {
+    "mtime": 1795963522.996035,
+    "seen": 1795963590.4988632,
+    "ast_hash": "7a461f6d86eb4211937d246244fe6848",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/hocon.js": {
+    "mtime": 1795963523.004988,
+    "seen": 1795963590.4988632,
+    "ast_hash": "66ceeaef85bbd29ab24dc00270904888",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/in-use-line.js": {
+    "mtime": 1795963523.0068173,
+    "seen": 1795963590.4988642,
+    "ast_hash": "a4b14611345f240ea2263802c5cbbe8f",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/index.js": {
+    "mtime": 1795963523.0058522,
+    "seen": 1795963590.4988642,
+    "ast_hash": "28afe2b652e193b9c456de0e7151ece7",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/kernel.js": {
+    "mtime": 1795963523.0063717,
+    "seen": 1795963590.498865,
+    "ast_hash": "b8d3522e45bdc6c08fa524cfcb8dbeaa",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/langchain-runner.mjs": {
+    "mtime": 1795963523.0046856,
+    "seen": 1795963590.498865,
+    "ast_hash": "d3d6a85fa7be754a07e8875804ee9b14",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/llm.js": {
+    "mtime": 1795963523.003693,
+    "seen": 1795963590.4988658,
+    "ast_hash": "3542223132976174502868ed8e0bc06f",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/mcp.js": {
+    "mtime": 1795963523.009121,
+    "seen": 1795963590.4988658,
+    "ast_hash": "f79dd02871d937d6cbabf90153eca546",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/model.js": {
+    "mtime": 1795963523.010473,
+    "seen": 1795963590.4988658,
+    "ast_hash": "69cb58fbf0053a8fac968f77e76eb24d",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/openrouter-connect.js": {
+    "mtime": 1795963523.0010908,
+    "seen": 1795963590.498867,
+    "ast_hash": "9f0f6baaaafd6e799a6229b8118ae836",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/otari-connect.js": {
+    "mtime": 1795963523.0081782,
+    "seen": 1795963590.498867,
+    "ast_hash": "79c382c175c5b6fc4bb3e3b208d74e0c",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/provider-error.js": {
+    "mtime": 1795963523.0107045,
+    "seen": 1795963590.498868,
+    "ast_hash": "7783b7a0582faf9ef51756d6bda17305",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/remote.js": {
+    "mtime": 1795963523.0019155,
+    "seen": 1795963590.498868,
+    "ast_hash": "f6f232383cfff4f41e384b2af085ca6d",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/runner.js": {
+    "mtime": 1795963523.0052476,
+    "seen": 1795963590.498869,
+    "ast_hash": "ec86a4174e8ad52fd7d2bbdfe26f7363",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/sandbox-worker.js": {
+    "mtime": 1795963523.004218,
+    "seen": 1795963590.498869,
+    "ast_hash": "bd6046b9223652cdda4faaaba0b07540",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/sandbox.js": {
+    "mtime": 1795963523.0095048,
+    "seen": 1795963590.4988701,
+    "ast_hash": "ca1620bc78925803eb707ea2f7227ec3",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/trace.js": {
+    "mtime": 1795963523.005548,
+    "seen": 1795963590.4988701,
+    "ast_hash": "187d690e4b035be91cc18dfaab8fb009",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/trusted-types.js": {
+    "mtime": 1795963523.0013714,
+    "seen": 1795963590.498871,
+    "ast_hash": "ca899648fa3c906b839729124b603e92",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/turn-control.js": {
+    "mtime": 1795963523.0079334,
+    "seen": 1795963590.498871,
+    "ast_hash": "56e7f78b6220221431486f6ade9e409f",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/turn-status.js": {
+    "mtime": 1795963523.0061245,
+    "seen": 1795963590.498871,
+    "ast_hash": "a6b595b0bb4841097f77e2af6aba135d",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/ui.js": {
+    "mtime": 1795963523.0032659,
+    "seen": 1795963590.498872,
+    "ast_hash": "72f0748bd2b8f543bdf6ba764f2c7b31",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/web-crypto.js": {
+    "mtime": 1795963523.007769,
+    "seen": 1795963590.498872,
+    "ast_hash": "a465cefdca64164d3f29b140be6616b5",
+    "semantic_hash": ""
+  },
+  "creator-studio/site-actions.js": {
+    "mtime": 1795963316.84376,
+    "seen": 1795963406.3501801,
+    "ast_hash": "a9dbe1834d7f12ef39da4f7f49146a51",
+    "semantic_hash": ""
+  },
+  "creator-studio/site.js": {
+    "mtime": 1795963523.0115802,
+    "seen": 1795963590.498873,
+    "ast_hash": "6a03217d6f50f5b3472587276c19b6df",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/.well-known/nsdeploy-agent.json": {
+    "mtime": 1795963316.8485491,
+    "seen": 1795963406.3501818,
+    "ast_hash": "1ddfe4500123681a4830e390ee20193d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/.well-known/nsdeploy.json": {
+    "mtime": 1795963316.8487685,
+    "seen": 1795963406.3501818,
+    "ast_hash": "72c4a72b16facd5bca114ce55a3624da",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/agent-manifest.json": {
+    "mtime": 1795963316.8622615,
+    "seen": 1795963406.3501818,
+    "ast_hash": "44d49e4eb020fa4cac345c216b61b711",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/agent-mcp.json": {
+    "mtime": 1795963316.8624856,
+    "seen": 1795963406.350183,
+    "ast_hash": "1ddfe4500123681a4830e390ee20193d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/bridge/agent-manifest.json": {
+    "mtime": 1795963316.8481145,
+    "seen": 1795963406.350183,
+    "ast_hash": "810b05c1ce6e24bb0ff3f5139aa21c04",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/bridge/bridge-actions.js": {
+    "mtime": 1795963316.8476784,
+    "seen": 1795963406.350184,
+    "ast_hash": "df64bc81441e23a1aa387432686bab97",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/links.json": {
+    "mtime": 1795963316.8489938,
+    "seen": 1795963406.350185,
+    "ast_hash": "a1a41b3f8c8f8f5dc84bbf2536a84c33",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/pattern_atlas.network.json": {
+    "mtime": 1795963316.8473108,
+    "seen": 1795963406.350185,
+    "ast_hash": "c34b6cd0cb40cef83dd3433dfaeb466e",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/action-bridge.js": {
+    "mtime": 1795963316.8602972,
+    "seen": 1795963406.3501859,
+    "ast_hash": "0b8fcd277b76667a36d14d0eae9dbf03",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/action-transport.js": {
+    "mtime": 1795963316.8550289,
+    "seen": 1795963406.3501859,
+    "ast_hash": "5ae9e64108d4f8a87faaabe88f299695",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/actions.js": {
+    "mtime": 1795963316.8555253,
+    "seen": 1795963406.350187,
+    "ast_hash": "850f232952822d8952c11b2a9abfee0b",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/byok.js": {
+    "mtime": 1795963316.8541539,
+    "seen": 1795963406.350187,
+    "ast_hash": "889343ff61fb0c207b3472bc91ed82db",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/cruse-render.js": {
+    "mtime": 1795963316.8599935,
+    "seen": 1795963406.350187,
+    "ast_hash": "c554847b5f59eb1fa21d6713a78323fd",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/cruse.js": {
+    "mtime": 1795963316.861812,
+    "seen": 1795963406.350188,
+    "ast_hash": "5dde8f3ad80d91a01457f39ca531ad7f",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/discovered-actions.js": {
+    "mtime": 1795963316.8520608,
+    "seen": 1795963406.350188,
+    "ast_hash": "fa1e21467610d7c7f3723b82e746091c",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/engine.js": {
+    "mtime": 1795963316.860699,
+    "seen": 1795963406.350189,
+    "ast_hash": "743920ddf0e528da2c513d6e04ebec3c",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/enter-key.js": {
+    "mtime": 1795963316.8581083,
+    "seen": 1795963406.350189,
+    "ast_hash": "bdd93d2bc6d13d09ac63819b8a9e0936",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/execution-stream.js": {
+    "mtime": 1795963316.8601468,
+    "seen": 1795963406.3501902,
+    "ast_hash": "5fd7f9b4fb644efb0944148d7e6b5299",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/form-actions.js": {
+    "mtime": 1795963316.8587246,
+    "seen": 1795963406.3501902,
+    "ast_hash": "4cdbae84e4bcb978b0026fbe55da530f",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/generated/agent-runner.bundle.js": {
+    "mtime": 1795963316.85114,
+    "seen": 1795963406.3501902,
+    "ast_hash": "8f2fdfd7f778cfab36956cf65f276eb1",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/generated/graph.gen.mjs": {
+    "mtime": 1795963316.8513443,
+    "seen": 1795963406.350191,
+    "ast_hash": "7fef5ecc31dbe8023fa01b9acb81a0b9",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/generated/sly_data.gen.mjs": {
+    "mtime": 1795963316.8517632,
+    "seen": 1795963406.350191,
+    "ast_hash": "5652ba4eca3aec189475874f773c3970",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/generated/validation.gen.mjs": {
+    "mtime": 1795963316.8497605,
+    "seen": 1795963406.350192,
+    "ast_hash": "7a461f6d86eb4211937d246244fe6848",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/hocon.js": {
+    "mtime": 1795963316.8560874,
+    "seen": 1795963406.350192,
+    "ast_hash": "66ceeaef85bbd29ab24dc00270904888",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/in-use-line.js": {
+    "mtime": 1795963316.8582668,
+    "seen": 1795963406.350192,
+    "ast_hash": "a4b14611345f240ea2263802c5cbbe8f",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/index.js": {
+    "mtime": 1795963316.85748,
+    "seen": 1795963406.3501928,
+    "ast_hash": "28afe2b652e193b9c456de0e7151ece7",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/kernel.js": {
+    "mtime": 1795963316.8579438,
+    "seen": 1795963406.3501928,
+    "ast_hash": "b8d3522e45bdc6c08fa524cfcb8dbeaa",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/langchain-runner.mjs": {
+    "mtime": 1795963316.855733,
+    "seen": 1795963406.350194,
+    "ast_hash": "d3d6a85fa7be754a07e8875804ee9b14",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/llm.js": {
+    "mtime": 1795963316.8547819,
+    "seen": 1795963406.350195,
+    "ast_hash": "3542223132976174502868ed8e0bc06f",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/mcp.js": {
+    "mtime": 1795963316.8604467,
+    "seen": 1795963406.350195,
+    "ast_hash": "f79dd02871d937d6cbabf90153eca546",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/model.js": {
+    "mtime": 1795963316.8613472,
+    "seen": 1795963406.350196,
+    "ast_hash": "69cb58fbf0053a8fac968f77e76eb24d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/openrouter-connect.js": {
+    "mtime": 1795963316.8523626,
+    "seen": 1795963406.350196,
+    "ast_hash": "9f0f6baaaafd6e799a6229b8118ae836",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/otari-connect.js": {
+    "mtime": 1795963316.8597178,
+    "seen": 1795963406.350197,
+    "ast_hash": "79c382c175c5b6fc4bb3e3b208d74e0c",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/provider-error.js": {
+    "mtime": 1795963316.8615758,
+    "seen": 1795963406.350197,
+    "ast_hash": "7783b7a0582faf9ef51756d6bda17305",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/remote.js": {
+    "mtime": 1795963316.8529084,
+    "seen": 1795963406.350197,
+    "ast_hash": "f6f232383cfff4f41e384b2af085ca6d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/runner.js": {
+    "mtime": 1795963316.8571389,
+    "seen": 1795963406.350198,
+    "ast_hash": "ec86a4174e8ad52fd7d2bbdfe26f7363",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/sandbox-worker.js": {
+    "mtime": 1795963316.855285,
+    "seen": 1795963406.350198,
+    "ast_hash": "bd6046b9223652cdda4faaaba0b07540",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/sandbox.js": {
+    "mtime": 1795963316.8609624,
+    "seen": 1795963406.350199,
+    "ast_hash": "ca1620bc78925803eb707ea2f7227ec3",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/trace.js": {
+    "mtime": 1795963316.857316,
+    "seen": 1795963406.350199,
+    "ast_hash": "187d690e4b035be91cc18dfaab8fb009",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/trusted-types.js": {
+    "mtime": 1795963316.8526378,
+    "seen": 1795963406.3502002,
+    "ast_hash": "ca899648fa3c906b839729124b603e92",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/turn-control.js": {
+    "mtime": 1795963316.8594062,
+    "seen": 1795963406.3502002,
+    "ast_hash": "56e7f78b6220221431486f6ade9e409f",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/turn-status.js": {
+    "mtime": 1795963316.857644,
+    "seen": 1795963406.3502002,
+    "ast_hash": "a6b595b0bb4841097f77e2af6aba135d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/ui.js": {
+    "mtime": 1795963316.8545444,
+    "seen": 1795963406.3502011,
+    "ast_hash": "72f0748bd2b8f543bdf6ba764f2c7b31",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/web-crypto.js": {
+    "mtime": 1795963316.8592503,
+    "seen": 1795963406.3502011,
+    "ast_hash": "a465cefdca64164d3f29b140be6616b5",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/site-actions.js": {
+    "mtime": 1795963316.8630111,
+    "seen": 1795963406.350202,
+    "ast_hash": "d46bdb77d35172fa196ff27a2e84db8d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/site.js": {
+    "mtime": 1795963316.8627918,
+    "seen": 1795963406.350202,
+    "ast_hash": "8c7d0dc8bca11dab2b7253ed927b3b3e",
+    "semantic_hash": ""
+  },
+  "creator-studio/bridge/action-bridge.html": {
+    "mtime": 1795963522.9937737,
+    "seen": 1795963590.498902,
+    "ast_hash": "c0b54ebb4bbb09bc38bb5187c70b1b7d",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/LICENSE.txt": {
+    "mtime": 1795963523.0101724,
+    "seen": 1795963590.498903,
+    "ast_hash": "e23fadd6ceef8c618fc1c65191d846fa",
+    "semantic_hash": ""
+  },
+  "creator-studio/runtime/README.md": {
+    "mtime": 1795963523.0075998,
+    "seen": 1795963590.498903,
+    "ast_hash": "8745a3bbe5f9565738eb67d5e2751bf9",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/bridge/action-bridge.html": {
+    "mtime": 1795963316.8478959,
+    "seen": 1795963406.350207,
+    "ast_hash": "c0b54ebb4bbb09bc38bb5187c70b1b7d",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/LICENSE.txt": {
+    "mtime": 1795963316.8611972,
+    "seen": 1795963406.350208,
+    "ast_hash": "e23fadd6ceef8c618fc1c65191d846fa",
+    "semantic_hash": ""
+  },
+  "pattern-atlas/runtime/README.md": {
+    "mtime": 1795963316.8590531,
+    "seen": 1795963406.350209,
+    "ast_hash": "8745a3bbe5f9565738eb67d5e2751bf9",
+    "semantic_hash": ""
+  }
+}

@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+.vercel/
+dist/
+*.mp4
+*.mov
+*.webm
+!sample-media/README.md
