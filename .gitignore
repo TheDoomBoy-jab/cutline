@@ -6,3 +6,6 @@ dist/
 *.mov
 *.webm
 !sample-media/README.md
+.env*
+!.env.example
+batch-data/

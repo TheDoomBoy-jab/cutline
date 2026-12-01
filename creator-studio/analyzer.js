@@ -17,20 +17,32 @@ export function analyzeLevels(samples, sampleRate, threshold = 0.018) {
   }
   const peaks = [];
   for(let i=2;i<levels.length-2;i++){const local=levels[i].rms;const prev=(levels[i-1].rms+levels[i-2].rms)/2;if(local>0.06&&local>prev*1.7&&local>=levels[i+1].rms&&(!peaks.length||levels[i].at-peaks.at(-1)>0.18))peaks.push(levels[i].at)}
-  return {silent,peaks,peak,clipped,levels};
+  // A whole quiet track gives us no audible reference for suggesting individual cuts.
+  const status = !levels.length ? 'unverified' : peak === 0 ? 'silent' :
+    levels.every(level => level.rms < threshold) ? 'low-level' : 'audible';
+  return {status, silent:status === 'audible' ? silent : [], peaks, peak, clipped, levels};
 }
 
 export async function analyzeAudio(file) {
   const context = new (window.AudioContext || window.webkitAudioContext)();
-  try { const buffer = await context.decodeAudioData(await file.arrayBuffer()); const mono = new Float32Array(buffer.length); for(let c=0;c<buffer.numberOfChannels;c++){const source=buffer.getChannelData(c);for(let i=0;i<mono.length;i++)mono[i]+=source[i]/buffer.numberOfChannels} return analyzeLevels(mono,buffer.sampleRate); }
+  try { const buffer = await context.decodeAudioData(await file.arrayBuffer()); const mono = new Float32Array(buffer.length); for(let c=0;c<buffer.numberOfChannels;c++){const source=buffer.getChannelData(c);for(let i=0;i<mono.length;i++)mono[i]=Math.max(mono[i],Math.abs(source[i]))} return analyzeLevels(mono,buffer.sampleRate); }
   finally { await context.close(); }
 }
 
-export async function analyzeFrames(video, duration, onProgress = () => {}) {
+export async function reviewAudio(file) {
+  try {
+    const audio = await analyzeAudio(file);
+    if (audio.levels.length) return {audio, audioStatus:audio.status};
+  } catch { /* Video frames can still be reviewed. */ }
+  const {hasOnlyVideoTracks} = await import('./audio-track.js');
+  return {audio:null, audioStatus:await hasOnlyVideoTracks(file) ? 'no-track' : 'unverified'};
+}
+
+export async function analyzeFrames(video, duration, onProgress = () => {}, signal) {
   const canvas=document.createElement('canvas');canvas.width=48;canvas.height=48;const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const times=[];const step=Math.max(.35,duration/110);for(let t=0;t<duration;t+=step)times.push(t);
   const cuts=[],motion=[];let previous=null;for(let i=0;i<times.length;i++){
-    await seek(video,times[i]);ctx.drawImage(video,0,0,48,48);const data=ctx.getImageData(0,0,48,48).data;const current=new Uint8Array(48*48);for(let p=0;p<current.length;p++){const j=p*4;current[p]=(data[j]*.21+data[j+1]*.72+data[j+2]*.07)|0}
+    signal?.throwIfAborted();await seek(video,times[i]);signal?.throwIfAborted();ctx.drawImage(video,0,0,48,48);const data=ctx.getImageData(0,0,48,48).data;const current=new Uint8Array(48*48);for(let p=0;p<current.length;p++){const j=p*4;current[p]=(data[j]*.21+data[j+1]*.72+data[j+2]*.07)|0}
     if(previous){let difference=0;for(let p=0;p<current.length;p++)difference+=Math.abs(current[p]-previous[p]);difference/=current.length;motion.push({at:times[i],difference});if(difference>24)cuts.push({at:times[i],difference:Math.round(difference)})}previous=current;onProgress(Math.round((i+1)/times.length*100));
   }return {cuts,motion,sampleInterval:step};
 }

@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="vendor/framer-motion-14.14.0/dom-mini.js"></script>
+  <script type="module" src="studio-interactions.js"></script>
   <title>Cutline — creator pre-flight</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="assistant.css">
@@ -10,33 +12,78 @@
   <link rel="stylesheet" href="poster.css">
   <link rel="stylesheet" href="verdict.css">
   <link rel="stylesheet" href="instagram.css">
+  <link rel="stylesheet" href="batch.css">
+  <link rel="stylesheet" href="garden.css">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#assistant-heading">Director</a><a href="#pack">Export</a></nav>
+    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a></nav>
   </header>
   <main id="studio">
     <section class="poster" aria-labelledby="poster-title">
-      <div class="type-block"><p>Creator pre-flight studio</p><h1 id="poster-title" aria-label="Cutline"><span>CUT</span><span>LINE.</span></h1></div>
-      <img class="director-art" src="art/director.webp" width="1536" height="1024" alt="A filmmaker at her camera, collaged with sunflower petals and torn fluorescent paper.">
-    </section>
-    <section class="intro" aria-label="Open a project"><p>Your footage stays in this browser.</p><div class="intro-actions"><label class="button primary" for="video-file">Load a video</label><input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime"><button id="load-sample" class="button">Try the sample</button></div>
+      <div class="hero-copy">
+        <p id="studio-name" class="studio-label">Creator pre-flight studio</p>
+        <h1 id="poster-title">Cutline</h1>
+        <p>Find the moments to cut before your Reel goes live.</p>
+        <div class="intro-actions">
+          <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
+          <button id="load-sample" class="button">Try the sample</button>
+        </div>
+        <small>Your footage stays in this browser.</small>
+      </div>
     </section>
     <nav class="steps" aria-label="Studio stages">
       <button data-stage="timeline" aria-controls="timeline" aria-pressed="true" class="active"><span class="ticket-id" aria-hidden="true">01 / 04</span><strong>Timeline</strong></button>
-      <button data-stage="format" aria-controls="format" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">02 / 04</span><strong>Format DNA</strong></button>
-      <button data-stage="lore" aria-controls="lore" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">03 / 04</span><strong>Canon</strong></button>
-      <button data-stage="cover" aria-controls="cover" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">04 / 04</span><strong>Cover lab</strong></button>
+      <button data-stage="format" aria-controls="format" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">02 / 04</span><strong>Story structure</strong></button>
+      <button data-stage="lore" aria-controls="lore" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">03 / 04</span><strong>Series notes</strong></button>
+      <button data-stage="cover" aria-controls="cover" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">04 / 04</span><strong>Cover</strong></button>
     </nav>
     <div id="status" role="status" class="status">Load a video or the sample project to begin.</div>
-    <section class="stage active" id="timeline"><div class="section-title"><div><p class="eyebrow">01 / TIMELINE</p><h2>Where attention may slip</h2></div><button id="analyze" class="button primary" disabled>Analyze local video</button></div><div class="grid"><div class="panel video-panel"><div class="video-wrap"><video id="video" controls playsinline></video><div class="safe-overlay" aria-hidden="true"><span>SAFE AREA PREVIEW</span></div></div><p class="muted small">Guide only: platform controls vary by device. Adjust this preview before publishing.</p><label>Safe-zone inset <input id="inset" type="range" min="5" max="22" value="12"><output id="inset-value">12%</output></label></div><div class="panel"><div class="panel-head"><h3>Findings</h3><span id="finding-count">0 signals</span></div><div id="findings" class="findings empty">Measurements appear here after analysis.</div></div></div><div class="metric-row" id="metrics"></div></section>
-    <section class="stage" id="format"><div class="section-title"><div><p class="eyebrow">02 / FORMAT DNA</p><h2>Borrow a structure, keep your voice</h2></div></div><div class="grid"><div class="panel"><label for="format-select">Narrative pattern</label><select id="format-select"></select><div id="format-details"></div></div><div class="panel"><h3>Peer site preview</h3><p>Pattern Atlas is an independent site with public structural templates. A future agent connection will request a pattern using only your niche, duration and goal.</p><div class="disclosure"><strong>Would share</strong><span>Niche · duration · narrative goal</span><strong>Would stay here</strong><span>Video · audio · unpublished script · private canon</span></div><p class="small muted">This milestone reads a local copy of the public catalog. It does not make a cross-origin agent call yet.</p></div></div></section>
-    <section class="stage" id="lore"><div class="section-title"><div><p class="eyebrow">03 / CANON</p><h2>Build a story viewers return to</h2></div></div><div class="grid"><div class="panel"><label for="niche">Creator niche</label><input id="niche" value="Developer education"><label for="goal">This video's goal</label><input id="goal" value="Reveal a surprising workflow improvement"><label for="canon-input">Private canon notes</label><textarea id="canon-input" rows="9" placeholder="Recurring props, past episodes, unresolved questions…"></textarea><p class="small muted">Saved only in this browser. Public canon will be a separate, explicitly reviewed projection.</p></div><div class="panel"><h3>Continuity checklist</h3><div id="canon-checks" class="checklist"></div></div></div></section>
-    <section class="stage" id="cover"><div class="section-title"><div><p class="eyebrow">04 / COVER LAB</p><h2>Check the first impression</h2></div><button id="capture" class="button" disabled>Grab current frame</button></div><div class="grid"><div class="panel"><label for="cover-file">Or load a cover image</label><input id="cover-file" type="file" accept="image/*"><label for="cover-title">Cover title</label><input id="cover-title" maxlength="45" value="The 10-second fix"><p class="small muted">Preview crops and interface placement; no performance claims.</p></div><div class="panel crop-grid"><div><h3>9:16 Reel</h3><canvas id="reel-canvas" width="270" height="480"></canvas></div><div><h3>3:4 Grid</h3><canvas id="grid-canvas" width="270" height="360"></canvas></div><div><h3>1:1 Square</h3><canvas id="square-canvas" width="270" height="270"></canvas></div></div></div></section>
+    <section class="stage active" id="timeline"><div class="section-title"><div><p class="eyebrow">01 / TIMELINE</p><h2>Where attention may slip</h2></div><button id="analyze" class="button primary" disabled>Review video</button></div><div class="grid"><div class="panel video-panel"><div class="video-wrap"><video id="video" controls playsinline></video><div class="safe-overlay" aria-hidden="true"><span>SAFE AREA PREVIEW</span></div></div><p class="muted small">Guide only: platform controls vary by device. Adjust this preview before publishing.</p><label>Safe-zone inset <input id="inset" type="range" min="5" max="22" value="12"><output id="inset-value">12%</output></label></div><div class="panel"><div class="panel-head"><h3>Findings</h3><span id="finding-count">0 signals</span></div><div id="findings" class="findings empty">Measurements appear here after analysis.</div></div></div><div class="metric-row" id="metrics"></div></section>
+    <section class="stage" id="format"><div class="section-title"><div><p class="eyebrow">02 / STORY STRUCTURE</p><h2>Borrow a structure, keep your voice</h2></div></div><div class="grid"><div class="panel"><label for="format-select">Story pattern</label><select id="format-select"></select><div id="format-details"></div></div><div class="panel"><h3>Where the patterns come from</h3><p>These story patterns come from Pattern Atlas. You can use one as a starting point for your edit.</p><div class="disclosure"><strong>Shared with permission</strong><span>Niche · duration · narrative goal</span><strong>Kept on this device</strong><span>Video · audio · unpublished script · private canon</span></div><p class="small muted">You can browse these patterns without sharing anything.</p></div></div></section>
+    <section class="stage" id="lore"><div class="section-title"><div><p class="eyebrow">03 / SERIES NOTES</p><h2>Build a story viewers return to</h2></div></div><div class="grid"><div class="panel"><label for="niche">Creator niche</label><input id="niche" value="Developer education"><label for="goal">This video's goal</label><input id="goal" value="Reveal a surprising workflow improvement"><label for="canon-input">Private series notes</label><textarea id="canon-input" rows="9" placeholder="Recurring props, past episodes, unresolved questions…"></textarea><p class="small muted">Your notes are saved in this browser. You choose whether to share them with your assistant.</p></div><div class="panel"><h3>Continuity checklist</h3><div id="canon-checks" class="checklist"></div></div></div></section>
+    <section class="stage" id="cover"><div class="section-title"><div><p class="eyebrow">04 / COVER</p><h2>Check the first impression</h2></div><button id="capture" class="button" disabled>Grab current frame</button></div><div class="grid"><div class="panel"><label for="cover-file">Or load a cover image</label><input id="cover-file" type="file" accept="image/*"><label for="cover-title">Cover title</label><input id="cover-title" maxlength="45" value="The 10-second fix"><p class="small muted">Preview crops and interface placement; no performance claims.</p></div><div class="panel crop-grid"><div><h3>9:16 Reel</h3><canvas id="reel-canvas" width="270" height="480"></canvas></div><div><h3>3:4 Grid</h3><canvas id="grid-canvas" width="270" height="360"></canvas></div><div><h3>1:1 Square</h3><canvas id="square-canvas" width="270" height="270"></canvas></div></div></div></section>
     <section class="stage" id="history"><div class="section-title"><div><p class="eyebrow">05 / YOUR HISTORY</p><h2>Compare with your own posts</h2></div></div><div class="grid"><div class="panel"><h3>Import creator metrics</h3><p class="muted">Use a CSV you prepared from your own authorized analytics. It is parsed in this browser and is never uploaded or saved by Cutline.</p><label for="history-file">Historical posts CSV</label><input id="history-file" type="file" accept=".csv,text/csv"><p class="small muted">Required columns: date, duration_seconds, reach, followers_at_post, opening_silence_seconds, cuts_per_10_seconds. Optional: niche. Include ordinary and low-performing posts as well as hits.</p><label for="history-niche">Compare within niche</label><input id="history-niche" value="Developer education"><button id="compare-history" class="button primary" disabled>Compare this video</button><p id="history-status" role="status" class="small muted">No history imported.</p></div><div class="panel"><h3>Evidence-based verdict</h3><div id="history-result" class="findings empty">Analyze a real video and import at least 12 comparable posts.</div></div></div></section>
-    <section class="assistant" aria-labelledby="assistant-heading"><p class="eyebrow">OPTIONAL AI INTERPRETATION</p><h2 id="assistant-heading">Ask the studio director</h2><p class="muted">Your chat and any findings the assistant reads go to the model provider you choose. Video files are not uploaded by this tool.</p><p id="assistant-status" role="status">Connecting assistant…</p><div id="agent-app"><div data-ns-slot="header"></div><div class="assistant-panels"><div data-ns-slot="chat"></div><div data-ns-slot="agents"></div></div><div data-ns-slot="settings"></div></div></section>
-    <section class="instagram-connect" id="instagram-connect" aria-labelledby="instagram-heading"><div><p class="eyebrow">OPTIONAL INSTAGRAM CONNECTION</p><h2 id="instagram-heading">Connect when you are ready</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
-    <footer id="pack"><div><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON.</p></div><button id="export" class="button primary">Export report</button></footer>
+    <section class="panel batch-panel" id="reel-library" aria-labelledby="batch-heading">
+      <header class="library-art"><h2 id="batch-heading">Reel library</h2></header>
+      <p>Review up to 50 videos at a time. Reports are saved in this browser. Your footage stays on this device.</p>
+      <label for="batch-files">Choose videos</label>
+      <input id="batch-files" type="file" multiple accept="video/mp4,video/webm,video/quicktime,.mov,.mp4,.webm">
+      <div class="batch-buttons"><button class="button primary" id="batch-start" disabled>Review batch</button><button class="button" id="batch-stop" disabled>Stop queue</button></div>
+      <p id="batch-status" role="status">Each clip can be up to 250 MB and 3 minutes.</p>
+      <ol id="batch-jobs" class="batch-jobs" aria-label="Batch progress"></ol>
+      <label for="library-search">Search by clip, pacing style, or verdict</label>
+      <input id="library-search" type="search" placeholder="Search reviews">
+      <details class="studio-disclosure"><summary>Manage saved reports</summary><label for="library-import">Import saved review JSON</label>
+      <input id="library-import" type="file" accept="application/json,.json">
+      <div class="batch-buttons"><button class="button" id="library-export" disabled>Export matching reports</button></div>
+      </details>
+      <p id="library-status" role="status"></p><div id="library-results" class="batch-grid"></div>
+      <button class="button" id="library-more" hidden>Show more reviews</button>
+      <details class="review-comparison">
+        <summary>Compare two versions</summary>
+        <p>Review the exported revision as a new clip, then compare its measurements with the original here.</p>
+        <div class="batch-grid">
+          <div><label for="compare-original">Original review</label><select id="compare-original"></select></div>
+          <div><label for="compare-revised">Revised review</label><select id="compare-revised"></select></div>
+        </div>
+        <div class="comparison-table" id="reel-compare-output" aria-live="polite">Save two reviews to compare them.</div>
+      </details>
+    </section>
+    <section class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask about your edit</h2>
+      <p>Get a second opinion on your opening, pacing, or next cut.</p>
+      <p id="assistant-status" role="status">Loading assistant…</p>
+      <div id="agent-app">
+        <div data-ns-slot="settings"></div>
+        <div data-ns-slot="chat"></div>
+        <details class="assistant-tools studio-disclosure"><summary>Behind the scenes</summary>
+          <div data-ns-slot="header"></div><div data-ns-slot="agents"></div>
+        </details>
+      </div>
+    </section>
+    <section class="instagram-connect" id="instagram-connect" aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
+    <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON.</p></div><button id="export" class="button primary">Export report</button></footer>
   </main><script type="module" src="app.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
 </body></html>

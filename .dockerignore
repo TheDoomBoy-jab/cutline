@@ -1,0 +1,13 @@
+**
+!batch-service/
+!batch-service/*.mjs
+!batch-service/upload.html
+!batch-service/package*.json
+!creator-studio/
+!creator-studio/package.json
+!creator-studio/analyzer.js
+!creator-studio/creator-verdict.js
+!creator-studio/opening-analysis.js
+!creator-studio/provenance.js
+!creator-studio/batch-review.js
+!creator-studio/batch-queue.js

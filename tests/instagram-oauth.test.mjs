@@ -20,6 +20,7 @@ test('OAuth URL uses Instagram app credentials, redirect and state',()=>{
   assert.equal(url.searchParams.get('redirect_uri'),'https://cutline.example/api/instagram/callback');
   assert.equal(url.searchParams.get('state'),'random-state');
   assert.match(url.searchParams.get('scope'),/instagram_business_content_publish/);
+  assert.match(url.searchParams.get('scope'),/instagram_business_manage_insights/);
   assert.throws(()=>configFromEnv({...env,CUTLINE_PUBLIC_ORIGIN:'http://cutline.example'}));
 });
 
@@ -64,4 +65,22 @@ test('Unicode state mismatch fails cleanly and preserves a newer login state',as
   try{const res=response();await callback(request('/api/instagram/callback?code=hello&state='+encodeURIComponent('é'.repeat(43)),'__Host-cutline-ig-state='+('a'.repeat(43))),res);
     assert.equal(res.statusCode,303);assert.match(res.headers.Location,/invalid_state/);assert.equal(res.headers['Set-Cookie'].length,0)
   }finally{global.fetch=previous;restoreEnv()}
+});
+
+test('disconnect preserves the session when a saved background grant cannot be revoked', async () => {
+  setEnv();
+  const previousUrl = process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  try {
+    const token = seal({token: 'test-token', username: 'creator', userId: 'user',
+      grantId: 'saved-background-grant', expiresAt: Date.now() + 60000}, configFromEnv(env).key);
+    const res = response();
+    await disconnect(request('/api/instagram/disconnect', '__Host-cutline-ig-session=' + token,
+      'POST', 'https://cutline.example'), res);
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.headers['Set-Cookie'], undefined);
+  } finally {
+    if (previousUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = previousUrl;
+    restoreEnv();
+  }
 });

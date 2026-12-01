@@ -15,18 +15,19 @@ function fakeRes() {
   };
 }
 
-test('container metadata scanner detects C2PA, AI tool tags, and unknown containers safely', () => {
+test('provenance reports sampled strings as hints and ignores misleading substrings', () => {
   const c2pa = scanContainerMetadata(new TextEncoder().encode('ftypmp42\0\0jumb\0c2pa'));
-  assert.equal(c2pa.status, 'c2pa-present');
-  assert.equal(c2pa.c2paPresent, true);
+  assert.equal(c2pa.status, 'unverified-hints');
+  assert.deepEqual(c2pa.credentialsHints, ['c2pa']);
 
   const ai = scanContainerMetadata(new TextEncoder().encode('ftypisom\0udta\0Runway Gen-3'));
-  assert.equal(ai.status, 'ai-tag-detected');
-  assert.deepEqual(ai.aiTags, ['Runway']);
+  assert.equal(ai.status, 'unverified-hints');
+  assert.deepEqual(ai.aiHints, ['Runway']);
 
-  const unknown = scanContainerMetadata(new TextEncoder().encode('ftypmp42\0mdat\0plain'));
+  const unknown = scanContainerMetadata(new TextEncoder().encode('ftypmp42\0mdat\0soramame with jumb nearby'));
   assert.equal(unknown.status, 'unknown');
-  assert.equal(unknown.c2paPresent, false);
+  assert.deepEqual(unknown.credentialsHints, []);
+  assert.deepEqual(unknown.aiHints, []);
 });
 
 test('classifyPacingStyle and summarizeTelemetry derive accurate metrics from measurements', () => {

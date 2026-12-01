@@ -1,22 +1,43 @@
-import {suggestCuts, retainedSegments, exportFilter} from './cut-plan.js';
+import {editedCaptions,captionImage,png,makePack} from './finish.js';
+import {suggestCuts, selectQuietCuts, retainedSegments, exportFilter} from './cut-plan.js';
+import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
   root.className = 'editor panel';
-  root.innerHTML = `<h2>Read the rhythm. Shape the cut.</h2>
-    <p>Measured audio energy, sampled frame changes, and cut cadence. Click any graph to seek; shaded band marks the first 3 seconds.</p>
+  root.innerHTML = `<h2>Review your cuts</h2>
+    <details class="studio-disclosure"><summary>Explore timing graphs</summary><p>Measured audio energy, sampled frame changes, and cut cadence. Click any graph to seek; shaded band marks the first 3 seconds.</p>
     <div class="telemetry-strip"></div>
     <label>Playhead <input class="scrub" type="range" min="0" step=".05" value="0"><output class="position">0.00s</output></label>
     <h3>Audio energy · RMS amplitude &amp; peak transients</h3><canvas class="audio-chart" width="1000" height="140" aria-label="Audio energy timeline"></canvas>
     <h3>Visual change · mean pixel difference &amp; scene cuts</h3><canvas class="motion-chart" width="1000" height="140" aria-label="Sampled visual change timeline"></canvas>
     <h3>Cut cadence · detected transitions per window</h3><canvas class="cadence-chart" width="1000" height="110" aria-label="Cut cadence timeline"></canvas>
-    <p class="measurement-note"></p>
-    <h3>Suggested quiet-interval cuts</h3>
+    <p class="measurement-note"></p></details>
+    <h3>Quiet moments you could trim</h3>
     <p>Review each interval before enabling it. Quiet moments can be intentional.</p>
-    <label>Minimum quiet interval (seconds) <input class="minimum" type="number" min=".3" max="30" step=".1" value="1"></label>
+    <details class="studio-disclosure"><summary>Adjust cut settings</summary><label>Minimum quiet interval (seconds) <input class="minimum" type="number" min=".3" max="30" step=".1" value="1"></label>
     <label>Keep padding at each edge (seconds) <input class="padding" type="number" min="0" max="2" step=".05" value=".15"></label>
     <button class="button suggest">Refresh suggestions</button>
+      <label>Maximum video to remove (%) <input class="cut-budget" type="number" min="1" max="50" step="1" value="15"></label>
+    </details>
+    <div class="edit-actions"><button class="button auto-cut">Select quiet cuts and preview</button>
+    </div>
+    <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
+    <button class="button manual-cut">Trim at playhead</button>
+    <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
+      <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
+      <button class="button transcribe">Generate English captions</button><p class="small">Downloads a speech model on first use. Audio is processed on this device.</p><button class="button add-caption">Add caption at playhead</button>
+      <div class="caption-list"></div>
+      <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
+      <label><input class="burn" type="checkbox" checked> Show captions in exported video</label>
+      <label>Brand logo <input class="brand-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="button clear-brand">Remove logo</button><button class="button save-brand">Remember this style</button>
+      <label>Post caption <textarea class="post-copy" rows="3"></textarea></label>
+      <button class="button save-draft">Save edit on this device</button>
+      <button class="button restore-draft">Restore saved edit</button>
+      <p>Reopen the same source video to restore a saved edit.</p>
+      <button class="button primary pack">Download posting pack</button>
+    </details>
     <div class="cuts"></div><p class="summary"></p>
     <div class="edit-actions"><button class="button preview">Preview selected cuts</button>
     <button class="button stop">Stop preview</button><button class="button reset">Undo all cuts</button>
@@ -24,12 +45,103 @@ export function setupEditor(state, video) {
     <p class="editor-status" role="status">Analyze a video to begin.</p>`;
   document.querySelector('#metrics').after(root);
   const $ = selector => root.querySelector(selector);
-  let cuts = [], previewing = false, previewFrame = null, ffmpeg = null, exporting = false, generation = 0, hoverAt = null;
+  let cuts = [], previewing = false, previewFrame = null, previewRequest = 0, ffmpeg = null, exporting = false, generation = 0, hoverAt = null;
   const message = text => $('.editor-status').textContent = text;
   const real = () => Boolean(state.file && state.frames && !state.sample && !state.analyzing);
-  function stop() { previewing = false; if(previewFrame!==null)cancelAnimationFrame(previewFrame);previewFrame=null;video.pause(); }
+  let cues = [], draftFile = null;
+  const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
+  let worker, transcribing=false, logo=null;
+  const overlay=document.createElement('canvas');
+  overlay.className='caption-preview';overlay.setAttribute('aria-hidden','true');
+  video.parentElement.append(overlay);
+  function previewOverlay(){
+    const cue=cues.find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
+    overlay.hidden=(!cue&&!logo)||!video.videoWidth;
+    if(overlay.hidden)return;
+    overlay.width=video.videoWidth;overlay.height=video.videoHeight;
+    const ctx=overlay.getContext('2d');
+    if(cue && $('.burn').checked)ctx.drawImage(captionImage(cue.text,overlay.width,overlay.height,$('.caption-color').value),0,0);
+    if(logo)ctx.drawImage(logo,overlay.width*.05,overlay.height*.05,overlay.width*.15,overlay.width*.15*logo.height/logo.width);
+  }
+  video.addEventListener('timeupdate',previewOverlay);
+  root.addEventListener('input',previewOverlay);
+  async function loadLogo(url){const image=new Image();image.src=url;await image.decode();logo=image;previewOverlay();}
+  try{const style=JSON.parse(localStorage.getItem('cutline-brand'));if(style){$('.caption-color').value=style.color;if(style.logo)loadLogo(style.logo).catch(()=>{});}}catch{}
+  $('.brand-logo').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    if(file.size>512000||!['image/png','image/jpeg','image/webp'].includes(file.type))return message('Choose a PNG, JPEG or WebP logo under 500 KB.');
+    const reader=new FileReader();reader.onload=()=>loadLogo(reader.result).catch(()=>message('Could not read that logo.'));reader.readAsDataURL(file);
+  };
+  $('.clear-brand').onclick=()=>{logo=null;$('.brand-logo').value='';previewOverlay();};
+  $('.save-brand').onclick=()=>{try{localStorage.setItem('cutline-brand',JSON.stringify({color:$('.caption-color').value,logo:logo?.src}));message('Brand style saved for future clips.');}catch{message('Could not save this style.');}};
+  $('.transcribe').onclick=async()=>{
+    if(transcribing||!real())return;
+    if(cues.length&&!confirm('Replace these captions with generated captions?'))return;
+    const source=state.file;
+    transcribing=true;summary();message('Preparing audio and loading the speech model…');
+    const context=new AudioContext({sampleRate:16000});
+    try{
+      const buffer=await context.decodeAudioData(await source.arrayBuffer());
+      if(source!==state.file)return;
+      const samples=buffer.getChannelData(0).slice();
+      worker=new Worker(new URL('./transcribe-worker.js',import.meta.url),{type:'module'});
+      const response=await new Promise((resolve,reject)=>{
+        worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('Caption model unavailable.'));
+        worker.postMessage({samples,duration:buffer.duration},[samples.buffer]);
+      });
+      if(source!==state.file)return;
+      if(response.error)throw Error(response.error);
+      cues=response.cues;renderCaptions();previewOverlay();message('Review the generated words and timing before exporting.');
+    }catch(error){if(source===state.file)message(error.message);}
+    finally{worker?.terminate();worker=null;transcribing=false;await context.close();summary();}
+  };
+  function renderCaptions() {
+    const list = $('.caption-list');
+    list.replaceChildren();
+    for (const cue of cues) {
+      const row = document.createElement('div');
+      for (const field of ['start','end','text']) {
+        const label = document.createElement('label');
+        label.textContent = {start:'From (s)',end:'Until (s)',text:'Caption'}[field];
+        const input = document.createElement('input');
+        input.type = field === 'text' ? 'text' : 'number';
+        input.step = '0.01'; input.maxLength = 240; input.value = cue[field];
+        input.oninput = () => {cue[field] = field === 'text' ? input.value : input.valueAsNumber;};
+        label.append(input); row.append(label);
+      }
+      const remove = document.createElement('button');
+      remove.className = 'button'; remove.textContent = 'Remove caption';
+      remove.onclick = () => { cues = cues.filter(item => item !== cue); renderCaptions(); };
+      row.append(remove); list.append(row);
+    }
+  }
+  $('.add-caption').onclick = () => {
+    const start = Math.max(0,Math.min(video.currentTime,state.duration-.1));
+    cues.push({start,end:Math.min(start+2,state.duration),text:''}); renderCaptions();
+  };
+  $('.manual-cut').onclick = () => {
+    const start = Math.max(0,Math.min(video.currentTime,state.duration-.1));
+    cuts.push({start,end:Math.min(start+1,state.duration),enabled:false,manual:true}); render();
+  };
+  $('.save-draft').onclick = () => {
+    try {
+      localStorage.setItem(draftKey(),JSON.stringify({cuts,cues,copy:$('.post-copy').value,color:$('.caption-color').value,burn:$('.burn').checked}));
+      message('Edit saved. Reopen this source clip to restore it.');
+    } catch {message('Could not save the edit on this device.');}
+  };
+  $('.restore-draft').onclick = () => {
+    try {
+      const draft = JSON.parse(localStorage.getItem(draftKey()));
+      if (!draft) return message('No saved edit for this clip yet.');
+      cuts=draft.cuts; cues=draft.cues; $('.post-copy').value=draft.copy;
+      $('.caption-color').value=draft.color; $('.burn').checked=draft.burn;
+      renderCaptions();render();message('Saved edit restored.');
+    } catch {message('Could not restore the saved edit.');}
+  };
+  function stop() { previewRequest++; previewing = false; if(previewFrame!==null)cancelAnimationFrame(previewFrame);previewFrame=null;video.pause(); }
   function followCuts() {
     if(!previewing)return;
+    if(video.paused){stop();return;}
     const next=retainedSegments(state.duration,cuts).find(segment=>segment.end>video.currentTime+.015);
     if(!next)stop();else if(video.currentTime<next.start)video.currentTime=next.start;
     if(previewing)previewFrame=requestAnimationFrame(followCuts);
@@ -126,9 +238,13 @@ export function setupEditor(state, video) {
     $('.summary').textContent=state.duration ? `${state.duration.toFixed(2)}s original · ${duration.toFixed(2)}s edited · ${(state.duration-duration).toFixed(2)}s removed` : 'No video analyzed.';
     $('.scrub').disabled=!real();
     const hasCuts = state.duration - duration > .001;
-    $('.encode').disabled=exporting||!real()||duration<.1||!hasCuts;
-    $('.encode').title=hasCuts?'Export the selected edit':'Select at least one cut to export an edited MP4';
+    for (const button of root.querySelectorAll('.manual-cut,.finish button')) button.disabled = exporting || !real();
+    $('.transcribe').disabled=transcribing||exporting||!real()||state.audioStatus!=='audible';
+    $('.encode').disabled=exporting||!real()||duration<.1;
+    $('.encode').textContent=hasCuts?'Export edited MP4':'Export MP4 (no cuts)';
+    $('.encode').title=hasCuts?'Export the selected edit':'Export the entire clip without trimming';
     $('.preview').disabled=exporting||!real()||duration<.1;
+    $('.auto-cut').disabled=exporting||!real()||!cuts.some(cut=>!cut.enabled);
     charts();
   }
   function render() {
@@ -145,11 +261,17 @@ export function setupEditor(state, video) {
         input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}stop();cut[edge]=value;summary()};
         label.append(input);row.append(label);
       }
-      const reason=document.createElement('span');reason.textContent='Low audio energy; inspect the visual context.';row.append(reason);$('.cuts').append(row);
+      const reason=document.createElement('span');reason.textContent=cut.manual?'Manual trim':'Quiet interval';row.append(reason);
+      const watch=document.createElement('button');watch.className='button';watch.textContent='Watch original';
+      watch.onclick=()=>{stop();video.currentTime=Math.max(0,cut.start-.75);video.scrollIntoView({block:'center'});video.play().catch(()=>message('Press play to review this moment.'));};
+      const apply=document.createElement('button');apply.className='button';apply.textContent='Apply & preview';
+      apply.onclick=()=>{cut.enabled=true;render();preview('Previewing the cut.',Math.max(0,cut.start-.75));};
+      row.append(watch,apply);$('.cuts').append(row);
     });
     summary();
   }
   function refresh() {
+    if (draftFile !== state.file) { draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}
@@ -165,7 +287,46 @@ export function setupEditor(state, video) {
   $('.suggest').onclick=refresh;
   $('.reset').onclick=()=>{stop();cuts.forEach(c=>c.enabled=false);render()};
   $('.stop').onclick=stop;
-  $('.preview').onclick=async()=>{const segments=retainedSegments(state.duration,cuts);if(!real()||!segments.length)return;video.currentTime=segments[0].start;previewing=true;try{await video.play();followCuts();message('Previewing enabled cuts on the original video.')}catch(error){stop();message(error.message)}};
+  async function preview(text = 'Previewing enabled cuts on the original video.', startAt = 0) {
+    const segments = retainedSegments(state.duration, cuts);
+    if (!real() || exporting || !segments.length) return;
+    stop();
+    const source = state.file;
+    const request = previewRequest;
+    video.currentTime = Math.max(startAt,segments[0].start);
+    previewing = true;
+    try {
+      await video.play();
+      if (!previewing || request !== previewRequest || state.file !== source) return;
+      followCuts();
+      video.scrollIntoView({block: 'center'});
+      message(text);
+    } catch (error) {
+      if (state.file === source && request === previewRequest && previewing) {
+        stop();
+        message(text + ' Playback could not start. Use Preview selected cuts to try again.');
+      }
+    }
+  }
+  $('.preview').onclick = () => preview();
+  $('.auto-cut').onclick = () => {
+    const percent = Number($('.cut-budget').value);
+    if (!Number.isInteger(percent) || percent < 1 || percent > 50) {
+      message('Enter a removal limit between 1% and 50%.');
+      return;
+    }
+    const selected = selectQuietCuts({cuts, duration: state.duration, silent: state.audio?.silent ?? [],
+      frames: state.frames, removalFraction: percent / 100});
+    if (!selected.length) {
+      message('No additional cut fits the removal limit and sampled motion checks. Review the suggestions by hand.');
+      return;
+    }
+    stop();
+    for (const index of selected) cuts[index].enabled = true;
+    render();
+    preview(selected.length + (selected.length === 1 ? ' interval selected. ' : ' intervals selected. ')
+      + 'Watch the preview and adjust the cuts before exporting.');
+  };
   $('.scrub').oninput=event=>{if(!real())return;stop();video.currentTime=Number(event.target.value)};
   for(const selector of ['.audio-chart','.motion-chart','.cadence-chart']){
     $(selector).onclick=event=>{if(!real())return;stop();const rect=event.currentTarget.getBoundingClientRect();video.currentTime=Math.max(0,Math.min(state.duration,(event.clientX-rect.left)/rect.width*state.duration))};
@@ -176,11 +337,17 @@ export function setupEditor(state, video) {
     $('.scrub').value=String(video.currentTime);$('.position').textContent=video.currentTime.toFixed(2)+'s';charts();
   });
   $('.cancel').onclick=()=>{generation++;ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;message('Export cancelled.');summary()};
-  $('.encode').onclick=async()=>{
+  $('.encode').onclick=()=>encode(false);
+  $('.pack').onclick=()=>encode(true);
+  async function encode(pack){
     if(!real()||exporting)return;
-    if(!state.audio&&!confirm('Audio could not be decoded. Export a silent MP4?'))return;
+    if(!state.audio&&state.audioStatus!=='no-track'&&!confirm('Audio could not be decoded. Export a silent MP4?'))return;
+    if(cues.some(c=>!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.duration||!c.text.trim())) return message('Give each caption text and a valid start and end time before exporting.');
+    const ordered=[...cues].sort((a,b)=>a.start-b.start);
+    if(ordered.some((c,i)=>i>0&&ordered[i-1].end>c.start))return message('Adjust overlapping caption times before exporting.');
+    const copy=$('.post-copy').value, color=$('.caption-color').value, burn=$('.burn').checked;
     stop();const segments=retainedSegments(state.duration,cuts);if(!segments.length)return;
-    const file=state.file, version=++generation;exporting=true;summary();$('.cancel').disabled=false;
+    const file=state.file, originalDuration=state.duration, version=++generation;exporting=true;summary();$('.cancel').disabled=false;
     try {
       message('Loading local video encoder…');
       const {FFmpeg}=await import('./vendor/ffmpeg/index.js');
@@ -196,13 +363,49 @@ export function setupEditor(state, video) {
       } finally {clearTimeout(startupTimer)}
       await encoder.writeFile('input',new Uint8Array(await file.arrayBuffer()));
       const audio=segments.map((s,i)=>`[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[outa]`;
-      const base=['-i','input','-filter_complex',exportFilter(segments)+(state.audio?';'+audio:''),'-map','[outv]'];
+      const subtitles=editedCaptions(ordered,segments);
+      const base=['-i','input'];
+      let filter=exportFilter(segments), output='outv';
+      if(burn){
+        for(const [i,cue] of subtitles.entries()){
+          const name='caption-'+i+'.png';
+          await encoder.writeFile(name,await png(captionImage(cue.text,video.videoWidth,video.videoHeight,color)));
+          base.push('-i',name);
+          filter+=';['+output+']['+(i+1)+":v]overlay=enable='gte(t,"+cue.start+")*lt(t,"+cue.end+")'[caption"+i+']';
+          output='caption'+i;
+        }
+      }
+      if(logo){
+        const stamp=document.createElement('canvas');stamp.width=Math.max(1,Math.round(video.videoWidth*.15));
+        stamp.height=Math.max(1,Math.round(stamp.width*logo.height/logo.width));
+        stamp.getContext('2d').drawImage(logo,0,0,stamp.width,stamp.height);
+        await encoder.writeFile('logo.png',await png(stamp));base.push('-i','logo.png');
+        filter+=';['+output+']['+((burn?subtitles.length:0)+1)+':v]overlay=x=main_w*0.05:y=main_h*0.05[branded]';output='branded';
+      }
+      base.push('-filter_complex',filter+(state.audio?';'+audio:''),'-map','['+output+']');
       if(state.audio)base.push('-map','[outa]','-c:a','aac');
       const result=await encoder.exec([...base,'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
       if(result!==0)throw Error('The encoder could not export this file.');
       const data=await encoder.readFile('output.mp4');if(version!==generation)return;
-      const url=URL.createObjectURL(new Blob([data],{type:'video/mp4'}));const link=document.createElement('a');link.href=url;link.download='cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      message(state.audio?'Edited MP4 exported. Review it before publishing.':'Edited MP4 exported without audio because audio decoding was unavailable.');
+      let payload=data;
+      if(pack){
+        const cover=document.createElement('canvas');cover.width=video.videoWidth;cover.height=video.videoHeight;
+        cover.getContext('2d').drawImage(video,0,0);
+        payload=makePack(data,await png(state.cover?document.querySelector('#reel-canvas'):cover),subtitles,copy);
+      }
+      if(version!==generation)return;
+      const url=URL.createObjectURL(new Blob([payload],{type:pack?'application/zip':'video/mp4'}));const link=document.createElement('a');link.href=url;link.download=pack?'cutline-posting-pack.zip':'cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      message(state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
+      try {
+        const hash = await crypto.subtle.digest('SHA-256', data);
+        const outputHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+        if (version === generation && state.file === file) {
+          const edit = normalizePublishedEdit({duration: originalDuration, segments, outputHash});
+          if (edit) document.dispatchEvent(new CustomEvent('cutline-edit-exported', {detail: edit}));
+        }
+      } catch {
+        if (version === generation) message('MP4 exported. The export receipt was unavailable for tracking.');
+      }
     } catch(error) {if(version===generation)message('Export failed: '+error.message)}
     finally {if(version===generation){ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;summary()}}
   };

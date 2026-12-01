@@ -1,0 +1,8 @@
+{
+  "name": "cutline-batch-service",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.13"},
+  "dependencies": {"kafkajs": "2.2.4"},
+  "scripts": {"start": "node server.mjs"}
+}

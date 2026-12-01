@@ -25,6 +25,17 @@ export function addOutcomes(policy, records) {
   return next;
 }
 
+export function newInstagramOutcomes(policy, records) {
+  const known = new Set(policy.outcomes.map(outcome => outcome.id));
+  return records.filter(record => {
+    if (record.source !== 'instagram-insights' || !record.accountId || !record.eligible ||
+        !Number.isFinite(record.measuredAtHours) || record.measuredAtHours < 24 ||
+        record.measuredAtHours > 26 || known.has(record.id)) return false;
+    known.add(record.id);
+    return true;
+  });
+}
+
 export function commitBatchWithSnapshot(policy, records) {
   const snapshot = {
     version: policy.version,
@@ -33,10 +44,12 @@ export function commitBatchWithSnapshot(policy, records) {
   };
   const updated = addOutcomes(policy, records);
   updated.previousSnapshot = snapshot;
-  const prevTotal = policy.outcomes.length;
-  const prevMean = prevTotal ? policy.outcomes.reduce((s, o) => s + o.reward, 0) / prevTotal : null;
-  const batchAdded = updated.outcomes.slice(prevTotal);
-  const batchMean = batchAdded.length ? batchAdded.reduce((s, o) => s + o.reward, 0) / batchAdded.length : null;
+  const batchAdded = updated.outcomes.slice(policy.outcomes.length);
+  const cohort = outcome => outcome.source === 'instagram-insights' ? 'instagram:' + outcome.accountId : 'csv';
+  const comparable = new Set(batchAdded.map(cohort));
+  const previous = comparable.size === 1 ? policy.outcomes.filter(outcome => comparable.has(cohort(outcome))) : [];
+  const prevMean = previous.length ? previous.reduce((sum, outcome) => sum + outcome.reward, 0) / previous.length : null;
+  const batchMean = batchAdded.length ? batchAdded.reduce((sum, outcome) => sum + outcome.reward, 0) / batchAdded.length : null;
   const degraded = prevMean !== null && batchMean !== null && batchMean < prevMean * 0.9;
   return {policy: updated, batchMean, prevMean, degraded};
 }

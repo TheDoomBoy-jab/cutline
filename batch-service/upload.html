@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutline bulk upload</title>
+<style>
+  body{max-width:52rem;margin:2rem auto;padding:0 1rem;font:1rem/1.5 system-ui;background:#fffaf0;color:#181716}
+  section{border:2px solid;padding:1rem;margin:1rem 0}label{display:block;font-weight:bold;margin-top:.5rem}
+  input,button{font:inherit;margin:.3rem .25rem .3rem 0}button{background:#daff5b;border:2px solid;padding:.3rem .7rem}
+  li{overflow-wrap:anywhere;margin:.4rem 0}
+</style>
+<main>
+  <h1>Cutline bulk upload</h1>
+  <p>Videos are sent to this private Cutline server for review. Export a finished report to import it into your Reel library.</p>
+  <section aria-label="Upload videos">
+    <label for="secret">Batch API token</label>
+    <input type="password" id="secret" autocomplete="off">
+    <label for="files">Choose up to 50 videos</label>
+    <input type="file" id="files" multiple accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm">
+    <div><button id="upload">Upload and review</button><button id="stop" disabled>Stop uploads</button></div>
+    <p id="progress" role="status"></p>
+    <ol id="queue" aria-label="Upload progress"></ol>
+  </section>
+  <section aria-labelledby="reports-heading">
+    <h2 id="reports-heading">Review catalog</h2>
+    <button id="refresh">Refresh catalog</button><button id="older" hidden>Older jobs</button>
+    <p id="catalog-status" role="status"></p>
+    <ul id="catalog"></ul>
+  </section>
+</main>
+<script type="module" src="/upload-page.mjs"></script>
+</html>

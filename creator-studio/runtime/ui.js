@@ -343,10 +343,8 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   // The Connect buttons need an https page (or this computer's own address) in its own tab.
   const canConnect = OpenRouterConnect.isAvailable();
   const canConnectOtari = OtariConnect.isAvailable();
-  const connectNames = [canConnectOtari && "Connect with Otari", canConnect && "Connect with OpenRouter"].filter(Boolean).join(" or ");
-  const setupMessage = connectNames
-    ? `To start, connect an AI provider. In ⚙ ${AI_MODEL_SETTINGS_LABEL}, select ${connectNames}. Or choose a provider, create a key on its site, paste it into the API key field and select Save and start. Your key is saved in this browser.`
-    : `To start, add an AI provider key. In ⚙ ${AI_MODEL_SETTINGS_LABEL}, choose a provider, create a key on its site, and paste it into the API key field. Then select Save and start. Your key is saved in this browser.`;
+  const setupMessage = "Connect a service to start chatting.";
+  root.dataset.chatReady = String(!needsByok);
   const chatSlot = root.querySelector('[data-ns-slot="chat"]');
   const agentsSlot = root.querySelector('[data-ns-slot="agents"]');
   const activitySlot = root.querySelector('[data-ns-slot="activity"]');
@@ -365,6 +363,12 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   }
   const settingsBodyHtml = `
     <div class="ns-settings-body">
+      <div class="ns-start-actions">
+        ${canConnectOtari ? '<button id="ns-connect-otari" type="button">Use Otari</button>' : ""}
+        ${canConnect ? '<button id="ns-connect-openrouter" type="button">Use OpenRouter</button>' : ""}
+      </div>
+      <details class="manual-setup"${!canConnect && !canConnectOtari ? " open" : ""}>
+      <summary>Use an API key</summary>
       <div class="ns-in-use" id="ns-in-use"></div>
       <label>Saved setup <select id="ns-profile"></select></label>
       <div class="ns-key-help"${needsByok ? "" : " hidden"}>
@@ -384,15 +388,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         <a href="${OtariConnect.KEYS_PAGE_URL}" target="_blank" rel="noopener noreferrer">Manage this key on Otari <span aria-hidden="true">↗</span></a>
         <div class="ns-hint">See what it spends, or revoke it.</div>
       </div>
-      <div class="ns-start-actions">
-        <button id="ns-apply">Save and start</button>
-        ${canConnectOtari ? `<span class="ns-or">or</span>
-        <button id="ns-connect-otari" type="button">Connect with Otari</button>` : ""}
-        ${canConnect ? `<span class="ns-or">or</span>
-        <button id="ns-connect-openrouter" type="button">Connect with OpenRouter</button>` : ""}
-      </div>
-      ${canConnectOtari ? `<div class="ns-hint">Connect with Otari: sign in to otari.ai and approve a key for this site, with nothing to copy. You choose its spending limit and when it expires.</div>` : ""}
-      ${canConnect ? `<div class="ns-hint">Connect with OpenRouter: sign in and approve a key for this site, with nothing to copy. It uses a free model, which has a daily limit.</div>` : ""}
+      <button id="ns-apply">Save and start</button>
       <details class="ns-settings-advanced">
         <summary>Advanced settings (optional)</summary>
         <div class="ns-settings-advanced-body">
@@ -407,12 +403,13 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
           </div>
         </div>
       </details>
+      </details>
       <div id="ns-profile-hint" class="ns-hint">
       </div>
     </div>`;
   const settingsHtml = `
-    <details class="ns-settings"${needsByok ? " open" : ""}>
-      <summary>⚙ ${AI_MODEL_SETTINGS_LABEL}</summary>
+    <details class="ns-settings">
+      <summary>${needsByok ? "Connect to chat" : "Chat settings"}</summary>
       ${settingsBodyHtml}
     </details>`;
 
@@ -431,11 +428,11 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   const chatHtml = `
     <div class="ns-chat">
       <div class="ns-msgs" id="ns-msgs">
-        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "Ask me anything to see the web of agents in action.")}</div>
+        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "What would you like to improve?")}</div>
       </div>
       ${settingsSlot ? "" : settingsHtml}
       <div class="ns-inputbar" data-turn-active="false">
-        <input id="ns-input" class="ns-input" placeholder="Type a request…" />
+        <input id="ns-input" class="ns-input" placeholder="Ask about your edit…" />
         <button id="ns-send" class="ns-send">Send</button>
         <button id="ns-newchat" title="Clear conversation history" style="background:transparent;color:var(--ns-muted,#888);border:1px solid var(--ns-border,#ccc)">New chat</button>
       </div>
@@ -619,7 +616,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   let activeTurnStream = null;
   engine.onActionConfirm = items => reviewActions(items);
   let actionSubmissionBusy = false;
-  const idlePlaceholder = input.getAttribute("placeholder") || "Type a request…";
+  const idlePlaceholder = input.getAttribute("placeholder") || "Ask about your edit…";
   function setTurnInputState(active) {
     inputBar.dataset.turnActive = String(active);
     inputBar.classList.toggle("ns-steering-active", active);
@@ -1307,6 +1304,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   };
   // The Model field is inside the collapsed advanced settings, so open them before focusing it.
   const focusModelField = () => {
+    root.querySelector(".manual-setup").open = true;
     root.querySelector(".ns-settings-advanced").open = true;
     modelEl.focus();
   };
@@ -1397,7 +1395,8 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       // An unknown key must not go to the router this site pays for. An empty box means
       // "use the configured default", which with a key is byok_router.
       if (isPublisherFundedRouter(manifest, routerEl.value.trim())) routerEl.value = "";
-      root.querySelector(".ns-settings-advanced").open = true;
+      root.querySelector(".manual-setup").open = true;
+    root.querySelector(".ns-settings-advanced").open = true;
       setProfileHint(unrecognizedKeyMessage());
     } else if (!key && needsByok) {
       setProfileHint(setupMessage, "warn");
@@ -1463,7 +1462,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     setProfileHint(`Deleted setup "${oldName}".`);
   });
   refreshHint();
-  if (needsByok) setProfileHint(setupMessage, "warn");
+
   // Report the OpenRouter or Otari sign-in that boot() finished before this panel existed.
   if (connect) {
     const connected = connect.status === "connected";

@@ -27,44 +27,34 @@ const EDITOR_PATTERNS = [
   ['apple', 'Apple / QuickTime'],
 ];
 
-const C2PA_MARKERS = ['c2pa', 'jumb', 'c2ma', 'c2cs', 'contentcredentials'];
+const CREDENTIAL_HINTS = ['c2pa', 'contentcredentials', 'content credentials'];
 
 function decodeAsciiLossy(bytes) {
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i];
-    out += b >= 32 && b <= 126 ? String.fromCharCode(b) : ' ';
-  }
-  return out.toLowerCase();
+  return new TextDecoder('latin1').decode(bytes).replace(/[^\x20-\x7e]/g, ' ').toLowerCase();
+}
+
+function hasWord(text, word) {
+  return new RegExp('(?:^|[^a-z0-9])' + word + '(?=$|[^a-z0-9])').test(text);
 }
 
 export function scanContainerMetadata(bytes) {
   const text = decodeAsciiLossy(bytes);
-  const c2paHits = C2PA_MARKERS.filter(marker => text.includes(marker));
-  const aiTags = AI_SOFTWARE_PATTERNS.filter(([key]) => text.includes(key)).map(([, label]) => label);
-  const editorTags = EDITOR_PATTERNS.filter(([key]) => text.includes(key)).map(([, label]) => label);
-
-  let status = 'unknown';
-  let summary = 'No C2PA Content Credentials or generator tags found in container metadata.';
-  if (aiTags.length) {
-    status = 'ai-tag-detected';
-    summary = `Container metadata mentions AI tool tag(s): ${aiTags.join(', ')}.`;
-  } else if (c2paHits.length) {
-    status = 'c2pa-present';
-    summary = 'C2PA / JUMBF metadata box detected in container (cryptographic trust chain is not verified offline in-browser).';
-  } else if (editorTags.length) {
-    status = 'editor-tag-detected';
-    summary = `Container metadata mentions encoder/editor tag(s): ${editorTags.join(', ')}.`;
-  }
-
+  const credentialsHints = CREDENTIAL_HINTS.filter(marker => hasWord(text, marker));
+  const aiHints = AI_SOFTWARE_PATTERNS.filter(([key]) => hasWord(text, key)).map(([, label]) => label);
+  const editorHints = EDITOR_PATTERNS.filter(([key]) => hasWord(text, key)).map(([, label]) => label);
+  const hints = [
+    credentialsHints.length ? 'Content Credentials text' : '',
+    aiHints.length ? 'AI tool names (' + aiHints.join(', ') + ')' : '',
+    editorHints.length ? 'editor names (' + editorHints.join(', ') + ')' : '',
+  ].filter(Boolean);
   return {
-    status,
-    c2paPresent: c2paHits.length > 0,
-    c2paMarkers: c2paHits,
-    aiTags,
-    editorTags,
-    summary,
-    disclaimer: 'Metadata inspection reads container headers only. Re-encoding strips tags, and absence of AI tags does not prove human capture.',
+    status: hints.length ? 'unverified-hints' : 'unknown',
+    credentialsHints,
+    aiHints,
+    editorHints,
+    summary: hints.length
+      ? 'Sampled bytes mention ' + hints.join('; ') + '. The source of these strings is unverified.'
+      : 'No matching strings in the sampled bytes. Provenance remains unknown.',
   };
 }
 
@@ -76,9 +66,9 @@ export async function inspectMediaProvenance(file) {
   if (file.size > chunk) {
     const tailStart = Math.max(chunk, file.size - chunk);
     const tailBuf = new Uint8Array(await file.slice(tailStart, file.size).arrayBuffer());
-    combined = new Uint8Array(headBuf.length + tailBuf.length);
+    combined = new Uint8Array(headBuf.length + 1 + tailBuf.length);
     combined.set(headBuf, 0);
-    combined.set(tailBuf, headBuf.length);
+    combined.set(tailBuf, headBuf.length + 1);
   }
   return {
     fileName: file.name,

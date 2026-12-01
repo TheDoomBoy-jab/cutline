@@ -12,6 +12,7 @@ export function assessOpening({audio, frames, duration}) {
     {label:'First scene change', value:firstCut === null ? 'None detected' : `${firstCut.toFixed(2)}s`, observation:'Camera motion may be present without a scene change.'},
     {label:'Average visual change', value:averageMotion === null ? 'Unavailable' : averageMotion.toFixed(1), observation:'Mean pixel difference across sampled frames in the opening.'},
   ];
+  if (!audio || (audio.status && audio.status !== 'audible')) signals.splice(0, 2);
   const concerns = [openingSilence >= .5, firstCut === null && averageMotion !== null && averageMotion < 5].filter(Boolean).length;
   return {windowSeconds:horizon, assessment:concerns === 0 ? 'No measured opening concerns' : concerns === 1 ? 'One opening concern to review' : 'Several opening concerns to review', signals, predictionAvailable:false};
 }

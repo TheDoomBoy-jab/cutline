@@ -43,6 +43,37 @@ Deploy `creator-studio` as a **Vercel project root** so its `api/instagram/*` se
 3. Add `https://YOUR-CUTLINE-DOMAIN/api/instagram/callback` to **OAuth redirect URIs** in the same Instagram Business login settings. The domain must match `CUTLINE_PUBLIC_ORIGIN` exactly, including any `www`. A Vercel preview URL needs its own redirect entry and environment configuration.
 4. Open the deployed Cutline site and use **Connect Instagram**. The server exchanges the code for a long-lived token, stores it in an encrypted HttpOnly cookie, and shows the connected username. **Disconnect** removes that browser's cookie. The token expires after the Meta lifetime; reconnect when prompted.
 
-This only sets up account connection. Cutline does **not** publish, host private video, schedule 24-hour Insights collection, or refresh tokens yet. Publishing will require a separately reviewed action, public media storage for Meta ingestion, and durable account storage for scheduled work. For accounts you do not own or manage, Meta requires Advanced Access/App Review.
+### Enable Reel publishing and scheduled Insights
 
-Official reference: [Business Login for Instagram](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login) and [Instagram app setup](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app).
+1. Add a dedicated [Upstash Redis database](https://upstash.com/docs/redis/features/restapi) and set `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, and a random `CRON_SECRET` in Vercel. Use an origin accessible to Meta and the scheduler. Redeploy after setting the variables.
+2. From the repository root, set `CUTLINE_PUBLIC_ORIGIN`, the same `CRON_SECRET`, and your Upstash `QSTASH_TOKEN` in your shell. Run `node configure-reel-worker.mjs`. It checks the deployed worker and creates or updates a schedule for that origin every two minutes. This sends scheduled requests to Vercel and consumes [QStash messages](https://upstash.com/pricing/qstash). An existing scheduler can instead issue `GET /api/instagram/worker` with `Authorization: Bearer <CRON_SECRET>` every two minutes.
+3. Reconnect Instagram and grant publishing and, if you want outcome tracking, `instagram_business_manage_insights`. Use a test Professional account for the first live approval.
+4. Paste the direct HTTPS URL to a video you control. To track the edit, first export it from Cutline and attest that the URL serves that exact MP4. Cutline keeps the export hash and edit segments, but does not upload the file or verify the bytes served by that URL. Review the destination account, full caption, feed visibility, and tracking before approving.
+
+The worker resumes the original Instagram container. Identical account, URL, caption, and feed choices reuse the same submission while its 90-day record is retained. If a job failed before Cutline requested publication, review and approve it again to retry. If Meta never confirms publication, check Instagram before trying another post. Disconnect cancels the grant used by this browser's background jobs. A request already sent to Meta may still finish.
+
+For opted-in Reels, the worker captures follower count at publication and starts requesting media Insights after 24 hours. Meta can delay metrics. Cutline records the actual observation time, admits only 24–26 hour observations with a usable baseline to the Instagram learning cohort, and shows any later observation separately. Open the connected studio or click Refresh results to sync collected outcomes into the browser ledger. The ledger compares those outcomes separately from manual CSV data. It makes advisory recommendations and supports rollback.
+
+Official reference: [Business Login for Instagram](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login), [Media Insights](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights), and [QStash scheduling](https://upstash.com/docs/qstash/api-reference/schedules/create-a-schedule).
+
+## Batch review and Reel library
+
+Choose **Library → Choose videos → Review batch**. Cutline accepts up to 50 clips per batch, up to 250 MB and three minutes each, and processes at most two at once on the device. Each report includes the verdict, timestamped findings, and measured pacing. Reports live in IndexedDB and can be searched, removed, downloaded as JSON, or restored via the library import. You can also import a completed Kafka job response into the same library. The original files stay available to the editor for the most recent batch in the current tab. After reload, choose the original file again to edit it. Export the reports you want to keep independently of browser storage.
+
+### Optional Kafka service for concurrent uploads
+
+The self-hosted service accepts multiple uploads through an authenticated HTTP API, writes each video to its staging volume, and saves a job in a SQLite outbox. It sends job IDs through Apache Kafka and runs independent FFmpeg analyses across partitions. Identical file contents reuse the same job. The service saves completed reports in its catalog and removes the staging video. A restart re-enqueues unfinished jobs.
+
+From the repository root, with Docker Compose available:
+
+```sh
+export CUTLINE_BATCH_TOKEN="$(openssl rand -hex 32)"
+docker compose -f batch-service/compose.yaml up --build -d
+curl -H "Authorization: Bearer $CUTLINE_BATCH_TOKEN" \
+  -H "X-File-Name: example.mp4" --data-binary @example.mp4 \
+  http://127.0.0.1:8092/v1/jobs
+```
+
+Open [the local bulk upload page](http://127.0.0.1:8092/) and enter the batch API token to upload several files and download finished reports. The page keeps the token only in memory. For automation, use `GET /v1/jobs` to page through the catalog and `GET /v1/jobs/<id>` to retrieve a report. Pass the returned `next` cursor as `?before=<cursor>` for older jobs. The API requires the same token on each request. Uploads require a known content length. By default the service admits four simultaneous uploads and 16 total unfinished jobs, processes two partitions concurrently, and responds with 429 when full. The Docker stack binds the API to loopback and keeps the Kafka broker internal. It is a single host deployment. For a shared production service, put it behind HTTPS and per-user authorization, replace the shared disk and SQLite with private object storage and a shared database, and deploy a replicated authenticated Kafka cluster. The Vercel browser app uses local analysis and does not send footage to this service.
+
+Once Meta access is available, an optional importer can page through the connected professional account’s own media, select Reels, and enqueue new media IDs. It should store its progress per account and deduplicate by account plus media ID and analyzer version. Connect and grant permission before scheduling that import. Account-wide imports are deferred with the rest of the Meta setup.

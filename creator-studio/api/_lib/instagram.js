@@ -47,10 +47,13 @@ export function unseal(value,key){
     return parsed&&typeof parsed==='object'?parsed:null;
   }catch{return null}
 }
+export const PUBLISH_SCOPE = 'instagram_business_content_publish';
+export const INSIGHTS_SCOPE = 'instagram_business_manage_insights';
+
 export function authorizeUrl(config,state){
   const url=new URL('https://www.instagram.com/oauth/authorize');
   url.searchParams.set('client_id',config.id);url.searchParams.set('redirect_uri',config.redirectUri);
-  url.searchParams.set('response_type','code');url.searchParams.set('scope','instagram_business_basic,instagram_business_content_publish');url.searchParams.set('state',state);
+  url.searchParams.set('response_type','code');url.searchParams.set('scope',['instagram_business_basic', PUBLISH_SCOPE, INSIGHTS_SCOPE].join(','));url.searchParams.set('state',state);
   return url.href;
 }
 export function respond(res,status,body,headers={}){res.writeHead(status,{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(body))}
@@ -85,7 +88,11 @@ export function isPublicHttpsUrl(value){
   }catch{return false}
 }
 export async function readJsonBody(req,maxBytes=16384){
-  if(req.body&&typeof req.body==='object')return req.body;
+  if (req.body != null) {
+    const body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+    if (Buffer.byteLength(body) > maxBytes) throw Error('Request body too large');
+    return typeof req.body === 'string' ? JSON.parse(body) : req.body;
+  }
   const chunks=[];let total=0;
   for await(const chunk of req){
     total+=chunk.length;

@@ -1,4 +1,4 @@
-import {configFromEnv,stateCookie,equalState,clearStateCookie,makeSessionCookie,seal,getJson,redirect,respond} from '../_lib/instagram.js';
+import {configFromEnv,randomState,validSession,stateCookie,equalState,clearStateCookie,makeSessionCookie,seal,getJson,redirect,respond} from '../_lib/instagram.js';
 export default async function handler(req,res){
   if(req.method!=='GET')return respond(res,405,{error:'method_not_allowed'},{Allow:'GET'});
   let config;try{config=configFromEnv()}catch{return respond(res,503,{error:'instagram_configuration_invalid'})}
@@ -19,8 +19,15 @@ export default async function handler(req,res){
     const profile=await getJson('https://graph.instagram.com/me?fields=user_id,username',{headers:{Authorization:`Bearer ${long.access_token}`}});
     const user=Array.isArray(profile.data)?profile.data.length===1?profile.data[0]:null:profile;
     if(!user?.username||!user?.user_id)throw Error('Profile unavailable');
+    const permissions = Array.isArray(grant.permissions) ? grant.permissions
+      : typeof grant.permissions === 'string' ? grant.permissions.split(/[\s,]+/) : [];
     const expiresAt=Date.now()+Number(long.expires_in)*1000;
-    const session=seal({token:long.access_token,userId:String(user.user_id),username:String(user.username),expiresAt},config.key);
+    const userId = String(user.user_id);
+    const current = validSession(req, config);
+    const workflowStorage = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN;
+    const grantId = current?.userId === userId && current.grantId ? current.grantId
+      : workflowStorage ? randomState() : null;
+    const session = seal({token:long.access_token,grantId,permissions,userId,username:String(user.username),expiresAt},config.key);
     const maxAge=Math.min(Math.floor(Number(long.expires_in)),60*24*60*60);
     return redirect(res,`${config.origin}/?instagram=connected`,[clearStateCookie(),makeSessionCookie(session,maxAge)]);
   }catch{return redirect(res,`${config.origin}/?instagram=connection_failed`,[clearStateCookie()])}

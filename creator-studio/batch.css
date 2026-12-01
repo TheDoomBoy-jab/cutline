@@ -1,0 +1,20 @@
+.batch-panel{margin:28px clamp(14px,3vw,48px);background:#fffaf0;color:#181716;border:2px solid #181716}
+.batch-panel input[type=search]{max-width:36rem}
+.batch-panel h2{margin-bottom:.6rem}
+.batch-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin:.9rem 0}
+.batch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}
+.batch-card{background:#f7f1de;border:1px solid;padding:1rem;overflow-wrap:anywhere}
+.batch-card h3{margin-bottom:.4rem}
+.batch-card summary{cursor:pointer}
+.batch-jobs{max-height:18rem;overflow:auto;padding-inline-start:1.5rem}
+.batch-jobs:empty{display:none}
+.batch-jobs li{margin:.35rem 0;overflow-wrap:anywhere}
+.batch-jobs li span{display:block}
+#library-more{margin-top:1rem}
+#library-more[hidden]{display:none}
+.review-comparison{margin-top:1.5rem;padding-top:1rem;border-top:1px solid}
+.review-comparison summary{cursor:pointer;font-size:1.15rem;font-weight:700}
+.review-comparison select{max-width:100%}
+.comparison-table{margin-top:1rem;overflow:auto}
+.comparison-table table{border-collapse:collapse;width:100%;text-align:left}
+.comparison-table td,.comparison-table th{border-bottom:1px solid;padding:.6rem;vertical-align:top}

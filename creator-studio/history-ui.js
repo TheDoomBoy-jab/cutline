@@ -10,7 +10,7 @@ export function setupHistory(state,$){
   });
   compare.addEventListener('click',()=>{
     const opening=state.audio?.silent.find(s=>s.start<.1)?.end??0;
-    const draft={niche:$('#history-niche').value.trim(),duration:state.file&&state.frames?state.duration:NaN,opening:state.audio?opening:NaN,cuts:state.frames?state.frames.cuts.length/state.duration*10:NaN};
+    const draft={niche:$('#history-niche').value.trim(),duration:state.file&&state.frames?state.duration:NaN,opening:state.audio && (!state.audio.status || state.audio.status==='audible')?opening:NaN,cuts:state.frames?state.frames.cuts.length/state.duration*10:NaN};
     const assessment=assessHistory(posts,draft);result.replaceChildren();result.classList.remove('empty');
     const heading=document.createElement('h4');heading.textContent=assessment.ready?assessment.verdict:'Cannot form a verdict yet';result.append(heading);
     const paragraph=document.createElement('p');paragraph.textContent=assessment.ready?assessment.validation.beatsBaseline&&assessment.comparable?`Compared with ${assessment.neighbors} similar older posts. Typical relative reach: ${assessment.typical.toFixed(2)}× followers. Historical similarity range: ${assessment.range[0].toFixed(2)}–${assessment.range[1].toFixed(2)}×.`:`The historical model was not reliable enough to report a comparison. Your median past relative reach was ${assessment.typical.toFixed(2)}× followers.`:assessment.reason;result.append(paragraph);
