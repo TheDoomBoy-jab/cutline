@@ -77,3 +77,15 @@ curl -H "Authorization: Bearer $CUTLINE_BATCH_TOKEN" \
 Open [the local bulk upload page](http://127.0.0.1:8092/) and enter the batch API token to upload several files and download finished reports. The page keeps the token only in memory. For automation, use `GET /v1/jobs` to page through the catalog and `GET /v1/jobs/<id>` to retrieve a report. Pass the returned `next` cursor as `?before=<cursor>` for older jobs. The API requires the same token on each request. Uploads require a known content length. By default the service admits four simultaneous uploads and 16 total unfinished jobs, processes two partitions concurrently, and responds with 429 when full. The Docker stack binds the API to loopback and keeps the Kafka broker internal. It is a single host deployment. For a shared production service, put it behind HTTPS and per-user authorization, replace the shared disk and SQLite with private object storage and a shared database, and deploy a replicated authenticated Kafka cluster. The Vercel browser app uses local analysis and does not send footage to this service.
 
 Once Meta access is available, an optional importer can page through the connected professional account’s own media, select Reels, and enqueue new media IDs. It should store its progress per account and deduplicate by account plus media ID and analyzer version. Connect and grant permission before scheduling that import. Account-wide imports are deferred with the rest of the Meta setup.
+
+### Finish a Reel
+
+Review a clip, adjust the trims and open **Captions & posting pack**. English transcription downloads Whisper on first use and processes audio in a browser worker. You can also enter timed captions manually. Remember a logo and caption color for future clips. Save your edit before closing the tab, then reopen the same source file to restore it. An export checkpoints the edit before encoding. The ZIP includes an MP4, PNG cover, retimed SRT and post text.
+
+**Make posting packs** in Reel Library processes the chosen clips sequentially, using each saved edit and the remembered brand. **Review an exported MP4 with someone** creates feedback links tied to the exported file's SHA-256 fingerprint. Share the MP4 separately. Anyone with the link can read or change its feedback. The approval records an editorial opinion.
+
+### Optional Instagram approval queue
+
+For an operator with an Instagram account already linked in Ayrshare, host the final MP4 at a URL accessible to Ayrshare. Preview the caption and destination with the command below. Set AYRSHARE_API_KEY in the local shell, optionally AYRSHARE_PROFILE_KEY for a specific client, and append --submit to send the draft to Ayrshare for approval. After a timeout, check the provider dashboard before retrying.
+
+    npm run instagram:draft -- https://media.example.com/edited.mp4 post.txt

@@ -52,7 +52,7 @@
       <input id="batch-files" type="file" multiple accept="video/mp4,video/webm,video/quicktime,.mov,.mp4,.webm">
       <div class="batch-buttons"><button class="button primary" id="batch-start" disabled>Review batch</button><button class="button" id="batch-stop" disabled>Stop queue</button></div>
       <p id="batch-status" role="status">Each clip can be up to 250 MB and 3 minutes.</p>
-      <ol id="batch-jobs" class="batch-jobs" aria-label="Batch progress"></ol>
+      <button class="button" id="batch-packs">Make posting packs</button><p class="small">Uses each clip’s saved edit and your remembered brand. Download finished packs below.</p><div id="pack-links" aria-live="polite"></div><ol id="batch-jobs" class="batch-jobs" aria-label="Batch progress"></ol>
       <label for="library-search">Search by clip, pacing style, or verdict</label>
       <input id="library-search" type="search" placeholder="Search reviews">
       <details class="studio-disclosure"><summary>Manage saved reports</summary><label for="library-import">Import saved review JSON</label>
@@ -86,4 +86,4 @@
     <section class="instagram-connect" id="instagram-connect" aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
     <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON.</p></div><button id="export" class="button primary">Export report</button></footer>
   </main><script type="module" src="app.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
-</body></html>
+<script type="module" src="batch-packs.js"></script></body></html>

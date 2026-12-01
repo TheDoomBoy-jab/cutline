@@ -36,7 +36,7 @@ export function setupEditor(state, video) {
       <button class="button save-draft">Save edit on this device</button>
       <button class="button restore-draft">Restore saved edit</button>
       <p>Reopen the same source video to restore a saved edit.</p>
-      <button class="button primary pack">Download posting pack</button>
+      <button class="button primary pack">Download posting pack</button><p><a href="review.html" target="_blank" rel="noopener">Review an exported MP4 with someone</a></p>
     </details>
     <div class="cuts"></div><p class="summary"></p>
     <div class="edit-actions"><button class="button preview">Preview selected cuts</button>
@@ -129,7 +129,7 @@ export function setupEditor(state, video) {
       message('Edit saved. Reopen this source clip to restore it.');
     } catch {message('Could not save the edit on this device.');}
   };
-  $('.restore-draft').onclick = () => {
+  function restoreDraft() {
     try {
       const draft = JSON.parse(localStorage.getItem(draftKey()));
       if (!draft) return message('No saved edit for this clip yet.');
@@ -138,6 +138,7 @@ export function setupEditor(state, video) {
       renderCaptions();render();message('Saved edit restored.');
     } catch {message('Could not restore the saved edit.');}
   };
+  $('.restore-draft').onclick = restoreDraft;
   function stop() { previewRequest++; previewing = false; if(previewFrame!==null)cancelAnimationFrame(previewFrame);previewFrame=null;video.pause(); }
   function followCuts() {
     if(!previewing)return;
@@ -339,12 +340,14 @@ export function setupEditor(state, video) {
   $('.cancel').onclick=()=>{generation++;ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;message('Export cancelled.');summary()};
   $('.encode').onclick=()=>encode(false);
   $('.pack').onclick=()=>encode(true);
-  async function encode(pack){
+  async function encode(pack, returnBytes=false){
     if(!real()||exporting)return;
+    if(returnBytes && !state.audio && state.audioStatus==='unverified')throw Error('Audio could not be verified. Export this clip individually.');
     if(!state.audio&&state.audioStatus!=='no-track'&&!confirm('Audio could not be decoded. Export a silent MP4?'))return;
     if(cues.some(c=>!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.duration||!c.text.trim())) return message('Give each caption text and a valid start and end time before exporting.');
     const ordered=[...cues].sort((a,b)=>a.start-b.start);
     if(ordered.some((c,i)=>i>0&&ordered[i-1].end>c.start))return message('Adjust overlapping caption times before exporting.');
+    if (!returnBytes) $('.save-draft').click();
     const copy=$('.post-copy').value, color=$('.caption-color').value, burn=$('.burn').checked;
     stop();const segments=retainedSegments(state.duration,cuts);if(!segments.length)return;
     const file=state.file, originalDuration=state.duration, version=++generation;exporting=true;summary();$('.cancel').disabled=false;
@@ -394,6 +397,7 @@ export function setupEditor(state, video) {
         payload=makePack(data,await png(state.cover?document.querySelector('#reel-canvas'):cover),subtitles,copy);
       }
       if(version!==generation)return;
+      if(returnBytes)return payload;
       const url=URL.createObjectURL(new Blob([payload],{type:pack?'application/zip':'video/mp4'}));const link=document.createElement('a');link.href=url;link.download=pack?'cutline-posting-pack.zip':'cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
       message(state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
       try {
@@ -406,9 +410,9 @@ export function setupEditor(state, video) {
       } catch {
         if (version === generation) message('MP4 exported. The export receipt was unavailable for tracking.');
       }
-    } catch(error) {if(version===generation)message('Export failed: '+error.message)}
+    } catch(error) {if(returnBytes)throw error;if(version===generation)message('Export failed: '+error.message)}
     finally {if(version===generation){ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;summary()}}
   };
   refresh();
-  return {refresh, getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)})};
+  return {refresh, restoreDraft, encodePack:()=>encode(true,true), getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)})};
 }

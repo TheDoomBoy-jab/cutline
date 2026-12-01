@@ -6,15 +6,15 @@
     "semantic_hash": ""
   },
   "creator-studio/app.js": {
-    "mtime": 1796102418.0147905,
-    "seen": 1796102458.02613,
-    "ast_hash": "15ee03a4d7ec93d62cf5b9ce649bb7f5",
+    "mtime": 1796108234.7171302,
+    "seen": 1796108340.990453,
+    "ast_hash": "9ae9138654cecc3f945f609022c13346",
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1795963818.6844451,
-    "seen": 1795963841.583483,
-    "ast_hash": "f9c15061a4d780c148066cfb3a2cd59c",
+    "mtime": 1796108337.4600778,
+    "seen": 1796108340.9905071,
+    "ast_hash": "f06c84564bc99ebd572642dc3ca78b76",
     "semantic_hash": ""
   },
   "pattern-atlas/catalog.js": {
@@ -60,15 +60,15 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796014518.0219696,
-    "seen": 1796014521.183478,
-    "ast_hash": "bf7cca142ff9dac93be42a230bf204f6",
+    "mtime": 1796108337.4652603,
+    "seen": 1796108340.990547,
+    "ast_hash": "f50c59c851eb55981625378e7fa84f2b",
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796102454.2350743,
-    "seen": 1796102458.026211,
-    "ast_hash": "4052e6fb26b5f124b76e7775505fe681",
+    "mtime": 1796108234.7176547,
+    "seen": 1796108340.99055,
+    "ast_hash": "8eaf8d9fe4ad31a2f51ceb908ea5d409",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796107901.8396232,
-    "seen": 1796107988.789611,
-    "ast_hash": "ce439c7e298498a898eea6ec9eb56bc9",
+    "mtime": 1796108234.7166536,
+    "seen": 1796108340.990463,
+    "ast_hash": "2561aa165236e395384a6e1218a518b6",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1080,9 +1080,9 @@
     "semantic_hash": ""
   },
   "creator-studio/batch-queue.js": {
-    "mtime": 1796014518.0205445,
-    "seen": 1796014521.1833951,
-    "ast_hash": "bcdeaaaee52abd25cc03c6beff60ba29",
+    "mtime": 1796108052.683186,
+    "seen": 1796108340.990456,
+    "ast_hash": "ebce0e74c42ee252980a275ab4d11ebb",
     "semantic_hash": ""
   },
   "batch-service/upload.html": {
@@ -1173,6 +1173,42 @@
     "mtime": 1796107985.2131445,
     "seen": 1796107988.789691,
     "ast_hash": "a66579329d107fd32c0641fb038dd0cb",
+    "semantic_hash": ""
+  },
+  "creator-studio/batch-packs.js": {
+    "mtime": 1796108292.8529527,
+    "seen": 1796108340.9904552,
+    "ast_hash": "43f23c7f2e856ed50534335ccd90b84f",
+    "semantic_hash": ""
+  },
+  "creator-studio/batch-render.js": {
+    "mtime": 1796108234.7264633,
+    "seen": 1796108340.990457,
+    "ast_hash": "1996e5ade846be35494cd6caf9209ade",
+    "semantic_hash": ""
+  },
+  "creator-studio/review.js": {
+    "mtime": 1796108174.7462945,
+    "seen": 1796108340.990475,
+    "ast_hash": "1b1cd566a8b8152858faaaff47e90985",
+    "semantic_hash": ""
+  },
+  "scripts/ayrshare.mjs": {
+    "mtime": 1796108337.3117518,
+    "seen": 1796108340.990537,
+    "ast_hash": "b16f2d30210154a45719eeb3b1dd0e04",
+    "semantic_hash": ""
+  },
+  "creator-studio/batch-render.html": {
+    "mtime": 1796108234.7247176,
+    "seen": 1796108340.990549,
+    "ast_hash": "3d7c10d2b7e250d3863836f16ad4f4f5",
+    "semantic_hash": ""
+  },
+  "creator-studio/review.html": {
+    "mtime": 1796108174.744501,
+    "seen": 1796108340.990551,
+    "ast_hash": "ea9b2971816ca2317e4278e1b60579ba",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {
