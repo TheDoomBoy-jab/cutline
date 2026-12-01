@@ -1,11 +1,21 @@
-import './vendor/supabase/supabase.js';
-
 export let vault;
 let client;
 let pendingFactor;
 let generation = 0;
 const $ = id => document.getElementById(id);
 const message = text => { $('vault-status').textContent = text; };
+
+async function loadSupabase() {
+  const script = document.createElement('script');
+  script.src = new URL('./vendor/supabase/supabase.js', import.meta.url).href;
+  await new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = () => reject(Error('Could not load the sign-in library.'));
+    document.head.append(script);
+  });
+  if (typeof window.supabase?.createClient !== 'function') throw Error('Sign-in library unavailable.');
+  return window.supabase;
+}
 
 async function call(session, action, key) {
   const response = await fetch('/api/vault', {
@@ -94,7 +104,8 @@ export async function startVault() {
     $('vault-content').hidden = false;
     return;
   }
-  client = window.supabase.createClient(config.url, config.publishableKey, {
+  const supabase = await loadSupabase();
+  client = supabase.createClient(config.url, config.publishableKey, {
     auth:{flowType:'pkce', storageKey:'cutline-vault-auth'},
   });
   const intent = sessionStorage.getItem('cutline-vault-reel');
