@@ -14,9 +14,9 @@
     "enabled": true,
     "router_hosts": ["ai-gateway.vercel.sh"],
     "models": {
-      "fast": "google/gemini-3-flash",
-      "balanced": "anthropic/claude-sonnet-4.6",
-      "deep": "openai/gpt-5.4"
+      "fast": "vmc/cutline-fast",
+      "balanced": "vmc/cutline-balanced",
+      "deep": "vmc/cutline-deep"
     },
     "agents": {
       "format_architect": "fast",

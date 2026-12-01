@@ -1,17 +1,17 @@
 # Graph Report - cutline-agentic-studio  (2026-12-01)
 
 ## Corpus Check
-- 179 files · ~221,953 words
+- 179 files · ~222,003 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 21 file(s) not represented in the graph (top: .css 9, (none) 8, .hocon 2)
 
 ## Summary
-- 5735 nodes · 13196 edges · 391 communities (307 shown, 84 thin omitted)
+- 5735 nodes · 13197 edges · 391 communities (307 shown, 84 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 224 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `38cb3deb`
+- Built from commit: `aed071d0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -420,15 +420,15 @@
 10. `create()` - 58 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `fixture()` --calls--> `seal()`  [EXTRACTED]
-  tests/reel-workflow.test.mjs → creator-studio/api/_lib/instagram.js
-- `fixture()` --calls--> `advanceReel()`  [EXTRACTED]
-  tests/reel-workflow.test.mjs → creator-studio/api/_lib/reel-workflow.js
 - `renderOpening()` --calls--> `assessOpening()`  [EXTRACTED]
   creator-studio/app.js → creator-studio/opening-analysis.js
 - `renderVerdict()` --calls--> `creatorVerdict()`  [EXTRACTED]
   creator-studio/app.js → creator-studio/creator-verdict.js
 - `reviewStoredVideo()` --calls--> `analyzeLevels()`  [EXTRACTED]
+  batch-service/media.mjs → creator-studio/analyzer.js
+- `reviewStoredVideo()` --calls--> `findingsFrom()`  [EXTRACTED]
+  batch-service/media.mjs → creator-studio/analyzer.js
+- `reviewStoredVideo()` --calls--> `summarizeTelemetry()`  [EXTRACTED]
   batch-service/media.mjs → creator-studio/analyzer.js
 
 ## Import Cycles
@@ -1673,13 +1673,13 @@ Nodes (3): R4(), T4(), _writeTraceToFallbackDir()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `TraceBus` connect `ref_node_assert` to `creator-studio/runtime/ui.js`, `creator-studio/runtime/form-actions.js`, `creator-studio/runtime/engine.js`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Why does `et()` connect `dom-mini.js` to `browser.js`?**
-  _High betweenness centrality (0.037) - this node is a cross-community bridge._
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.005128205128205128 - nodes in this community are weakly interconnected._
 - **Should `creator-studio/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**

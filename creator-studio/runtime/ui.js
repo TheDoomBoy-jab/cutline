@@ -75,6 +75,14 @@ export const API_KEY_PROVIDERS = [
     keyPrefixes: ["gsk_"],
     accessNote: "Free tier",
   },
+  {
+    name: "Vercel AI Gateway",
+    keyUrl: "https://vercel.com/ai-gateway",
+    router: "https://ai-gateway.vercel.sh/v1",
+    model: "vmc/cutline-balanced",
+    keyPrefixes: ["vck_"],
+    accessNote: "Uses Cutline's task-aware routing",
+  },
   // The Connect with OpenRouter button (openrouter-connect.js) gets a key without pasting.
   // This entry is for a pasted OpenRouter key, and it lets the panel recognize either one.
   {

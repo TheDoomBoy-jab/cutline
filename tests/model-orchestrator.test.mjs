@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { routeModel } from "../creator-studio/runtime/model-orchestrator.js";
+import { readFile } from "node:fs/promises";
 
 const base = {
   networkModel: "default/model",
@@ -22,4 +23,13 @@ test("routes specialists and complex requests through configured model tiers", (
 test("keeps an explicit user model and does not route unsupported providers", () => {
   assert.deepEqual(routeModel({...base, override:"my/model", requestText:"Analyze everything"}), {model:"my/model",tier:"selected"});
   assert.deepEqual(routeModel({...base, routerBaseUrl:"https://api.openai.com/v1", requestText:"Analyze everything"}), {model:"default/model",tier:"selected"});
+});
+
+test("published Cutline tiers use managed Gateway models", async () => {
+  const network = JSON.parse(await readFile(new URL("../creator-studio/cutline_studio.network.json", import.meta.url)));
+  assert.deepEqual(network.model_routing.models, {
+    fast: "vmc/cutline-fast",
+    balanced: "vmc/cutline-balanced",
+    deep: "vmc/cutline-deep",
+  });
 });

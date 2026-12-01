@@ -94,8 +94,8 @@ For an operator with an Instagram account already linked in Ayrshare, host the f
 
 Cutline keeps the visitor's explicitly selected model. When the assistant uses
 Vercel AI Gateway at `https://ai-gateway.vercel.sh/v1`, its local orchestrator
-routes short specialist work to the fast tier, ordinary review to the balanced
-tier, and strategy or comparison work to the deep tier. The tier names and
-models live in `creator-studio/cutline_studio.hocon` and its published JSON
-copy, so deployments can change them without changing the runtime. Other
-providers continue using the selected model.
+routes short specialist work to the managed `vmc/cutline-fast` model,
+ordinary review to `vmc/cutline-balanced`, and strategy or comparison work
+to `vmc/cutline-deep`. Each managed model has a fallback chain in Vercel AI
+Gateway. The tier names live in `creator-studio/cutline_studio.hocon` and its
+published JSON copy. Other providers continue using the selected model.
