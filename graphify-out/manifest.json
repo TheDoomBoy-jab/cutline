@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796108234.7176547,
-    "seen": 1796108340.99055,
-    "ast_hash": "8eaf8d9fe4ad31a2f51ceb908ea5d409",
+    "mtime": 1796111377.5540562,
+    "seen": 1796111413.179588,
+    "ast_hash": "ba69a87e8e9899499bc8a41053c51c70",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -1227,6 +1227,24 @@
     "mtime": 1796110902.252989,
     "seen": 1796110955.0012631,
     "ast_hash": "ce5750f2b5fcec1c7cf32d455fa0547c",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/instagram/live-insights.js": {
+    "mtime": 1796111349.315343,
+    "seen": 1796111413.179486,
+    "ast_hash": "ed2129010c242b5afc94639fb1d963c7",
+    "semantic_hash": ""
+  },
+  "creator-studio/live-insights.js": {
+    "mtime": 1796111395.021311,
+    "seen": 1796111413.1795058,
+    "ast_hash": "24f901a46617414b1c0a708d37c3b3d3",
+    "semantic_hash": ""
+  },
+  "tests/live-insights.test.mjs": {
+    "mtime": 1796111395.0401673,
+    "seen": 1796111413.1795788,
+    "ast_hash": "899f77e18d6410031f1fd629973dcc54",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {
