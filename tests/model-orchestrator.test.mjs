@@ -25,11 +25,15 @@ test("keeps an explicit user model and does not route unsupported providers", ()
   assert.deepEqual(routeModel({...base, routerBaseUrl:"https://api.openai.com/v1", requestText:"Analyze everything"}), {model:"default/model",tier:"selected"});
 });
 
-test("published Cutline tiers use managed Gateway models", async () => {
+test("published Cutline tiers route a local Ollama comparison without a model override", async () => {
   const network = JSON.parse(await readFile(new URL("../creator-studio/cutline_studio.network.json", import.meta.url)));
   assert.deepEqual(network.model_routing.models, {
-    fast: "vmc/cutline-fast",
-    balanced: "vmc/cutline-balanced",
-    deep: "vmc/cutline-deep",
+    fast: "qwen3:1.7b",
+    balanced: "qwen3:4b",
+    deep: "qwen3:8b",
   });
+  assert.deepEqual(routeModel({
+    routing: network.model_routing, routerBaseUrl: "http://127.0.0.1:11434/v1",
+    agentName: "studio_director", requestText: "Compare two openings",
+  }), {model:"qwen3:8b",tier:"deep"});
 });

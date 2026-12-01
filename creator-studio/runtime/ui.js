@@ -75,14 +75,6 @@ export const API_KEY_PROVIDERS = [
     keyPrefixes: ["gsk_"],
     accessNote: "Free tier",
   },
-  {
-    name: "Vercel AI Gateway",
-    keyUrl: "https://vercel.com/ai-gateway",
-    router: "https://ai-gateway.vercel.sh/v1",
-    model: "vmc/cutline-balanced",
-    keyPrefixes: ["vck_"],
-    accessNote: "Uses Cutline's task-aware routing",
-  },
   // The Connect with OpenRouter button (openrouter-connect.js) gets a key without pasting.
   // This entry is for a pasted OpenRouter key, and it lets the panel recognize either one.
   {
@@ -346,6 +338,10 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   if (theme.primary) root.style.setProperty("--ns-primary", theme.primary);
 
   const net = engine.top?.network;
+  const localRouting = net?.config?.model_routing;
+  const localRouter = "http://127.0.0.1:11434/v1";
+  const localModels = localRouting?.router_hosts?.includes("127.0.0.1:11434")
+    ? [...new Set(Object.values(localRouting.models || {}))] : [];
   const title = manifest?.networks?.[0]?.description || net?.name || "Agent network";
   const needsByok = !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
   // The Connect buttons need an https page (or this computer's own address) in its own tab.
@@ -372,6 +368,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   const settingsBodyHtml = `
     <div class="ns-settings-body">
       <div class="ns-start-actions">
+        ${localModels.length ? '<button id="ns-connect-local" type="button">Use Ollama on this device</button>' : ""}
         ${canConnectOtari ? '<button id="ns-connect-otari" type="button">Use Otari</button>' : ""}
         ${canConnect ? '<button id="ns-connect-openrouter" type="button">Use OpenRouter</button>' : ""}
       </div>
@@ -1443,6 +1440,28 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     "click",
     OtariConnect.connect.bind(OtariConnect, setProfileHint),
   );
+  root.querySelector("#ns-connect-local")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const models = await fetchAvailableModels(localRouter, "");
+      const missing = localModels.filter((model) => !models?.includes(model));
+      if (missing.length) {
+        setProfileHint(models
+          ? "Install these Ollama models first: " + missing.join(", ")
+          : "Start Ollama and allow this site's origin. See the local setup guide.", "warn");
+        return;
+      }
+      routerEl.value = localRouter;
+      keyEl.value = "ollama";
+      modelEl.value = "";
+      profileNameEl.value = "Local Ollama";
+      profileEl.value = "";
+      root.querySelector("#ns-apply").click();
+    } finally {
+      button.disabled = false;
+    }
+  });
   profileEl.addEventListener("change", () => {
     const id = profileEl.value;
     profileStore = selectByokProfile(id);

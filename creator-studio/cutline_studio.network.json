@@ -12,11 +12,11 @@
   },
   "model_routing": {
     "enabled": true,
-    "router_hosts": ["ai-gateway.vercel.sh"],
+    "router_hosts": ["127.0.0.1:11434", "localhost:11434"],
     "models": {
-      "fast": "vmc/cutline-fast",
-      "balanced": "vmc/cutline-balanced",
-      "deep": "vmc/cutline-deep"
+      "fast": "qwen3:1.7b",
+      "balanced": "qwen3:4b",
+      "deep": "qwen3:8b"
     },
     "agents": {
       "format_architect": "fast",

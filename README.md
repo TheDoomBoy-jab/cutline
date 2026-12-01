@@ -92,10 +92,22 @@ For an operator with an Instagram account already linked in Ayrshare, host the f
 
 ### Task-aware model routing
 
-Cutline keeps the visitor's explicitly selected model. When the assistant uses
-Vercel AI Gateway at `https://ai-gateway.vercel.sh/v1`, its local orchestrator
-routes short specialist work to the managed `vmc/cutline-fast` model,
-ordinary review to `vmc/cutline-balanced`, and strategy or comparison work
-to `vmc/cutline-deep`. Each managed model has a fallback chain in Vercel AI
-Gateway. The tier names live in `creator-studio/cutline_studio.hocon` and its
-published JSON copy. Other providers continue using the selected model.
+Install [Ollama](https://ollama.com/download) on the device running Cutline.
+For the deployed studio, start Ollama with this site's origin allowed:
+
+```sh
+OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://creator-studio-pi-three.vercel.app ollama serve
+```
+
+Run these in a second terminal:
+
+```sh
+ollama pull qwen3:1.7b
+ollama pull qwen3:4b
+ollama pull qwen3:8b
+```
+
+Select **Connect to chat → Use Ollama on this device** and allow local network
+access if prompted. The assistant routes short specialist work to Qwen3 1.7B,
+ordinary review to 4B, and strategy and comparisons to 8B. This setup uses
+local inference without a provider API key or a Vercel billing account.

@@ -3,6 +3,7 @@ node_modules/
 .vercel/
 dist/
 *.mp4
+!creator-studio/cutline-test-reel.mp4
 *.mov
 *.webm
 !sample-media/README.md

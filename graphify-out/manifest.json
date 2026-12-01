@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796110022.821018,
-    "seen": 1796110052.2345421,
-    "ast_hash": "6c7fdfa5746ccf5ea8f7e79a99c84b78",
+    "mtime": 1796110933.6683428,
+    "seen": 1796110955.001248,
+    "ast_hash": "20915197698ed415ab565c16fb6982c5",
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
@@ -114,9 +114,9 @@
     "semantic_hash": ""
   },
   "creator-studio/cutline_studio.network.json": {
-    "mtime": 1796110022.7656956,
-    "seen": 1796110052.2344582,
-    "ast_hash": "a7103795f3db66ba51ad982b07e58203",
+    "mtime": 1796110901.852467,
+    "seen": 1796110955.001163,
+    "ast_hash": "72bbf09e9dc264b6b547bb2e7fd9cd18",
     "semantic_hash": ""
   },
   "creator-studio/links.json": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "creator-studio/runtime/llm.js": {
-    "mtime": 1795964040.7479665,
-    "seen": 1795964173.059702,
-    "ast_hash": "3542223132976174502868ed8e0bc06f",
+    "mtime": 1796110933.6521342,
+    "seen": 1796110955.0011892,
+    "ast_hash": "8245230af08e2eed4d210a81a7b50c03",
     "semantic_hash": ""
   },
   "creator-studio/runtime/mcp.js": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "creator-studio/runtime/ui.js": {
-    "mtime": 1796110022.804883,
-    "seen": 1796110052.2344918,
-    "ast_hash": "e365be8c39bfac5d94a50dc5e6a05060",
+    "mtime": 1796110933.6327972,
+    "seen": 1796110955.001198,
+    "ast_hash": "c83088d3555df44d1d061386e21f48c5",
     "semantic_hash": ""
   },
   "creator-studio/runtime/web-crypto.js": {
@@ -1218,9 +1218,15 @@
     "semantic_hash": ""
   },
   "tests/model-orchestrator.test.mjs": {
-    "mtime": 1796110037.3516228,
-    "seen": 1796110052.234538,
-    "ast_hash": "4331bf531601083f72cb5d8e96d70696",
+    "mtime": 1796110933.684181,
+    "seen": 1796110955.0012438,
+    "ast_hash": "49ea1933309516e016f9519c3dfe080e",
+    "semantic_hash": ""
+  },
+  "creator-studio/cutline-test-reel.mp4": {
+    "mtime": 1796110902.252989,
+    "seen": 1796110955.0012631,
+    "ast_hash": "ce5750f2b5fcec1c7cf32d455fa0547c",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

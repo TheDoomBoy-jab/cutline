@@ -1,7 +1,7 @@
 # Graph Report - cutline-agentic-studio  (2026-12-01)
 
 ## Corpus Check
-- 179 files · ~222,003 words
+- 179 files · ~222,142 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 21 file(s) not represented in the graph (top: .css 9, (none) 8, .hocon 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `aed071d0`
+- Built from commit: `89c0d623`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1673,13 +1673,13 @@ Nodes (3): R4(), T4(), _writeTraceToFallbackDir()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `TraceBus` connect `ref_node_assert` to `creator-studio/runtime/ui.js`, `creator-studio/runtime/form-actions.js`, `creator-studio/runtime/engine.js`?**
-  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Why does `et()` connect `dom-mini.js` to `browser.js`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.005128205128205128 - nodes in this community are weakly interconnected._
 - **Should `creator-studio/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
