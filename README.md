@@ -89,3 +89,13 @@ Review a clip, adjust the trims and open **Captions & posting pack**. English tr
 For an operator with an Instagram account already linked in Ayrshare, host the final MP4 at a URL accessible to Ayrshare. Preview the caption and destination with the command below. Set AYRSHARE_API_KEY in the local shell, optionally AYRSHARE_PROFILE_KEY for a specific client, and append --submit to send the draft to Ayrshare for approval. After a timeout, check the provider dashboard before retrying.
 
     npm run instagram:draft -- https://media.example.com/edited.mp4 post.txt
+
+### Task-aware model routing
+
+Cutline keeps the visitor's explicitly selected model. When the assistant uses
+Vercel AI Gateway at `https://ai-gateway.vercel.sh/v1`, its local orchestrator
+routes short specialist work to the fast tier, ordinary review to the balanced
+tier, and strategy or comparison work to the deep tier. The tier names and
+models live in `creator-studio/cutline_studio.hocon` and its published JSON
+copy, so deployments can change them without changing the runtime. Other
+providers continue using the selected model.
