@@ -1230,9 +1230,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/live-insights.js": {
-    "mtime": 1796137309.9918392,
-    "seen": 1796137324.969449,
-    "ast_hash": "6ec79ccaa5672f8adb943605744ff26b",
+    "mtime": 1796156279.3862755,
+    "seen": 1796156284.029831,
+    "ast_hash": "d94141ef05c590dc61a395a6c02b1ee9",
     "semantic_hash": ""
   },
   "creator-studio/live-insights.js": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "creator-studio/account-reels.js": {
-    "mtime": 1796156133.5136492,
-    "seen": 1796156211.7415,
-    "ast_hash": "f269bf83ef62c920cae508fb186c1009",
+    "mtime": 1796156279.3868449,
+    "seen": 1796156284.0296478,
+    "ast_hash": "a3896052364c66585292763572c4246b",
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/account-reels.js": {
@@ -1397,22 +1397,22 @@
     "ast_hash": "adff4bd14727216a1a570e28b82b32e4",
     "semantic_hash": ""
   },
-  "creator-studio/api/instagram/windsor-reels.js": {
-    "mtime": 1796156133.476468,
-    "seen": 1796156211.741819,
-    "ast_hash": "caf392c23ada2816c9dae24da8bd6c6a",
-    "semantic_hash": ""
-  },
   "tests/windsor-reels.test.mjs": {
-    "mtime": 1796156172.263168,
-    "seen": 1796156211.7442648,
-    "ast_hash": "56c4943e716fa35e0998a8e364523731",
+    "mtime": 1796156279.387187,
+    "seen": 1796156284.0323231,
+    "ast_hash": "19a8c73045b4d4fbf99d25ec388d1b13",
     "semantic_hash": ""
   },
   "INSTAGRAM-ACCOUNT-TRACKING.md": {
-    "mtime": 1796156207.223972,
-    "seen": 1796156211.744278,
-    "ast_hash": "640f4d29f1f25abf70d8594e76bc1d03",
+    "mtime": 1796156279.387434,
+    "seen": 1796156284.032335,
+    "ast_hash": "7a591b7d20e5dc5fec2f45d76826f933",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/_lib/windsor-reels.js": {
+    "mtime": 1796156279.385666,
+    "seen": 1796156284.02976,
+    "ast_hash": "b0a6b6c575d2af79c8723bd80984c2fd",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

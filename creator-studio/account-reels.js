@@ -58,7 +58,7 @@ async function refresh(){
  const abort=new AbortController();controller=abort;busy=true;clearTimeout(timer);
  $('status').textContent='Checking your connected accounts…';
  try{
-  const response=await fetch('/api/instagram/windsor-reels',{method:'POST',headers:{'Content-Type':'application/json',Authorization:await session.auth()},body:JSON.stringify({days:Number($('range').value)}),signal:abort.signal});
+  const response=await fetch('/api/instagram/live-insights',{method:'POST',headers:{'Content-Type':'application/json',Authorization:await session.auth()},body:JSON.stringify({action:'discover',days:Number($('range').value)}),signal:abort.signal});
   const data=await response.json();
   if(run!==epoch||abort.signal.aborted)return;
   if(!response.ok){if([401,403].includes(response.status))paused=true;throw Error(data.error||'Could not load Reels.');}

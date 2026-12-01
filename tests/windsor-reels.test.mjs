@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler,{normalizeReels} from '../creator-studio/api/instagram/windsor-reels.js';
+import handler,{normalizeReels} from '../creator-studio/api/_lib/windsor-reels.js';
 const row={account_id:'123',user_name:'creator',media_id:'123456789012',media_type:'REELS',timestamp:'2026-12-01T07:46:18+0000',data_fetched_at:'2026-12-01T20:14:28',media_views:0,media_caption:'hello'};
 test('discovery deduplicates lifetime reports without summing and preserves source freshness',()=>{
  const result=normalizeReels([row,{...row,media_views:8,data_fetched_at:'2026-12-01T21:00:00'},{...row,media_type:'IMAGE',media_id:'999999999999'}]);
@@ -18,4 +18,12 @@ test('pending and rate-limited reports do not become empty successful libraries'
  let mode=202;t.mock.method(globalThis,'fetch',async()=>mode===202?Response.json({status:'pending'}):new Response('',{status:429}));
  const req={method:'POST',headers:{authorization:'Bearer test-key'},body:{days:90}};
  for(const status of [202,429]){mode=status;const res={writeHead(value){this.status=value;},end(body){this.data=JSON.parse(body);}};await handler(req,res);assert.equal(res.status,status);assert.equal(res.data.reels,undefined);}
+});
+
+test('existing insights endpoint routes discovery without a media ID',async t=>{
+ const {default:route}=await import('../creator-studio/api/instagram/live-insights.js');
+ t.mock.method(globalThis,'fetch',async()=>Response.json({data:[row]}));
+ const res={writeHead(status){this.status=status;},end(body){this.data=JSON.parse(body);}};
+ await route({method:'POST',headers:{authorization:'Bearer test-key'},body:{action:'discover',days:30}},res);
+ assert.equal(res.status,200);assert.equal(res.data.reels.length,1);
 });

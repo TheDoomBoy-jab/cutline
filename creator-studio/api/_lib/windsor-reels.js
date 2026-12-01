@@ -1,5 +1,5 @@
-import {respond} from '../_lib/instagram.js';
-import {getWindsorKey,VaultError} from '../_lib/vault.js';
+import {respond} from './instagram.js';
+import {getWindsorKey,VaultError} from './vault.js';
 const metrics=['media_views','media_reach','media_saved','media_shares'];
 export const discoveryFields=['account_id','user_name','media_id','media_caption','media_permalink','media_type','media_product_type','timestamp','data_fetched_at',...metrics];
 function utc(value) {

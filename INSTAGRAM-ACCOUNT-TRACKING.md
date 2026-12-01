@@ -2,7 +2,7 @@
 
 Google/GitHub remain the sign-in methods. Direct Instagram sign-in and its setup
 panel are deferred. The multi-Reel library uses the encrypted Windsor key already
-saved in the signed-in user's vault through POST /api/instagram/windsor-reels.
+saved in the signed-in user's vault through POST /api/instagram/live-insights (action: discover).
 It requests account/media metadata and metrics together, without manual media IDs.
 30/90/365-day ranges select posts by publication date; account filtering is local.
 Up to 500 deduplicated Reels are shown, with explicit truncation messaging.

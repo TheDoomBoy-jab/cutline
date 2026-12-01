@@ -1,3 +1,4 @@
+import discoverReels from '../_lib/windsor-reels.js';
 import {respond} from '../_lib/instagram.js';
 import {getWindsorKey, VaultError} from '../_lib/vault.js';
 
@@ -5,6 +6,7 @@ const metrics = ['media_views', 'media_reach', 'media_like_count', 'media_commen
   'media_reel_avg_watch_time', 'media_reel_skip_rate', 'media_reel_total_watch_time'];
 
 export default async function handler(req, res) {
+  if (req.body?.action === 'discover') return discoverReels(req,res);
   if (req.method !== 'POST') return respond(res, 405, {error: 'Use POST.'}, {Allow:'POST'});
   let key;
   try { key = await getWindsorKey(req); }
