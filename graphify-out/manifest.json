@@ -1266,21 +1266,27 @@
     "semantic_hash": ""
   },
   "creator-studio/api/vault.js": {
-    "mtime": 1796112240.041068,
-    "seen": 1796112706.991482,
-    "ast_hash": "351c24ff772b7c253e585e287065cf84",
+    "mtime": 1796135064.2057931,
+    "seen": 1796135095.920952,
+    "ast_hash": "1507bef5ee5dd71e5449a1122a64dfa9",
     "semantic_hash": ""
   },
   "creator-studio/reel-vault.js": {
-    "mtime": 1796112583.0004296,
-    "seen": 1796112706.9918349,
-    "ast_hash": "9fd363ae6d780c91c18d986382a9e05c",
+    "mtime": 1796135064.2480793,
+    "seen": 1796135095.9213529,
+    "ast_hash": "9d69f62131b0386cff42692e0ccc8aa4",
     "semantic_hash": ""
   },
   "creator-studio/vendor/supabase/supabase.js": {
     "mtime": 1796112559.8320746,
     "seen": 1796112706.9924748,
     "ast_hash": "f8eb5bd320ee9f7c96f137aa9e80adac",
+    "semantic_hash": ""
+  },
+  "tests/vault-config.test.mjs": {
+    "mtime": 1796135079.8345852,
+    "seen": 1796135095.923512,
+    "ast_hash": "f4593784b2f1509f1726f38a4b77d175",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

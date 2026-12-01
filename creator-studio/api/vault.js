@@ -4,7 +4,20 @@ import {openVault, vaultConfig, VaultError} from './_lib/vault.js';
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     const config = vaultConfig();
-    return respond(res, 200, config ? {url:config.url, publishableKey:config.publishableKey} : {configured:false});
+    if (!config) return respond(res, 200, {configured:false});
+    try {
+      const settings = await fetch(config.url + '/auth/v1/settings', {
+        headers:{apikey:config.publishableKey}, redirect:'error', signal:AbortSignal.timeout(5000),
+      });
+      if (!settings.ok) throw Error('Auth settings unavailable');
+      const {external} = await settings.json();
+      const providers = ['google', 'github'].filter(provider => external?.[provider] === true);
+      return respond(res, 200, providers.length
+        ? {url:config.url, publishableKey:config.publishableKey, providers}
+        : {configured:false});
+    } catch {
+      return respond(res, 503, {error:'Could not check vault sign-in.'});
+    }
   }
   if (req.method !== 'POST') return respond(res, 405, {error:'Use GET or POST.'}, {Allow:'GET, POST'});
   let body;

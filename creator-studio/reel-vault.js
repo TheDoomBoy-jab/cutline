@@ -107,6 +107,7 @@ export async function startVault() {
     sessionStorage.removeItem('cutline-vault-reel');
   }
   for (const button of $('vault-login').querySelectorAll('[data-provider]')) {
+    button.hidden = !config.providers?.includes(button.dataset.provider);
     button.onclick = async () => {
       const query = new URLSearchParams(location.search);
       sessionStorage.setItem('cutline-vault-reel', new URLSearchParams({
