@@ -1,5 +1,12 @@
 import {listPublishedReels, savePublishedReel, clearPublishedReels} from './published-reels.js';
-import {vault, startVault} from './reel-vault.js';
+import {vault, startVault, showSignInError} from './reel-vault.js';
+import {bindBenchmark, renderDashboard, resetDashboard} from './reel-dashboard.js';
+import {accumulateHistory} from './reel-metrics.js';
+
+bindBenchmark(() => {
+  if (!vault) throw Error('Sign in to find public Reels.');
+  return vault.auth();
+});
 
 const form = document.querySelector('#live-insights-form');
 const {mediaId, publishedDate, apiKey} = form.elements;
@@ -32,6 +39,8 @@ function renderReport(data) {
   for (const [field, node] of Object.entries(fields)) {
     node.textContent = data.metrics[field]?.toLocaleString() ?? '—';
   }
+  const history = saved.find(reel => reel.mediaId === data.mediaId)?.history;
+  renderDashboard(data, accumulateHistory(history,data));
   result.hidden = false;
 }
 
@@ -46,8 +55,9 @@ async function loadLibrary(selected = library.value) {
   const records = new Map(local.map(reel => [reel.mediaId,reel]));
   if (remote) {
     for (const reel of remote) {
-      if ((records.get(reel.mediaId)?.fetchedAt || '') > (reel.fetchedAt || '')) continue;
-      records.set(reel.mediaId,reel);
+      const localReel = records.get(reel.mediaId);
+      if ((localReel?.fetchedAt || '') >= (reel.fetchedAt || '') && localReel) continue;
+      records.set(reel.mediaId,{...reel, history:accumulateHistory(localReel?.history,localReel)});
       savePublishedReel(reel,activeVault.owner).catch(() => {});
     }
   }
@@ -112,7 +122,7 @@ async function refresh() {
       throw Error(data.error);
     }
     if (data.status === 'ready') {
-      renderReport(data);
+      renderReport({...data, mediaId:active.mediaId});
       status.textContent = 'Fetched at ' + new Date(data.fetchedAt).toLocaleTimeString() + ' · Refreshes every minute while this tab is visible.';
       await remember({mediaId:active.mediaId, publishedDate:active.publishedDate, ...data})
         .catch(() => { if (selection === active) status.textContent += ' Could not save this snapshot.'; });
@@ -132,6 +142,7 @@ async function refresh() {
 
 function track(reel, key) {
   pause();
+  if (selection?.mediaId !== reel.mediaId) resetDashboard();
   selection = {...reel, key};
   result.hidden = true;
   stop.hidden = false;
@@ -163,7 +174,10 @@ function showSavedReel() {
   if (!reel) return;
   mediaId.value = reel.mediaId;
   publishedDate.value = reel.publishedDate;
-  if (currentAuth()) track(reel, currentAuth());
+  if (currentAuth()) {
+    track(reel, currentAuth());
+    if (reel.metrics) renderReport(reel);
+  }
   else {
     refreshButton.disabled = true;
     status.textContent = 'Enter your Windsor key to resume live tracking.';
@@ -298,6 +312,7 @@ document.addEventListener('cutline-vault-change', ({detail}) => {
     selection = undefined;
     pause();
     sessionKey = undefined;
+    resetDashboard();
     apiKey.value = '';
     saved = [];
     library.replaceChildren(new Option('Choose a Reel',''));
@@ -321,6 +336,4 @@ document.addEventListener('cutline-vault-change', ({detail}) => {
 });
 startVault().then(() => {
   if (!document.querySelector('#vault-content').hidden && !vault) return restoreLibrary();
-}).catch(() => {
-  document.querySelector('#vault-status').textContent = 'Could not open the vault. Refresh to retry.';
-});
+}).catch(showSignInError);

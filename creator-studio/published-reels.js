@@ -1,3 +1,5 @@
+import {accumulateHistory} from './reel-metrics.js';
+
 const databases = new Map();
 
 function openDatabase(owner) {
@@ -32,5 +34,20 @@ async function transact(owner, mode, operation) {
 }
 
 export const listPublishedReels = owner => transact(owner, 'readonly', store => store.getAll());
-export const savePublishedReel = (reel, owner) => transact(owner, 'readwrite', store => store.put(reel));
+export async function savePublishedReel(reel, owner) {
+  const db = await openDatabase(owner);
+  return new Promise((resolve,reject) => {
+    const transaction = db.transaction('reels', 'readwrite');
+    const store = transaction.objectStore('reels');
+    const request = store.get(reel.mediaId);
+    request.onsuccess = () => {
+      const previous = request.result;
+      const latest = (previous?.fetchedAt || '') > (reel.fetchedAt || '') ? previous : reel;
+      const history = accumulateHistory(previous?.history, previous);
+      store.put({...latest, history:accumulateHistory(history,reel)});
+    };
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
 export const clearPublishedReels = owner => transact(owner, 'readwrite', store => store.clear());

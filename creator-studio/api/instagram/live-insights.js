@@ -1,7 +1,8 @@
 import {respond} from '../_lib/instagram.js';
 import {getWindsorKey, VaultError} from '../_lib/vault.js';
 
-const metrics = ['media_views', 'media_reach', 'media_like_count', 'media_comments_count', 'media_shares', 'media_saved'];
+const metrics = ['media_views', 'media_reach', 'media_like_count', 'media_comments_count', 'media_shares', 'media_saved',
+  'media_reel_avg_watch_time', 'media_reel_skip_rate', 'media_reel_total_watch_time'];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return respond(res, 405, {error: 'Use POST.'}, {Allow:'POST'});
@@ -46,7 +47,8 @@ export default async function handler(req, res) {
       permalink: typeof row.media_permalink === 'string' &&
         /^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(row.media_permalink) ? row.media_permalink : '',
       metrics: Object.fromEntries(metrics.map(field => [
-        field, Number.isFinite(row[field]) && row[field] >= 0 ? row[field] : null,
+        field, Number.isFinite(row[field]) && row[field] >= 0 &&
+          (field !== 'media_reel_skip_rate' || row[field] <= 1) ? row[field] : null,
       ])),
     });
   } catch {

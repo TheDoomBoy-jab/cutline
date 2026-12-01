@@ -14,11 +14,28 @@
   <link rel="stylesheet" href="instagram.css">
   <link rel="stylesheet" href="batch.css">
   <link rel="stylesheet" href="garden.css">
+  <link rel="stylesheet" href="reel-dashboard.css">
 </head>
 <body>
+  <main id="sign-in" class="sign-in" aria-labelledby="sign-in-heading">
+    <div class="sign-in-art" aria-hidden="true"></div>
+    <section class="sign-in-card">
+      <p class="eyebrow">Cutline</p>
+      <h1 id="sign-in-heading">Sign in to your studio</h1>
+      <p>Edit your Reels, track how they perform, and find ideas for your next cut.</p>
+      <p id="sign-in-status" role="status">Checking your sign-in…</p>
+        <div id="vault-login" class="instagram-actions" hidden>
+          <button class="button" type="button" data-provider="google">Sign in with Google</button>
+          <button class="button" type="button" data-provider="github">Sign in with GitHub</button>
+        </div>
+      <div id="sign-in-mfa"></div>
+      <button class="button" id="sign-in-retry" type="button" hidden>Try again</button>
+    </section>
+  </main>
+  <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a></nav>
+    <nav aria-label="Page sections"><a href="#live-insights">Insights</a><a href="#studio">Studio</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a></nav>
   </header>
   <main id="studio">
     <section class="poster" aria-labelledby="poster-title">
@@ -94,15 +111,12 @@
       <div id="reel-vault" class="ig-card">
         <h3>Private Reel vault</h3>
         <p id="vault-status" role="status">Checking vault access…</p>
-        <div id="vault-login" class="instagram-actions" hidden>
-          <button class="button" type="button" data-provider="google">Sign in with Google</button>
-          <button class="button" type="button" data-provider="github">Sign in with GitHub</button>
-        </div>
         <div class="instagram-actions">
           <button class="button" id="vault-signout" type="button" hidden>Sign out of vault</button>
           <button class="button" id="vault-enroll" type="button" hidden>Set up two-factor authentication</button>
           <button class="button" id="vault-disconnect" type="button" hidden>Disconnect Windsor</button>
         </div>
+        <div id="vault-mfa-home"></div>
         <form id="vault-mfa" hidden>
           <p id="vault-mfa-secret" hidden></p>
           <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
@@ -115,7 +129,7 @@
         <label>Publish date <input name="publishedDate" type="date" required></label>
         <label id="vault-key-label">Windsor API key <input name="apiKey" type="password" required autocomplete="off" minlength="8" maxlength="256"></label>
         <button class="button" id="vault-connect" type="button" hidden>Save Windsor connection</button>
-        <p class="small">Cutline uses this key to fetch insights while this tab is open. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
+        <p class="small">Save your Windsor connection once to track your Reels. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
         <div class="instagram-actions">
           <button class="button primary">Track Reel</button>
           <button class="button" id="live-insights-stop" type="button" hidden>Stop tracking</button>
@@ -133,7 +147,7 @@
           <p class="small">Files use your Cloudinary preset to create a public URL for Instagram. Use a preset restricted to MP4 with a size limit.</p>
           <label>Caption <textarea name="caption" maxlength="2200" rows="2"></textarea></label>
           <label><input name="shareToFeed" type="checkbox"> Also share to main feed</label>
-          <p class="small">Enter your Windsor key in the field above. Publishing saves the Reel and starts tracking.</p>
+          <p class="small">Publishing saves the Reel and starts tracking.</p>
           <button class="button primary">Review and publish</button>
           <p id="windsor-publish-status" role="status"></p>
         </form>
@@ -149,6 +163,33 @@
           <div><dt>Shares</dt><dd data-metric="media_shares"></dd></div>
           <div><dt>Saves</dt><dd data-metric="media_saved"></dd></div>
         </dl>
+        <section class="reel-dashboard" aria-labelledby="reel-dashboard-heading">
+          <h4 id="reel-dashboard-heading">What to try next</h4>
+          <ul id="reel-next-actions"></ul>
+          <details class="reel-breakdown">
+            <summary>Watch time and engagement</summary>
+            <div id="reel-watch-stats"></div>
+            <div id="reel-engagement-chart"></div>
+          </details>
+          <section class="reel-history" aria-labelledby="reel-history-heading">
+            <h4 id="reel-history-heading">Performance over time</h4>
+            <p class="small">Each point is a snapshot recorded by this browser while tracking. History starts when you track a Reel here and is cleared when you sign out.</p>
+            <label>Metric <select id="reel-history-metric"></select></label>
+            <div id="reel-history-chart"></div>
+            <details id="reel-history-data" hidden><summary>View recorded numbers</summary><div></div></details>
+          </section>
+          <section class="reel-benchmark" aria-labelledby="reel-benchmark-heading">
+            <h4 id="reel-benchmark-heading">Find similar public Reels</h4>
+            <p class="small">Search by topic or hashtag. Only the search term and your SocialKit key go to SocialKit.</p>
+            <form id="reel-benchmark-form">
+              <label>Topic or hashtag <input name="query" maxlength="100" required placeholder="e.g. #filmediting"></label>
+              <label>SocialKit access key <input name="searchKey" type="password" maxlength="256" autocomplete="off" required></label>
+              <div class="instagram-actions"><button class="button primary">Find public Reels</button><a href="https://www.socialkit.dev/instagram-apis/reels-search" target="_blank" rel="noopener">Get a SocialKit key</a></div>
+            </form>
+            <p id="reel-benchmark-status" role="status"></p>
+            <div id="reel-benchmark-results"></div>
+          </section>
+        </section>
         <div class="instagram-actions">
           <button class="button" type="button" id="live-insights-refresh">Refresh now</button>
           <a class="button" id="live-insights-link" target="_blank" rel="noopener">Open Reel</a>
@@ -157,5 +198,5 @@
       </div>
     </section>
     <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON.</p></div><button id="export" class="button primary">Export report</button></footer>
-  </main><script type="module" src="app.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
+  </main></div><script type="module" src="app.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
 <script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script></body></html>

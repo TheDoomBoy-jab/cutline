@@ -95,8 +95,9 @@ For an operator with an Instagram account already linked in Ayrshare, host the f
 Apply `supabase/migrations/202612010001_cutline_vault.sql` to the selected
 Supabase project. Enable Google and/or GitHub in Supabase Auth and use the
 project's `/auth/v1/callback` URL when configuring the provider. Set the
-Cutline production domain as the Site URL and allow its
-`/#live-insights` redirect in Supabase.
+Cutline production domain as the Site URL when the project is dedicated to
+Cutline. Add the production root and its `/#live-insights` URL to the Supabase
+redirect allowlist.
 
 Set `CUTLINE_SUPABASE_URL`, `CUTLINE_SUPABASE_PUBLISHABLE_KEY` and
 `CUTLINE_VAULT_KEY` in the deployment environment and redeploy. Generate
@@ -107,7 +108,17 @@ Sign in, then use **Save Windsor connection** once. The server encrypts your
 Windsor key. Supabase stores Reel records and the browser keeps an IndexedDB
 cache scoped to your account. Use **Set up two-factor authentication** to
 enroll an authenticator app. Once enrolled, the database requires an
-MFA-verified session to unlock your vault.
+MFA-verified session to unlock your vault. The production studio opens after
+sign-in. The static loopback development server can still open the editor
+without configuring Supabase.
+
+The insights view displays Windsor's available engagement and watch metrics.
+It records one snapshot per 15-minute window in the account's browser cache
+while the Reel is being tracked. The latest result syncs to the vault, and
+the historical chart uses the snapshots captured on that device. Signing out
+clears the device cache. To compare public Reels, use a topic or hashtag and
+a [SocialKit access key](https://docs.socialkit.dev/api-reference/instagram-reels-search-api).
+Only the term and the key are sent to the public search provider.
 
 ### Task-aware model routing
 

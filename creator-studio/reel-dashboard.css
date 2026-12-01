@@ -1,0 +1,37 @@
+#studio-workspace[hidden], #sign-in[hidden], .reel-dashboard [hidden] { display: none; }
+.sign-in {
+  width: min(72rem, calc(100% - 2rem));
+  min-height: min(40rem, calc(100svh - 2rem));
+  margin: 1rem auto;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  background: #faf4e5;
+  border: 2px solid #252247;
+  color: #252247;
+  overflow: hidden;
+}
+.sign-in-art { background: #575593 url("art/dreamscape.webp") center / cover; }
+.sign-in-card { align-self: center; padding: clamp(1.4rem, 6vw, 4.5rem); }
+.sign-in-card h1 { font-weight: 800; font-size: clamp(2.25rem, 5vw, 4.6rem); line-height: .98; margin: .4em 0; }
+.sign-in-card form { display: grid; gap: .7rem; justify-items: start; }
+.reel-dashboard { display: grid; gap: 1.1rem; margin: 1.3rem 0; }
+.reel-dashboard h4 { margin: 0 0 .45em; font-size: 1.18rem; }
+.reel-dashboard ul { margin: 0; padding-inline-start: 1.35rem; }
+.reel-dashboard li + li { margin-top: .5rem; }
+.reel-history, .reel-breakdown, .reel-benchmark { border-top: 1px solid currentColor; padding-top: 1rem; min-width: 0; }
+.reel-dashboard summary { cursor: pointer; font-weight: 650; }
+.reel-dashboard svg { display: block; width: 100%; max-width: 56rem; height: auto; }
+.reel-dashboard table { text-align: left; width: 100%; }
+.reel-dashboard td, .reel-dashboard th { padding: .25rem .4rem; }
+.reel-dashboard form { display: grid; gap: .6rem; }
+.reel-dashboard form label { display: grid; gap: .3rem; }
+.reel-engagement-row { display: grid; grid-template-columns: minmax(5rem, 1fr) 3fr minmax(3rem, auto); align-items: center; gap: .5rem; margin: .4rem 0; }
+.reel-engagement-row meter { width: 100%; }
+.reel-benchmark-cards { list-style: none; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .6rem; }
+.reel-benchmark-cards li { display: grid; gap: .35rem; align-content: start; border: 1px solid #777292; border-radius: .7rem; padding: .75rem; overflow-wrap: anywhere; margin: 0 !important; }
+.reel-benchmark-cards li p { margin: 0; }
+@media (max-width: 680px) {
+  .sign-in { grid-template-columns: 1fr; }
+  .sign-in-art { min-height: 12rem; }
+}

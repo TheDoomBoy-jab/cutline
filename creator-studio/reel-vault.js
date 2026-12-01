@@ -3,7 +3,24 @@ let client;
 let pendingFactor;
 let generation = 0;
 const $ = id => document.getElementById(id);
-const message = text => { $('vault-status').textContent = text; };
+const message = text => {
+  $('vault-status').textContent = text;
+  $('sign-in-status').textContent = text;
+};
+
+function showStudio(show) {
+  const workspace = $('studio-workspace');
+  if (workspace.hidden === !show) return;
+  workspace.hidden = !show;
+  $('sign-in').hidden = show;
+  (show ? $('vault-mfa-home') : $('sign-in-mfa')).append($('vault-mfa'));
+  if (show && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+
+export function showSignInError(error) {
+  message(error.message || 'Could not open the studio.');
+  $('sign-in-retry').hidden = false;
+}
 
 async function loadSupabase() {
   const script = document.createElement('script');
@@ -34,6 +51,7 @@ function notify(value) {
 
 async function update(session) {
   const attempt = ++generation;
+  $('sign-in-retry').hidden = true;
   $('vault-login').hidden = !!session;
   $('vault-signout').hidden = !session;
   $('vault-enroll').hidden = true;
@@ -46,7 +64,10 @@ async function update(session) {
   $('vault-content').hidden = true;
   pendingFactor = null;
   notify(undefined);
-  if (!session) return message('Sign in to sync your Reels and Windsor connection.');
+  if (!session) {
+    showStudio(false);
+    return message('Choose a sign-in method to open your studio.');
+  }
   try {
     const level = await client.auth.mfa.getAuthenticatorAssuranceLevel(session.access_token);
     if (level.error) throw level.error;
@@ -57,6 +78,8 @@ async function update(session) {
       if (attempt !== generation) return;
       pendingFactor = factors.data.totp.find(factor => factor.status === 'verified')?.id;
       if (!pendingFactor) throw Error('No supported authenticator is available for this session.');
+      showStudio(false);
+      $('sign-in-mfa').append($('vault-mfa'));
       $('vault-mfa').hidden = false;
       return message('Verify with your authenticator to open the vault.');
     }
@@ -89,19 +112,24 @@ async function update(session) {
     $('vault-disconnect').hidden = !settings.connected;
     $('vault-enroll').hidden = level.data.nextLevel === 'aal2';
     $('vault-content').hidden = false;
+    showStudio(true);
     message(settings.connected ? 'Vault unlocked. Windsor is connected.' : 'Vault unlocked. Save your Windsor key once to enable live tracking.');
   } catch (error) {
-    if (attempt === generation) message(error.message || 'Unable to unlock the vault.');
+    if (attempt === generation) showSignInError(error);
   }
 }
 
 export async function startVault() {
+  $('sign-in-retry').onclick = () => location.reload();
   const response = await fetch('/api/vault', {cache:'no-store'});
-  if (!response.ok) throw Error('Could not check vault availability.');
-  const config = await response.json();
+  const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
+  const config = response.ok ? await response.json() : {};
+  if (!config.url && !local) throw Error('Sign-in is awaiting provider setup.');
   if (!config.url) {
     message('Account vault setup is pending. Reels saved here are available on this browser.');
     $('vault-content').hidden = false;
+    showStudio(true);
     return;
   }
   const supabase = await loadSupabase();
@@ -117,6 +145,7 @@ export async function startVault() {
     }
     sessionStorage.removeItem('cutline-vault-reel');
   }
+  if (!config.providers?.length) throw Error('Sign-in is awaiting provider setup.');
   for (const button of $('vault-login').querySelectorAll('[data-provider]')) {
     button.hidden = !config.providers?.includes(button.dataset.provider);
     button.onclick = async () => {
