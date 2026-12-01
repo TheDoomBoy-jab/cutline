@@ -1,4 +1,5 @@
-import {listPublishedReels, savePublishedReel} from './published-reels.js';
+import {listPublishedReels, savePublishedReel, clearPublishedReels} from './published-reels.js';
+import {vault, startVault} from './reel-vault.js';
 
 const form = document.querySelector('#live-insights-form');
 const {mediaId, publishedDate, apiKey} = form.elements;
@@ -25,8 +26,9 @@ const library = document.querySelector('#saved-published-reels');
 
 function renderReport(data) {
   title.textContent = data.caption || 'Selected Reel';
-  link.hidden = !data.permalink;
-  link.href = data.permalink || '#';
+  const permalink = /^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(data.permalink) ? data.permalink : '';
+  link.hidden = !permalink;
+  link.href = permalink || '#';
   for (const [field, node] of Object.entries(fields)) {
     node.textContent = data.metrics[field]?.toLocaleString() ?? '—';
   }
@@ -34,7 +36,22 @@ function renderReport(data) {
 }
 
 async function loadLibrary(selected = library.value) {
-  saved = await listPublishedReels();
+  const activeVault = vault;
+  const local = await listPublishedReels(activeVault?.owner).catch(error => {
+    if (!activeVault) throw error;
+    return [];
+  });
+  const remote = await activeVault?.list().catch(() => null);
+  if (activeVault !== vault) return;
+  const records = new Map(local.map(reel => [reel.mediaId,reel]));
+  if (remote) {
+    for (const reel of remote) {
+      if ((records.get(reel.mediaId)?.fetchedAt || '') > (reel.fetchedAt || '')) continue;
+      records.set(reel.mediaId,reel);
+      savePublishedReel(reel,activeVault.owner).catch(() => {});
+    }
+  }
+  saved = [...records.values()];
   library.replaceChildren(new Option('Choose a Reel', ''));
   for (const reel of saved.sort((a,b) => b.publishedDate.localeCompare(a.publishedDate))) {
     library.add(new Option((reel.caption || 'Reel ' + reel.mediaId) + ' · ' + reel.publishedDate, reel.mediaId));
@@ -43,16 +60,29 @@ async function loadLibrary(selected = library.value) {
 }
 
 async function remember(reel) {
-  await savePublishedReel(reel);
+  const activeVault = vault;
+  const local = savePublishedReel(reel,activeVault?.owner);
+  if (activeVault) await Promise.all([local.catch(() => {}), activeVault.save(reel)]);
+  else await local;
+  if (activeVault !== vault) return;
   await loadLibrary(selection?.mediaId ?? reel.mediaId);
 }
-loadLibrary().then(() => {
+
+const currentAuth = () => vault ? (vault.connected ? vault.auth : undefined) : (apiKey.value.trim() || sessionKey);
+const authHeader = credential => typeof credential === 'function' ? credential() : 'Bearer ' + credential;
+
+async function restoreLibrary() {
+  const activeVault = vault;
+  await loadLibrary();
+  if (vault !== activeVault || document.querySelector('#vault-content').hidden) return;
   const last = saved.find(reel => reel.mediaId === mediaId.value) || (!mediaId.value && saved[0]);
   if (last) {
     library.value = last.mediaId;
     showSavedReel();
+  } else if (vault?.connected && mediaId.value && publishedDate.value) {
+    track({mediaId:mediaId.value, publishedDate:publishedDate.value},vault.auth);
   }
-}).catch(() => { status.textContent = 'This browser could not open the saved Reel library.'; });
+}
 
 function pause() {
   clearTimeout(timer);
@@ -67,7 +97,7 @@ async function refresh() {
   try {
     const response = await fetch('/api/instagram/live-insights', {
       method:'POST',
-      headers:{'Content-Type':'application/json', Authorization:'Bearer ' + active.key},
+      headers:{'Content-Type':'application/json', Authorization:await authHeader(active.key)},
       body:JSON.stringify({mediaId:active.mediaId, publishedDate:active.publishedDate}),
       signal:controller.signal,
     });
@@ -111,6 +141,7 @@ function track(reel, key) {
 }
 
 function rememberKey(key) {
+  if (typeof key !== 'string') return;
   sessionKey = key;
   apiKey.value = '';
   apiKey.required = false;
@@ -119,8 +150,11 @@ function rememberKey(key) {
 
 form.addEventListener('submit', event => {
   event.preventDefault();
-  const key = apiKey.value.trim() || sessionKey;
-  if (!key) return;
+  const key = currentAuth();
+  if (!key) {
+    status.textContent = 'Save your Windsor connection first.';
+    return;
+  }
   rememberKey(key);
   track({mediaId:mediaId.value.trim(), publishedDate:publishedDate.value}, key);
 });
@@ -129,7 +163,7 @@ function showSavedReel() {
   if (!reel) return;
   mediaId.value = reel.mediaId;
   publishedDate.value = reel.publishedDate;
-  if (sessionKey) track(reel, sessionKey);
+  if (currentAuth()) track(reel, currentAuth());
   else {
     refreshButton.disabled = true;
     status.textContent = 'Enter your Windsor key to resume live tracking.';
@@ -181,12 +215,13 @@ publish.addEventListener('submit', async event => {
   if (!button || button.disabled) return;
   const {account, videoUrl, videoFile, useExport, cloud, preset, caption, shareToFeed} = publish.elements;
   const file = useExport.checked ? latestExport?.file : videoFile.files[0];
-  const key = apiKey.value.trim() || sessionKey;
-  if (!key || key.length < 8) {
-    publishStatus.textContent = 'Enter your Windsor API key above.';
+  const key = currentAuth();
+  if (!key || (typeof key === 'string' && key.length < 8)) {
+    publishStatus.textContent = vault ? 'Save your Windsor connection first.' : 'Enter your Windsor API key above.';
     apiKey.focus();
     return;
   }
+  const publishingOwner = vault?.owner;
   let url = videoUrl.value.trim();
   if (Boolean(url) === Boolean(file)) {
     publishStatus.textContent = 'Choose either an MP4 file or a public video URL.';
@@ -230,11 +265,15 @@ publish.addEventListener('submit', async event => {
     }
     publishStatus.textContent = 'Waiting for Instagram to confirm the Reel…';
     const response = await fetch('/api/instagram/windsor-publish', {
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + key},
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:await authHeader(key)},
       body:JSON.stringify({...draft, videoUrl:url}),
     });
     const reel = await response.json();
     if (!response.ok) throw Error(reel.error || 'Check Instagram before submitting again.');
+    if (publishingOwner !== vault?.owner) {
+      publishStatus.textContent = 'Instagram confirmed publication. Sign in to the original vault to save Reel ' + reel.mediaId + '.';
+      return;
+    }
     mediaId.value = reel.mediaId;
     publishedDate.value = reel.publishedDate;
     selection = undefined;
@@ -251,4 +290,37 @@ publish.addEventListener('submit', async event => {
   } finally {
     button.disabled = false;
   }
+});
+
+let lastOwner;
+document.addEventListener('cutline-vault-change', ({detail}) => {
+  if (!detail) {
+    selection = undefined;
+    pause();
+    sessionKey = undefined;
+    apiKey.value = '';
+    saved = [];
+    library.replaceChildren(new Option('Choose a Reel',''));
+    result.hidden = true;
+    title.textContent = '';
+    link.removeAttribute('href');
+    for (const node of Object.values(fields)) node.textContent = '';
+    document.querySelector('#windsor-publish-status').textContent = '';
+    stop.hidden = true;
+    status.textContent = '';
+    if (lastOwner && document.querySelector('#vault-signout').hidden) {
+      clearPublishedReels(lastOwner).catch(() => {});
+      mediaId.value = '';
+      publishedDate.value = '';
+      lastOwner = undefined;
+    }
+  } else {
+    lastOwner = detail.owner;
+    queueMicrotask(() => restoreLibrary().catch(() => {}));
+  }
+});
+startVault().then(() => {
+  if (!document.querySelector('#vault-content').hidden && !vault) return restoreLibrary();
+}).catch(() => {
+  document.querySelector('#vault-status').textContent = 'Could not open the vault. Refresh to retry.';
 });

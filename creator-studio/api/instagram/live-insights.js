@@ -1,10 +1,15 @@
 import {respond} from '../_lib/instagram.js';
+import {getWindsorKey, VaultError} from '../_lib/vault.js';
 
 const metrics = ['media_views', 'media_reach', 'media_like_count', 'media_comments_count', 'media_shares', 'media_saved'];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return respond(res, 405, {error: 'Use POST.'}, {Allow:'POST'});
-  const key = req.headers.authorization?.match(/^Bearer ([\x21-\x7e]{8,256})$/)?.[1];
+  let key;
+  try { key = await getWindsorKey(req); }
+  catch (error) {
+    return respond(res, error instanceof VaultError ? error.status : 502, {error:error instanceof VaultError ? error.message : 'Vault unavailable.'});
+  }
   const {mediaId, publishedDate} = req.body || {};
   if (!key) return respond(res, 401, {error: 'Enter a Windsor API key.'});
   if (typeof mediaId !== 'string' || !/^\d{8,24}$/.test(mediaId) ||

@@ -90,6 +90,25 @@ For an operator with an Instagram account already linked in Ayrshare, host the f
 
     npm run instagram:draft -- https://media.example.com/edited.mp4 post.txt
 
+### Private Reel vault
+
+Apply `supabase/migrations/202612010001_cutline_vault.sql` to the selected
+Supabase project. Enable Google and/or GitHub in Supabase Auth and use the
+project's `/auth/v1/callback` URL when configuring the provider. Set the
+Cutline production domain as the Site URL and allow its
+`/#live-insights` redirect in Supabase.
+
+Set `CUTLINE_SUPABASE_URL`, `CUTLINE_SUPABASE_PUBLISHABLE_KEY` and
+`CUTLINE_VAULT_KEY` in the deployment environment and redeploy. Generate
+the vault key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
+Keep the encryption key stable so existing Windsor credentials remain usable.
+
+Sign in, then use **Save Windsor connection** once. The server encrypts your
+Windsor key. Supabase stores Reel records and the browser keeps an IndexedDB
+cache scoped to your account. Use **Set up two-factor authentication** to
+enroll an authenticator app. Once enrolled, the database requires an
+MFA-verified session to unlock your vault.
+
 ### Task-aware model routing
 
 Install [Ollama](https://ollama.com/download) on the device running Cutline.

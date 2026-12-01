@@ -60,15 +60,15 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796110933.6683428,
-    "seen": 1796110955.001248,
-    "ast_hash": "20915197698ed415ab565c16fb6982c5",
+    "mtime": 1796112583.057468,
+    "seen": 1796112706.993239,
+    "ast_hash": "bdaa33af1e7bfa9b0b539baf4d1c45b0",
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796111780.0628335,
-    "seen": 1796111811.8116841,
-    "ast_hash": "1cbdc6326c602f57a550e6b143d8343f",
+    "mtime": 1796112315.2963827,
+    "seen": 1796112706.9932852,
+    "ast_hash": "87e975266636bd6c1820d1a7931f4a7e",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -1230,15 +1230,15 @@
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/live-insights.js": {
-    "mtime": 1796111349.315343,
-    "seen": 1796111413.179486,
-    "ast_hash": "ed2129010c242b5afc94639fb1d963c7",
+    "mtime": 1796112290.5061045,
+    "seen": 1796112706.9914281,
+    "ast_hash": "29f5db1efe7e55acd69c37320f0a89bf",
     "semantic_hash": ""
   },
   "creator-studio/live-insights.js": {
-    "mtime": 1796111780.102472,
-    "seen": 1796111811.8116028,
-    "ast_hash": "7b4f8a39479aea31c384f6551987ee3c",
+    "mtime": 1796112678.0984936,
+    "seen": 1796112706.9917288,
+    "ast_hash": "3c18a7614bb5424a1d9deb012f0e3b48",
     "semantic_hash": ""
   },
   "tests/live-insights.test.mjs": {
@@ -1248,15 +1248,39 @@
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/windsor-publish.js": {
-    "mtime": 1796111654.6237714,
-    "seen": 1796111811.811587,
-    "ast_hash": "15c9b85af393945ccd69836baae93fb7",
+    "mtime": 1796112290.52564,
+    "seen": 1796112706.991468,
+    "ast_hash": "8833a90740c5c0882377fe51cad2beef",
     "semantic_hash": ""
   },
   "creator-studio/published-reels.js": {
-    "mtime": 1796111654.6432045,
-    "seen": 1796111811.811608,
-    "ast_hash": "8d32a1d56bd1e0f639e84869238a9ace",
+    "mtime": 1796112315.2710009,
+    "seen": 1796112706.991803,
+    "ast_hash": "a52eb91eead00979db583a94b14e5a2d",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/_lib/vault.js": {
+    "mtime": 1796112240.0181086,
+    "seen": 1796112706.991389,
+    "ast_hash": "4840d176aede9d7764de5e0f6e108bd1",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/vault.js": {
+    "mtime": 1796112240.041068,
+    "seen": 1796112706.991482,
+    "ast_hash": "351c24ff772b7c253e585e287065cf84",
+    "semantic_hash": ""
+  },
+  "creator-studio/reel-vault.js": {
+    "mtime": 1796112583.0004296,
+    "seen": 1796112706.9918349,
+    "ast_hash": "9fd363ae6d780c91c18d986382a9e05c",
+    "semantic_hash": ""
+  },
+  "creator-studio/vendor/supabase/supabase.js": {
+    "mtime": 1796112559.8320746,
+    "seen": 1796112706.9924748,
+    "ast_hash": "f8eb5bd320ee9f7c96f137aa9e80adac",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {
