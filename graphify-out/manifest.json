@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796153949.2643864,
-    "seen": 1796154150.826383,
-    "ast_hash": "4b69224fc6348fb8a8001634a7bbf8d8",
+    "mtime": 1796156207.223235,
+    "seen": 1796156211.7443898,
+    "ast_hash": "e1cfe48f66a329ea0e815a9e20730b79",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -936,9 +936,9 @@
     "semantic_hash": ""
   },
   "creator-studio/instagram-ui.js": {
-    "mtime": 1796137051.0451705,
-    "seen": 1796137324.969463,
-    "ast_hash": "50e1c7be79c5a784b15b81e26698e54c",
+    "mtime": 1796156207.2235408,
+    "seen": 1796156211.7421498,
+    "ast_hash": "63b46a9be2a7106c357fdcce9f1421c7",
     "semantic_hash": ""
   },
   "tests/instagram-oauth.test.mjs": {
@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   "creator-studio/reel-vault.js": {
-    "mtime": 1796154105.3965771,
-    "seen": 1796154150.8244338,
-    "ast_hash": "bface4c3f57a0087e8bff470a4d60a04",
+    "mtime": 1796156133.515093,
+    "seen": 1796156211.742382,
+    "ast_hash": "2acab455210f4652a2e3761618ff5004",
     "semantic_hash": ""
   },
   "creator-studio/vendor/supabase/supabase.js": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "creator-studio/account-reels.js": {
-    "mtime": 1796154146.15643,
-    "seen": 1796154150.8235881,
-    "ast_hash": "92a5a1445e12ac08a38b45f0d36b9102",
+    "mtime": 1796156133.5136492,
+    "seen": 1796156211.7415,
+    "ast_hash": "f269bf83ef62c920cae508fb186c1009",
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/account-reels.js": {
@@ -1395,6 +1395,24 @@
     "mtime": 1796154067.7004945,
     "seen": 1796154150.826091,
     "ast_hash": "adff4bd14727216a1a570e28b82b32e4",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/instagram/windsor-reels.js": {
+    "mtime": 1796156133.476468,
+    "seen": 1796156211.741819,
+    "ast_hash": "caf392c23ada2816c9dae24da8bd6c6a",
+    "semantic_hash": ""
+  },
+  "tests/windsor-reels.test.mjs": {
+    "mtime": 1796156172.263168,
+    "seen": 1796156211.7442648,
+    "ast_hash": "56c4943e716fa35e0998a8e364523731",
+    "semantic_hash": ""
+  },
+  "INSTAGRAM-ACCOUNT-TRACKING.md": {
+    "mtime": 1796156207.223972,
+    "seen": 1796156211.744278,
+    "ast_hash": "640f4d29f1f25abf70d8594e76bc1d03",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

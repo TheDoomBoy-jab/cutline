@@ -45,3 +45,5 @@
 .account-reel-stats { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
 .account-reel-stats dd { margin:0; font-size:1.7rem; font-weight:700; }
 #account-reels [hidden], #instagram-sign-in[hidden] { display:none; }
+
+#instagram-connect[hidden] { display:none; }

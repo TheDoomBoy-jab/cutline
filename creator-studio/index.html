@@ -198,10 +198,11 @@
     </section>
     <section id="account-reels" class="panel" aria-labelledby="account-reels-heading">
       <h2 id="account-reels-heading">Your Reels, together</h2>
-      <p>Connect Instagram to find your Reels automatically. Pick the ones you want to follow.</p>
+      <p>Your saved Windsor connection finds your Reels automatically. Select the ones you want to keep an eye on.</p>
       <p id="account-reels-status" role="status">Checking Instagram…</p>
-      <div class="instagram-actions"><a id="account-reels-connect" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button class="button" id="account-reels-load" hidden>Find new Reels</button><button class="button" id="account-reels-refresh" hidden>Refresh tracked Reels</button><button class="button" id="account-reels-pause" hidden>Pause updates</button><button class="button" id="account-reels-disconnect" hidden>Disconnect Instagram</button></div>
-      <p class="small">Updates every two minutes while this page is visible. Instagram’s numbers can be delayed. Trend history is saved on this device, separately for each Instagram account.</p>
+      <div class="instagram-actions"><a id="account-reels-connect" class="button primary" href="#reel-vault" hidden>Set up Windsor connection</a><button class="button" id="account-reels-load" hidden>Find new Reels</button><button class="button" id="account-reels-refresh" hidden>Refresh tracked Reels</button><button class="button" id="account-reels-pause" hidden>Pause updates</button><button class="button" id="account-reels-disconnect" hidden>Disconnect Instagram</button></div>
+      <p class="small">Checks Windsor every two minutes while this page is visible. Freshness depends on Windsor’s cache and your plan; checking again does not force new Instagram data. Trend history stays on this device, separately for each Cutline login.</p>
+      <div class="instagram-actions"><label>Published within <select id="account-reels-range"><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></select></label><label>Account <select id="account-reels-account"><option value="">All connected accounts</option></select></label><label><input type="checkbox" id="account-reels-only-tracked"> Only tracked Reels</label></div>
       <div id="account-reels-grid" class="account-reels-grid"></div>
       <button class="button" id="account-reels-more" hidden>Load more Reels</button>
     </section>
@@ -255,7 +256,7 @@
         </details>
       </div>
     </section>
-    <section class="instagram-connect" id="instagram-connect" aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
+    <section class="instagram-connect" id="instagram-connect" hidden aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
     <section id="live-insights" class="instagram-connect live-insights" aria-labelledby="live-insights-heading">
       <div>
         <h2 id="live-insights-heading">Live Reel insights</h2>

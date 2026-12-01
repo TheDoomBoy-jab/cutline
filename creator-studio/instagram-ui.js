@@ -1,6 +1,6 @@
 const panel = document.querySelector('#instagram-connect');
 
-if (panel) {
+if (panel && !panel.hidden) {
   const status = panel.querySelector('#instagram-status');
   const connect = panel.querySelector('#instagram-start');
   const disconnect = panel.querySelector('#instagram-disconnect');

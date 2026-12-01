@@ -1,3 +1,25 @@
+# Current production flow: Windsor
+
+Google/GitHub remain the sign-in methods. Direct Instagram sign-in and its setup
+panel are deferred. The multi-Reel library uses the encrypted Windsor key already
+saved in the signed-in user's vault through POST /api/instagram/windsor-reels.
+It requests account/media metadata and metrics together, without manual media IDs.
+30/90/365-day ranges select posts by publication date; account filtering is local.
+Up to 500 deduplicated Reels are shown, with explicit truncation messaging.
+
+Cutline checks every two minutes while visible, but does not force Windsor's cache
+to refresh. Source data_fetched_at timestamps drive chart history; fetching the same
+cached report does not create a new observation. Missing metrics remain blank.
+Pending/errors retain the prior display. Device history is scoped to the vault user,
+and account changes/sign-out abort requests and clear visible data.
+
+Validated against the connected Instagram account through the Windsor plugin:
+a recent Reel was discovered with actual metrics. Browser regression coverage uses
+mocked data for multiple Reels, mobile/desktop, and existing sign-in/insights flows.
+
+---
+The following describes the deferred direct-Meta integration:
+
 # Instagram account tracking
 
 The new account library discovers Reels through Instagram Business Login and

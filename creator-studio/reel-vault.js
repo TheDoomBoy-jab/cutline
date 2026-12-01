@@ -1,4 +1,4 @@
-import {instagramAccount} from './instagram-account-session.js';
+const instagramAccount = Promise.resolve({configured:false,connected:false}); // Direct Instagram sign-in is deferred.
 import {listPublishedReels,savePublishedReel,clearPublishedReels} from './published-reels.js';
 export let vault;
 let client;
@@ -154,7 +154,7 @@ export async function startVault() {
   $('instagram-sign-in').hidden = !account.configured;
   $('instagram-sign-in-note').textContent = account.configured
     ? 'For Instagram Creator and Business accounts. You approve access on Instagram.'
-    : 'Instagram sign-in is awaiting Meta app setup. You can use the sign-in options above.';
+    : 'Sign in here, then use your saved Windsor connection for Instagram insights.';
 
   const response = await fetch('/api/vault', {cache:'no-store'});
   const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
