@@ -398,6 +398,9 @@ export function setupEditor(state, video) {
       }
       if(version!==generation)return;
       if(returnBytes)return payload;
+      document.dispatchEvent(new CustomEvent('cutline-publish-export', {
+        detail: {file:new File([data], 'cutline-edited.mp4', {type:'video/mp4'}), caption:copy},
+      }));
       const url=URL.createObjectURL(new Blob([payload],{type:pack?'application/zip':'video/mp4'}));const link=document.createElement('a');link.href=url;link.download=pack?'cutline-posting-pack.zip':'cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
       message(state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
       try {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../creator-studio/api/instagram/live-insights.js';
+import publish from '../creator-studio/api/instagram/windsor-publish.js';
 
 test('live insights filters by exact Reel and preserves zero and missing values', async (t) => {
   const mediaId = '12345678901234567';
@@ -28,4 +29,33 @@ test('live insights filters by exact Reel and preserves zero and missing values'
   };
   await handler(req, res);
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('publish requires confirmation and captures the media ID from the Windsor receipt', async (t) => {
+  const request = {
+    method:'POST', headers:{authorization:'Bearer test-key'},
+    body:{confirmed:true, account:'17841471992597855', videoUrl:'https://example.com/video.mp4', caption:'Test', shareToFeed:false},
+  };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.pathname, '/instagram/actions');
+    calls.push(options.method ?? 'GET');
+    if (!options.method) return Response.json([{id:'create_video_post'}]);
+    assert.equal(JSON.parse(options.body).params.share_to_feed, false);
+    return Response.json({result:'Published video post (Reel) to Instagram account 17841471992597855. Media id: 18391967368227541.'});
+  });
+  await publish({...request, body:{...request.body, confirmed:false}}, {
+    writeHead(status) { assert.equal(status, 400); },
+    end() {},
+  });
+  assert.deepEqual(calls, []);
+  await publish(request, {
+    writeHead(status) { assert.equal(status, 200); },
+    end(payload) {
+      const {mediaId, publishedDate} = JSON.parse(payload);
+      assert.equal(mediaId,'18391967368227541');
+      assert.match(publishedDate, /^\d{4}-\d{2}-\d{2}$/);
+    },
+  });
+  assert.deepEqual(calls, ['GET','POST']);
 });

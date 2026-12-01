@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796111377.5540562,
-    "seen": 1796111413.179588,
-    "ast_hash": "ba69a87e8e9899499bc8a41053c51c70",
+    "mtime": 1796111780.0628335,
+    "seen": 1796111811.8116841,
+    "ast_hash": "1cbdc6326c602f57a550e6b143d8343f",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796108234.7166536,
-    "seen": 1796108340.990463,
-    "ast_hash": "2561aa165236e395384a6e1218a518b6",
+    "mtime": 1796111780.0837078,
+    "seen": 1796111811.811597,
+    "ast_hash": "a25756b559004e29f5fc33916d94bf20",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1236,15 +1236,27 @@
     "semantic_hash": ""
   },
   "creator-studio/live-insights.js": {
-    "mtime": 1796111395.021311,
-    "seen": 1796111413.1795058,
-    "ast_hash": "24f901a46617414b1c0a708d37c3b3d3",
+    "mtime": 1796111780.102472,
+    "seen": 1796111811.8116028,
+    "ast_hash": "7b4f8a39479aea31c384f6551987ee3c",
     "semantic_hash": ""
   },
   "tests/live-insights.test.mjs": {
-    "mtime": 1796111395.0401673,
-    "seen": 1796111413.1795788,
-    "ast_hash": "899f77e18d6410031f1fd629973dcc54",
+    "mtime": 1796111795.720039,
+    "seen": 1796111811.8116758,
+    "ast_hash": "8bcba9c26886b8faf0367a665efd5bbc",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/instagram/windsor-publish.js": {
+    "mtime": 1796111654.6237714,
+    "seen": 1796111811.811587,
+    "ast_hash": "15c9b85af393945ccd69836baae93fb7",
+    "semantic_hash": ""
+  },
+  "creator-studio/published-reels.js": {
+    "mtime": 1796111654.6432045,
+    "seen": 1796111811.811608,
+    "ast_hash": "8d32a1d56bd1e0f639e84869238a9ace",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

@@ -88,6 +88,8 @@
       <div>
         <h2 id="live-insights-heading">Live Reel insights</h2>
         <p>Track a Reel from an Instagram account linked to Windsor.ai. Windsor may cache the numbers between refreshes.</p>
+        <label for="saved-published-reels">Saved Reels on this device</label>
+        <select id="saved-published-reels"><option value="">Choose a Reel</option></select>
       </div>
       <form id="live-insights-form" class="ig-card">
         <label>Reel media ID <input name="mediaId" required inputmode="numeric" pattern="[0-9]{8,24}" maxlength="24"></label>
@@ -99,6 +101,23 @@
           <button class="button" id="live-insights-stop" type="button" hidden>Stop tracking</button>
         </div>
       </form>
+      <details class="ig-card">
+        <summary>Publish through Windsor</summary>
+        <form id="windsor-publish-form" class="ig-card">
+          <label>Windsor Instagram account ID <input name="account" inputmode="numeric" pattern="[0-9]{8,24}" required></label>
+          <label>Public MP4 URL <input name="videoUrl" type="url" placeholder="https://…"></label>
+          <label>Or upload an MP4 <input name="videoFile" type="file" accept="video/mp4,.mp4"></label>
+          <label><input name="useExport" type="checkbox" disabled> Use the latest Cutline export</label>
+          <label>Cloudinary cloud name <input name="cloud" pattern="[A-Za-z0-9_-]+"></label>
+          <label>Unsigned video upload preset <input name="preset" maxlength="128"></label>
+          <p class="small">Files use your Cloudinary preset to create a public URL for Instagram. Use a preset restricted to MP4 with a size limit.</p>
+          <label>Caption <textarea name="caption" maxlength="2200" rows="2"></textarea></label>
+          <label><input name="shareToFeed" type="checkbox"> Also share to main feed</label>
+          <p class="small">Enter your Windsor key in the field above. Publishing saves the Reel and starts tracking.</p>
+          <button class="button primary">Review and publish</button>
+          <p id="windsor-publish-status" role="status"></p>
+        </form>
+      </details>
       <p id="live-insights-status" role="status"></p>
       <div id="live-insights-result" class="ig-card" hidden>
         <h3 id="live-insights-title"></h3>
