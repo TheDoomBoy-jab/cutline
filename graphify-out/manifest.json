@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796137309.9921017,
-    "seen": 1796137324.9695308,
-    "ast_hash": "42ac8af2b872ee11f0ac476cc8b10642",
+    "mtime": 1796153492.9337542,
+    "seen": 1796153494.910313,
+    "ast_hash": "feac9829608eb1c163ea05d7d2d8b2e8",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -1110,8 +1110,8 @@
     "semantic_hash": ""
   },
   "creator-studio/studio-interactions.js": {
-    "mtime": 1796137051.0608335,
-    "seen": 1796137324.9694898,
+    "mtime": 1796148155.867863,
+    "seen": 1796153467.0007849,
     "ast_hash": "6b1fcab440ba6e84284c164efbd7fcb9",
     "semantic_hash": ""
   },
@@ -1311,6 +1311,66 @@
     "mtime": 1796137309.995678,
     "seen": 1796137324.969526,
     "ast_hash": "515da0bb562c882872e1d9cc5eb58678",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/motion.js": {
+    "mtime": 1796153399.8334243,
+    "seen": 1796153466.999883,
+    "ast_hash": "dcf3037a43dd33adf408573047c92d1f",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/vendor/three.min.js": {
+    "mtime": 1796148171.586425,
+    "seen": 1796153466.9998841,
+    "ast_hash": "eb8549863a97355411c3259a3f93b8e1",
+    "semantic_hash": ""
+  },
+  "creator-studio/fonts/bricolage-grotesque-OFL.txt": {
+    "mtime": 1796146826.5273314,
+    "seen": 1796153467.002102,
+    "ast_hash": "ca124d9da1494f1d3c650b05144c8ceb",
+    "semantic_hash": ""
+  },
+  "creator-studio/fonts/instrument-sans-OFL.txt": {
+    "mtime": 1796146831.1704204,
+    "seen": 1796153467.002103,
+    "ast_hash": "07770b59315b8ff37b0d85f75de3925f",
+    "semantic_hash": ""
+  },
+  "creator-studio/art/editing-desk.webp": {
+    "mtime": 1796146813.4743457,
+    "seen": 1796153467.002288,
+    "ast_hash": "542364549e7dc7570ac0004e0f900305",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/img/1.png": {
+    "mtime": 1796148155.878982,
+    "seen": 1796153467.0023491,
+    "ast_hash": "1ffeec5fd3822abf30b567dc724ed500",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/img/2.png": {
+    "mtime": 1796148155.8806405,
+    "seen": 1796153467.00235,
+    "ast_hash": "b7007cc0feaf2c0bec8641443a2ac659",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/img/3.png": {
+    "mtime": 1796148155.8811479,
+    "seen": 1796153467.00235,
+    "ast_hash": "26a5ac18ab6d4f350ab79fac55c45afc",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/img/4.png": {
+    "mtime": 1796148155.88167,
+    "seen": 1796153467.002351,
+    "ast_hash": "9c2627c678a3555a4ec2cffe8a9b93ae",
+    "semantic_hash": ""
+  },
+  "creator-studio/gentle-rain/README.md": {
+    "mtime": 1796153492.9373558,
+    "seen": 1796153494.910311,
+    "ast_hash": "57e016cf8922c421d0d5f6eb0f7c7c4a",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

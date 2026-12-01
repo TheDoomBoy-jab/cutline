@@ -1,0 +1,608 @@
+@font-face {
+    font-family: "Gabarito";
+    src: url(./Fonts/Gabarito-Regular.woff2);
+    font-display: swap;
+}
+
+#rain-experience * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: "Gabarito";
+}
+
+:root {
+    --black: #32230c;
+    --white: #FFF0B3;
+    --pc1: #fd7024;
+    --pc2: #88b7bd;
+}
+
+#rain-experience {
+    height: 100%;
+    width: 100%;
+}
+
+ :where(#rain-experience) {
+    min-height: 100vh;
+    width: 100%;
+    position: relative;
+}
+
+ :where(#rain-experience)::-webkit-scrollbar {
+    display: none;
+}
+
+#rain-experience #page1 {
+    background-color: var(--pc1);
+    position: sticky;
+    top: 0;
+    overflow: hidden;
+}
+
+ :where(#rain-experience) nav {
+    width: 100%;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 100px;
+    font-size: 13px;
+    font-weight: 900;
+    position: absolute;
+    padding: 0 1.5vw;
+    z-index: 99;
+}
+
+ :where(#rain-experience) nav #logo {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    width: fit-content;
+    color: var(--white);
+    letter-spacing: 1px;
+}
+
+ :where(#rain-experience) nav #nav-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 100%;
+    width: 25%;
+    margin-left: -200px;
+}
+
+ :where(#rain-experience) nav #nav-links a {
+    text-decoration: none;
+    color: var(--white);
+    position: relative;
+    padding: 2px 4px;
+}
+
+ :where(#rain-experience) nav #nav-links a::before {
+    content: "";
+    background-color: var(--black);
+    height: 100%;
+    width: 100%;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scaleY(0);
+    z-index: -1;
+}
+
+ :where(#rain-experience) nav #nav-links a:hover::before {
+    transition: 0.5s;
+    transform: translate(-50%, -50%) scaleY(1);
+}
+
+ :where(#rain-experience) nav #btn-left {
+    display: flex;
+    align-items: center;
+    gap: 50px;
+    height: 100%;
+}
+
+ :where(#rain-experience) nav #btn-left button, :where(#rain-experience) nav #btn-right button {
+    background-color: transparent;
+    border: none;
+    color: var(--white);
+    font-weight: 900;
+    cursor: pointer;
+}
+
+ :where(#rain-experience) nav #btn-left button::before {
+    content: "";
+    background-color: var(--black);
+    height: auto;
+    width: 100%;
+    position: absolute;
+    top: 0%;
+    left: 0%;
+    z-index: -1;
+}
+
+ :where(#rain-experience) nav #btn-right button {
+    border: 2px solid var(--white);
+    padding: 5px 8px;
+    border-radius: 30px;
+    font-size: 14px;
+}
+
+ :where(#rain-experience) #hero {
+    height: 100vh;
+    width: 100%;
+}
+
+ :where(#rain-experience) #hero #big-txt {
+    display: flex;
+    align-items: center;
+    height: 60%;
+    width: 100%;
+    overflow: hidden;
+}
+
+ :where(#rain-experience) #hero #svg {
+    width: 100%;
+    height: 25%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+ :where(#rain-experience) #hero #svg iframe {
+    border: none;
+    scale: 2.5;
+}
+
+ :where(#rain-experience) #hero #bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 15%;
+    padding: 0 3vw;
+}
+
+ :where(#rain-experience) #hero #bottom p {
+    height: 100%;
+    width: 60%;
+    font-size: 2.8vw;
+    color: var(--white);
+    line-height: 2.5vw;
+}
+
+ :where(#rain-experience) #hero #bottom #buttons {
+    height: 100%;
+    width: 20%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+ :where(#rain-experience) #hero #bottom #buttons button {
+    font-size: 18px;
+    background-color: transparent;
+    border: none;
+    color: var(--white);
+}
+
+ :where(#rain-experience) #hero #bottom #buttons button:first-child {
+    border: 2px solid var(--white);
+    padding: 8px 35px;
+    border-radius: 50px;
+}
+
+ :where(#rain-experience) #hero #bottom #buttons button:first-child:hover {
+    background-color: var(--white);
+    color: var(--pc1);
+    transition: 1s;
+}
+ :where(#rain-experience) #hero #bottom #buttons button:last-child {
+    /* background-color: red; */
+    width: fit-content;
+    height: fit-content;
+    position: relative;
+    overflow: hidden;
+    padding: 0 4px;
+}
+ :where(#rain-experience) #hero #bottom #buttons button:last-child::before {
+    content: "";
+    background-color: var(--black);
+    position: absolute;
+    top: calc(50% - 14.5px);
+    left: calc(50% - 30px);
+    width: 60px;
+    height: 0px;
+    padding: 1px 0px;
+    z-index: -1;
+}
+
+ :where(#rain-experience) #hero #bottom #buttons button:last-child:hover::before {
+    transition: 1s;
+    height: 25px;
+}
+
+#rain-experience #page2 {
+    width: 100%;
+    min-height: 100vh;
+    position: relative;
+}
+
+#rain-experience #video-wrapper {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 100vw;
+    z-index: 0;
+    overflow: hidden;
+}
+
+#rain-experience #page2 #video-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+#rain-experience #page2 #video-container video {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 100%;
+    height: 100%;
+    inset: 0;
+}
+
+#rain-experience #page-container {
+    position: relative;
+    z-index: 1;
+}
+
+#rain-experience #page2 .nav-part {
+    position: absolute;
+    top: 0;
+    display: flex;
+    align-items: center;
+    background-color: var(--pc1);
+    font-size: 15px;
+    padding: 0 2vw;
+    width: 100%;
+    height: 40px;
+    border-top: 2px solid var(--black);
+    border-bottom: 2px solid var(--black);
+    z-index: 98;
+}
+
+#rain-experience .page-wrapper {
+    position: sticky;
+    top: 0;
+}
+
+#rain-experience #page2 .main-part {
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    padding: 0 2vw;
+    position: relative;
+    z-index: 1;
+}
+
+#rain-experience #page2 .main-part .text-container {
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    padding: 0 2vw;
+    position: relative;
+}
+
+#rain-experience #page2 .main-part1 {
+    background-color: var(--pc2);
+}
+
+#rain-experience #page2 .main-part2 {
+    background-color: rgb(253, 112, 36);
+}
+
+#rain-experience #page2 .main-part3 {
+    background-color: rgb(136, 183, 189);
+}
+
+#rain-experience #page2 .main-part4 {
+    background-color: rgb(253, 112, 36);
+}
+
+#rain-experience #page2 .main-part .text-container .left-part {
+    width: 40%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 20px;
+    color: var(--white);
+}
+
+#rain-experience #page2 .main-part .text-container .left-part h1 {
+    font-size: 5vw;
+    font-weight: 600;
+}
+
+#rain-experience #page2 .main-part .text-container .left-part p {
+    font-size: 2vw;
+}
+
+#rain-experience #page2 .main-part .text-container .right-part {
+    width: 60%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#rain-experience #page2 .main-part .text-container .right-part img {
+    height: 73%;
+    object-fit: cover;
+}
+
+#rain-experience #page3 {
+    width: 100%;
+    height: 100vh;
+    background-color: var(--pc2);
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-top: 2px solid var(--black);
+    border-bottom: 2px solid var(--black);
+}
+
+#rain-experience #page3 .left3 {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 50%;
+    height: 100%;
+    padding: 0 4vw;
+    color: var(--white);
+}
+
+#rain-experience #page3 .left3 .text1 {
+    display: flex;
+    position: absolute;
+}
+
+#rain-experience #page3 .left3 .text1 h1 {
+    font-size: 11vw;
+    z-index: 2;
+}
+
+#rain-experience #page3 .left3 .text2 {
+    display: flex;
+    position: absolute;
+    top: 49vh;
+    left: 14vh;
+}
+
+#rain-experience #page3 .left3 .text2 h1 {
+    font-size: 11vw;
+    background-color: var(--pc2);
+    z-index: 1;
+}
+
+#rain-experience #star1 {
+    position: absolute;
+    height: 40%;
+    top: 3vh;
+    right: -21vw;
+}
+
+#rain-experience #star2 {
+    position: absolute;
+    height: 25%;
+    left: -14vw;
+    top: 15vh;
+}
+
+#rain-experience #arrow {
+    position: absolute;
+    height: 20%;
+    left: -5.5vw;
+    top: 47vh;
+}
+
+#rain-experience #page3 .right3 {
+    width: 50%;
+    height: 90%;
+    position: relative;
+    overflow: hidden;
+    position: absolute;
+    left: 50%;
+}
+
+#rain-experience #page3 .right3 .text-tag {
+    background-color: var(--white);
+    color: var(--black);
+    display: inline-block;
+    position: absolute;
+    font-size: 3vw;
+    padding: 5px 10px;
+}
+
+#rain-experience #page3 .right3 .text-tag:hover {
+    background-color: var(--pc1);
+    color: var(--black);
+    cursor: pointer;
+    transition: background-color 1s;
+}
+
+#rain-experience #page3 .right3 .text-tag1, #rain-experience #page3 .right3 .text-tag7, #rain-experience #page3 .right3 .text-tag8 {
+    background-color: var(--black);
+    color: var(--white);
+}
+
+#rain-experience #page3 .right3 .text-tag1 {
+    top: 30%;
+    left: 30%;
+    rotate: 10deg;
+}
+
+#rain-experience #page3 .right3 .text-tag2 {
+    top: 30%;
+    left: 55%;
+    rotate: -15deg;
+}
+
+#rain-experience #page3 .right3 .text-tag3 {
+    top: 40%;
+    left: 28%;
+    rotate: 6deg;
+}
+
+#rain-experience #page3 .right3 .text-tag4 {
+    top: 50%;
+    left: 20%;
+    rotate: -8deg;
+}
+
+#rain-experience #page3 .right3 .text-tag5 {
+    top: 70%;
+    left: 60%;
+    rotate: -10deg;
+}
+
+#rain-experience #page3 .right3 .text-tag6 {
+    top: 50%;
+    left: 55%;
+    rotate: 7deg;
+}
+
+#rain-experience #page3 .right3 .text-tag7 {
+    top: 70%;
+    left: 20%;
+    rotate: 3deg;
+}
+
+#rain-experience #page3 .right3 .text-tag8 {
+    top: 60%;
+    left: 30%;
+    rotate: 5deg;
+}
+
+#rain-experience #page3 .right3 .text-tag9 {
+    top: 40%;
+    left: 50%;
+    rotate: -7deg;
+}
+
+#rain-experience #page3 .right3 .text-tag10 {
+    top: 50%;
+    left: 75%;
+    rotate: -5deg;
+}
+/* Cutline controls inherit the supplied visual system. */
+@font-face { font-family:Gabarito; src:url("Fonts/Gabarito-Bold.woff2"); font-weight:700; font-display:swap; }
+@font-face { font-family:Gabarito; src:url("Fonts/Gabarito-SemiBold.woff2"); font-weight:600; font-display:swap; }
+body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; background:var(--paper); color:var(--ink); }
+#rain-experience a { color:inherit; text-decoration:none; }
+#rain-experience #page1 { position:relative; color:#fff0b3; }
+#rain-experience nav { gap:1.5rem; }
+#rain-experience nav #nav-links { width:auto; gap:1.7rem; margin-left:0; }
+#rain-experience nav #logo { font-size:1.2rem; }
+#rain-experience #hero { min-height:650px; height:95svh; }
+#rain-experience #big-txt { position:relative; justify-content:center; }
+#rain-experience .rain-wordmark { font:bold italic clamp(100px,25vw,400px)/1 Gabarito; letter-spacing:-.055em; color:#fff0b3; }
+#threeCanvas { position:absolute; inset:0; width:100%!important; height:100%!important; opacity:0; }
+#rain-experience #bottom { gap:2rem; }
+#rain-experience #bottom p { height:auto; }
+#rain-experience #bottom #buttons { width:auto; gap:1.5rem; height:auto; }
+#rain-experience .rain-pill, #rain-experience nav .rain-pill {
+  display:inline-flex; align-items:center; padding:10px 24px; border:2px solid currentColor; border-radius:50px; white-space:nowrap;
+}
+#rain-experience .rain-pill:hover { background:#fff0b3; color:#32230c; }
+#rain-experience .rain-chapter-link { position:absolute; bottom:12%; left:2vw; border:1px solid #32230c; border-radius:50px; padding:10px 25px; z-index:3; color:#32230c; }
+#rain-experience .rain-chapter-link:hover { background:#32230c; color:#fff0b3; }
+#rain-experience #page2 .right-part img { max-width:100%; object-fit:contain; }
+#rain-experience #page2 .nav-part { position:relative; }
+#rain-experience #page2 .main-part, #rain-experience #page2 .text-container { height:80svh; min-height:520px; }
+#rain-experience #page3 .text-tag { white-space:nowrap; }
+#rain-experience #page3 .text1, #rain-experience #page3 .text2 { pointer-events:none; }
+#rain-experience #page3 .text2 { left:4vw; }
+#rain-experience #page3 .text2 h1 { font-size:8.4vw; }
+#rain-experience #page3 { overflow:hidden; }
+#rain-experience #page3 .right3 { isolation:isolate; }
+#studio .poster { display:block; min-height:0; padding:2rem; background:#fd7024; border-radius:0; }
+#studio .poster .hero-copy { max-width:none; padding:0; }
+#studio .poster h1 { font-family:Gabarito,sans-serif; font-size:clamp(2.5rem,5vw,4rem); margin:.4rem 0; }
+#studio .poster::before, #studio .poster::after { display:none; }
+.topbar { background:#32230c; color:#fff0b3; }
+.topbar .brand, .topbar nav a, .steps button strong, .section-title h2, .assistant h2, .instagram-connect h2, #timeline .verdict-panel h2, .library-art h2 { font-family:Gabarito,sans-serif; font-style:normal; }
+.button, .button.primary, #agent-app button, dialog button, input::file-selector-button {
+  font-family:Gabarito,sans-serif; border-radius:50px; border:1px solid #32230c; box-shadow:none; background:#fff0b3; color:#32230c;
+}
+.button.primary, #agent-app #ns-send { background:#32230c; color:#fff0b3; }
+.button:not(:disabled):hover { background:#88b7bd; color:#32230c; }
+.steps [data-stage=timeline], .steps [data-stage=lore] { --ticket:#88b7bd; }
+.steps [data-stage=format], .steps [data-stage=cover] { --ticket:#fd7024; }
+#timeline, #lore { --ticket:#88b7bd; }
+#format, #cover { --ticket:#fd7024; }
+#timeline { --stage-art:url("/gentle-rain/img/1.png"); }
+#format { --stage-art:url("/gentle-rain/img/2.png"); }
+#lore { --stage-art:url("/gentle-rain/img/3.png"); }
+#cover { --stage-art:url("/gentle-rain/img/4.png"); }
+.stage > .section-title { border-radius:0; min-height:180px; }
+.stage > .section-title::after { background-size:contain; background-repeat:no-repeat; border-radius:0; }
+.library-art { background:#88b7bd url("img/3.png") right center / auto 100% no-repeat; justify-items:start; border-radius:0; padding:1rem; }
+.library-art h2 { background:#88b7bd; color:#32230c; border:0; border-radius:0; font-size:clamp(2.8rem,6vw,5rem); }
+.sign-in { background:#fd7024; border:0; }
+.sign-in-card h1 { font-family:Gabarito,sans-serif; }
+.sign-in-art { background:#88b7bd url("img/1.png") center / contain no-repeat; }
+.sign-in-card .eyebrow { background:none; }
+:focus-visible { outline:3px solid #32230c; outline-offset:4px; }
+.topbar :focus-visible { outline-color:#fff0b3; }
+@media(max-width:700px) {
+  #rain-experience nav { flex-wrap:wrap; height:auto; padding:1rem; gap:.8rem; }
+  #rain-experience nav #nav-links { order:3; width:100%; gap:1rem; justify-content:flex-start; }
+  #rain-experience nav #btn-left { margin-left:auto; gap:1rem; }
+  #rain-experience #hero { min-height:620px; height:85svh; }
+  #rain-experience #hero #big-txt { height:50%; padding-top:4rem; }
+  #rain-experience #hero #svg { height:23%; }
+  #rain-experience #hero #bottom { height:27%; display:block; padding:0 1rem 1.5rem; }
+  #rain-experience #hero #bottom p { width:100%; font-size:1.6rem; line-height:1.12; margin-bottom:1rem; }
+  #rain-experience #hero #bottom #buttons { justify-content:flex-start; gap:1.5rem; }
+  #rain-experience #page2 .text-container { flex-direction:column; }
+  #rain-experience #page2 .text-container .left-part { width:100%; height:auto; padding:2rem 0 0; gap:.6rem; }
+  #rain-experience #page2 .left-part h1 { font-size:3.5rem!important; }
+  #rain-experience #page2 .left-part p { font-size:1.2rem!important; }
+  #rain-experience #page2 .text-container .right-part { height:62%; width:100%; }
+  #rain-experience #page2 .text-container .right-part img { height:90%; }
+  #rain-experience .rain-chapter-link { bottom:4%; left:4%; }
+  #rain-experience #page3 { height:650px; align-items:start; }
+  #rain-experience #page3 .left3 { width:100%; height:30%; }
+  #rain-experience #page3 .text1 { top:1rem; }
+  #rain-experience #page3 .text1 h1 { font-size:4rem; }
+  #rain-experience #page3 .text2 { top:5rem; left:20%; }
+  #rain-experience #page3 .text2 h1 { font-size:3.6rem; }
+  #rain-experience #page3 .right3 { width:100%; height:70%; left:0; top:25%; }
+  #rain-experience #page3 .text-tag { font-size:5vw; }
+  #rain-experience #arrow { display:none; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #threeCanvas, #rain-experience #svg iframe { display:none; }
+  #rain-experience .page-wrapper { position:relative; }
+  #rain-experience * { transition:none!important; animation:none!important; }
+}
+
+#rain-experience #hero #svg { background:url("img/4.png") center / contain no-repeat; }
+
+#studio .poster .hero-copy { width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; background:none; text-align:left; }
+#studio .poster .hero-copy > p { max-width:none; }
+#studio .poster .intro-actions { justify-content:flex-start; }
+#studio .poster .button { background:#fff0b3; color:#32230c; box-shadow:none; }
+#studio .poster .button.primary { background:#32230c; color:#fff0b3; }
+@media(max-width:700px) {
+ #rain-experience #page2 .main-part .text-container .left-part { width:100%; height:auto; padding:3rem 0 0; gap:.6rem; }
+ #rain-experience #page2 .main-part .text-container .right-part { width:100%; height:55%; }
+ #rain-experience #page2 .main-part .text-container .right-part img { width:100%; height:100%; object-fit:contain; }
+}
