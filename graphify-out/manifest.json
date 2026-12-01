@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796153492.9337542,
-    "seen": 1796153494.910313,
-    "ast_hash": "feac9829608eb1c163ea05d7d2d8b2e8",
+    "mtime": 1796153949.2643864,
+    "seen": 1796154150.826383,
+    "ast_hash": "4b69224fc6348fb8a8001634a7bbf8d8",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/status.js": {
-    "mtime": 1796137051.0259922,
-    "seen": 1796137324.969451,
-    "ast_hash": "ad76a2949786862b777b51664bbddada",
+    "mtime": 1796153949.263905,
+    "seen": 1796154150.823851,
+    "ast_hash": "26b7858f7937a4a6c1e51fc3c07f2bc0",
     "semantic_hash": ""
   },
   "creator-studio/instagram-ui.js": {
@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   "creator-studio/reel-vault.js": {
-    "mtime": 1796137394.5809052,
-    "seen": 1796137418.3958569,
-    "ast_hash": "8ac00b5ee3362803df5803bb2ad86a49",
+    "mtime": 1796154105.3965771,
+    "seen": 1796154150.8244338,
+    "ast_hash": "bface4c3f57a0087e8bff470a4d60a04",
     "semantic_hash": ""
   },
   "creator-studio/vendor/supabase/supabase.js": {
@@ -1371,6 +1371,30 @@
     "mtime": 1796153492.9373558,
     "seen": 1796153494.910311,
     "ast_hash": "57e016cf8922c421d0d5f6eb0f7c7c4a",
+    "semantic_hash": ""
+  },
+  "creator-studio/account-reels.js": {
+    "mtime": 1796154146.15643,
+    "seen": 1796154150.8235881,
+    "ast_hash": "92a5a1445e12ac08a38b45f0d36b9102",
+    "semantic_hash": ""
+  },
+  "creator-studio/api/instagram/account-reels.js": {
+    "mtime": 1796154067.6957874,
+    "seen": 1796154150.823717,
+    "ast_hash": "c1e742e6c07bad6a30e4f7d35f734988",
+    "semantic_hash": ""
+  },
+  "creator-studio/instagram-account-session.js": {
+    "mtime": 1796154025.9688253,
+    "seen": 1796154150.824194,
+    "ast_hash": "8c7d8a9dd94ad2332ad3a0a9723564f5",
+    "semantic_hash": ""
+  },
+  "tests/instagram-account-reels.test.mjs": {
+    "mtime": 1796154067.7004945,
+    "seen": 1796154150.826091,
+    "ast_hash": "adff4bd14727216a1a570e28b82b32e4",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

@@ -35,3 +35,13 @@
   .sign-in { grid-template-columns: 1fr; }
   .sign-in-art { min-height: 12rem; }
 }
+#account-reels { margin-block:2rem; padding:clamp(1rem,3vw,2rem); }
+.account-reels-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1rem; margin-block:1rem; }
+.account-reel-card { min-width:0; padding:1.25rem; border:1px solid currentColor; background:#fff0b3; border-radius:1rem; overflow-wrap:anywhere; }
+.account-reel-card h3 { font-size:1.15rem; max-height:5em; overflow:auto; }
+.account-reel-card label { display:flex; align-items:center; gap:.6rem; }
+.account-reel-card input { width:1.2rem; height:1.2rem; }
+.account-reel-card svg { width:100%; height:auto; }
+.account-reel-stats { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+.account-reel-stats dd { margin:0; font-size:1.7rem; font-weight:700; }
+#account-reels [hidden], #instagram-sign-in[hidden] { display:none; }

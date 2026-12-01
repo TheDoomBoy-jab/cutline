@@ -1,7 +1,10 @@
+import {instagramAccount} from './instagram-account-session.js';
+import {listPublishedReels,savePublishedReel,clearPublishedReels} from './published-reels.js';
 export let vault;
 let client;
 let pendingFactor;
 let generation = 0;
+let signingOut = false;
 const $ = id => document.getElementById(id);
 const message = text => {
   $('vault-status').textContent = text;
@@ -65,6 +68,9 @@ async function update(session) {
   pendingFactor = null;
   notify(undefined);
   if (!session) {
+    const account = await instagramAccount;
+    if (attempt !== generation) return;
+    if (account.connected && !signingOut) return openInstagram(account);
     showStudio(false);
     return message('Choose a sign-in method to open your studio.');
   }
@@ -119,12 +125,43 @@ async function update(session) {
   }
 }
 
+function openInstagram(account) {
+  const owner = 'instagram-' + account.userId;
+  notify({owner,provider:'instagram',connected:false,
+    auth:async () => {throw Error('Use your Instagram Reel library above. Windsor uses the separate cloud vault login.');},
+    list:() => listPublishedReels(owner),save:reel => savePublishedReel(reel,owner)});
+  $('vault-login').hidden = true;
+  $('vault-signout').hidden = false;
+  $('vault-enroll').hidden = true;
+  $('vault-connect').hidden = true;
+  $('vault-disconnect').hidden = true;
+  $('vault-content').hidden = false;
+  $('vault-signout').onclick = async () => {
+    try {
+      const response = await fetch('/api/instagram/disconnect',{method:'POST'});
+      if (!response.ok) throw Error('Could not sign out of Instagram. Please retry.');
+      await clearPublishedReels(owner).catch(() => {});
+      location.reload();
+    } catch(error) { message(error.message); }
+  };
+  showStudio(true);
+  message('Signed in as @' + account.username + '. Your Instagram Reels appear in “Your Reels, together”. The cloud vault and its two-factor settings use your separate Google or GitHub login.');
+}
+
 export async function startVault() {
   $('sign-in-retry').onclick = () => location.reload();
+  const account = await instagramAccount;
+  $('instagram-sign-in').hidden = !account.configured;
+  $('instagram-sign-in-note').textContent = account.configured
+    ? 'For Instagram Creator and Business accounts. You approve access on Instagram.'
+    : 'Instagram sign-in is awaiting Meta app setup. You can use the sign-in options above.';
+
   const response = await fetch('/api/vault', {cache:'no-store'});
   const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  if (!response.ok && account.connected) return openInstagram(account);
   if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
   const config = response.ok ? await response.json() : {};
+  if (!config.url && account.connected) return openInstagram(account);
   if (!config.url && !local) throw Error('Sign-in is awaiting provider setup.');
   if (!config.url) {
     message('Account vault setup is pending. Reels saved here are available on this browser.');
@@ -160,8 +197,16 @@ export async function startVault() {
     };
   }
   $('vault-signout').onclick = async () => {
-    const {error} = await client.auth.signOut({scope:'local'});
-    if (error) message(error.message);
+    signingOut = true;
+    try {
+      if (account.connected) {
+        const disconnected = await fetch('/api/instagram/disconnect',{method:'POST'});
+        if (!disconnected.ok) throw Error('Could not sign out of Instagram. Retry before leaving this device.');
+      }
+      const {error} = await client.auth.signOut({scope:'local'});
+      if (error) throw error;
+      if (account.connected) location.reload();
+    } catch(error) { signingOut = false; message(error.message); }
   };
   $('vault-enroll').onclick = async () => {
     const button = $('vault-enroll');
