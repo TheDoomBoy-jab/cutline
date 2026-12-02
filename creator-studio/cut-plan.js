@@ -79,8 +79,21 @@ export function suggestAllCuts({silent = [], frames = null, duration = 0, minimu
   return merged;
 }
 
-/** Robustly enables multiple suggested cuts up to a safe maximum fraction of duration. */
-export function applyCutSuggestions(cuts, duration, maxFraction = 0.35) {
+export function findProtectedOverlap(cut, protectedRanges = [], buffer = 0.1) {
+  if (!cut || !Array.isArray(protectedRanges) || !protectedRanges.length) return null;
+  for (const range of protectedRanges) {
+    if (!Number.isFinite(range?.start) || !Number.isFinite(range?.end)) continue;
+    const rStart = Math.max(0, range.start - buffer);
+    const rEnd = range.end + buffer;
+    if (cut.start < rEnd && cut.end > rStart) {
+      return range;
+    }
+  }
+  return null;
+}
+
+/** Robustly enables multiple suggested cuts up to a safe maximum fraction of duration, skipping protected speech ranges. */
+export function applyCutSuggestions(cuts, duration, maxFraction = 0.35, protectedRanges = []) {
   if (!Array.isArray(cuts) || !Number.isFinite(duration) || duration <= 0) return 0;
   const budget = duration * Math.min(0.8, Math.max(0.05, maxFraction));
   let removed = retainedSegments(duration, cuts).reduce((sum, s) => sum + s.end - s.start, 0);
@@ -88,6 +101,7 @@ export function applyCutSuggestions(cuts, duration, maxFraction = 0.35) {
   let applied = 0;
   for (const cut of cuts) {
     if (cut.enabled) continue;
+    if (findProtectedOverlap(cut, protectedRanges)) continue;
     const len = Math.max(0, cut.end - cut.start);
     if (len < 0.1 || removed + len > budget + 0.001) continue;
     cut.enabled = true;
@@ -187,7 +201,7 @@ export function exportFilter(segments, speed = 1, cameraAngles = [], size = null
 }
 
 /** Extend the current edit using quiet intervals with sampled visual continuity. */
-export function selectQuietCuts({cuts, duration, silent, frames, removalFraction, motionLimit = 8}) {
+export function selectQuietCuts({cuts, duration, silent, frames, removalFraction, motionLimit = 8, protectedRanges = []}) {
   const motion = frames?.motion ?? [];
   const interval = frames?.sampleInterval;
   if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(interval) || interval <= 0 ||
@@ -196,7 +210,8 @@ export function selectQuietCuts({cuts, duration, silent, frames, removalFraction
   const budget = duration * removalFraction;
   const plan = cuts.map(cut => ({...cut}));
   const candidates = cuts.map((cut, index) => ({cut, index}))
-    .filter(({cut}) => !cut.enabled && Number.isFinite(cut.start) && Number.isFinite(cut.end)
+    .filter(({cut}) => !cut.enabled && !findProtectedOverlap(cut, protectedRanges)
+      && Number.isFinite(cut.start) && Number.isFinite(cut.end)
       && cut.start >= 0 && cut.end <= duration && cut.end > cut.start
       && silent.some(gap => gap.start <= cut.start && gap.end >= cut.end))
     .sort((a, b) => (b.cut.end - b.cut.start) - (a.cut.end - a.cut.start) || a.cut.start - b.cut.start);

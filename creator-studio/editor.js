@@ -1,5 +1,5 @@
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
-import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, editedTimeFromSource, sourceTimeFromEdited} from './cut-plan.js';
+import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
@@ -23,7 +23,7 @@ export function setupEditor(state, video) {
       <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>1× (Normal)</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><strong class="edited-duration-badge" aria-live="polite"></strong></div>
     </div>
     <div class="hook-variants-wrap">
-      <h3>3-second Hook A/B variants</h3>
+      <div class="edit-actions" style="justify-content:space-between;align-items:center;"><h3>3-second Hook A/B variants</h3><button class="button undo-edit-inline" type="button" disabled>Undo hook</button></div>
       <p class="small muted">Test different openings on the same body without re-editing from scratch.</p>
       <div class="hook-variants"></div>
     </div>
@@ -41,10 +41,12 @@ export function setupEditor(state, video) {
     <button class="button suggest">Refresh suggestions</button>
       <label>Maximum video to remove (%) <input class="cut-budget" type="number" min="1" max="50" step="1" value="15"></label>
     </details>
-    <div class="edit-actions"><button class="button auto-cut">Select quiet cuts and preview</button><button class="button primary apply-all-cuts" type="button">Apply all suggested cuts</button>
+    <div class="edit-actions"><button class="button auto-cut">Select quiet cuts and preview</button><button class="button primary apply-all-cuts" type="button">Apply all suggested cuts</button><button class="button undo-edit-inline" type="button" disabled>Undo cut</button><button class="button redo-edit-inline" type="button" disabled>Redo</button>
     </div>
-    <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
-    <button class="button manual-cut">Trim at playhead</button>
+    <label class="small"><input class="protect-captions" type="checkbox" checked> Never auto-cut over spoken captions</label>
+    <label class="small">Keep phrases (never auto-cut, comma-separated) <input class="keep-phrases" type="text" placeholder="e.g. we will dm you the research, link in bio"></label>
+    <p class="small">Auto select checks for quiet audio and low sampled motion, and skips protected speech. Review cut rows below before exporting.</p>
+    <div class="edit-actions"><button class="button manual-cut">Trim at playhead</button><button class="button reset">Undo all cuts</button></div>
     <details class="studio-disclosure music-panel"><summary>Background music</summary>
       <div class="edit-actions"><label>Find music on Audius <input class="audius-query" type="search" maxlength="80" value="royalty free"></label><button class="button primary search-audius" type="button">Find tracks</button></div>
       <p class="small audius-status" role="status">Search for tracks you can mix into your video.</p>
@@ -64,16 +66,16 @@ export function setupEditor(state, video) {
       <label>Or upload your own track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
-      <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button></div>
+      <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
     </details>
     <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
       <p class="small">Dynamic zoom punch-ins break up static stretches in preview and exported MP4.</p>
       <div class="camera-angles-list small muted">No camera angle keyframes active yet. Run Audience Sim auto-edit or add punch-ins.</div>
-      <div class="edit-actions"><button class="button clear-angles" type="button">Reset camera angles</button></div>
+      <div class="edit-actions"><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
-      <div class="edit-actions"><button class="button transcribe">Generate live captions (Any language)</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
+      <div class="edit-actions"><button class="button transcribe">Generate live captions (Any language)</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
       <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
@@ -86,8 +88,8 @@ export function setupEditor(state, video) {
       <button class="button primary pack">Download posting pack</button><p><a href="review.html" target="_blank" rel="noopener">Review an exported MP4 with someone</a></p>
     </details>
     <div class="cuts"></div><p class="summary"></p>
-    <div class="edit-actions"><button class="button undo-edit" type="button" disabled>Undo</button><button class="button redo-edit" type="button" disabled>Redo</button><button class="button preview">Preview selected cuts</button>
-    <button class="button stop">Stop preview</button><button class="button reset">Undo all cuts</button><button class="button reset-all-edits" type="button">Reset all edits</button>
+    <div class="edit-actions"><button class="button preview">Preview selected cuts</button>
+    <button class="button stop">Stop preview</button><button class="button reset-all-edits" type="button">Reset all edits</button>
     <button class="button primary encode">Export edited MP4</button><button class="button cancel" disabled>Cancel export</button></div>
     <p class="editor-status" role="status">Analyze a video to begin.</p>`;
   document.querySelector('#metrics').after(root);
@@ -100,15 +102,35 @@ export function setupEditor(state, video) {
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
   let worker, transcribing=false, logo=null;
   let musicLabel = '';
-  function updateHistoryButtons() {
-    const undoBtn = $('.undo-edit');
-    const redoBtn = $('.redo-edit');
-    if (undoBtn) {
-      undoBtn.disabled = !history.canUndo();
-      undoBtn.textContent = history.canUndo() ? `Undo (${history.lastLabel()})` : 'Undo';
+  function getProtectedRanges() {
+    const protectAll = $('.protect-captions')?.checked !== false;
+    const phrases = ($('.keep-phrases')?.value || '')
+      .split(',')
+      .map(s => s.trim().toLowerCase())
+      .filter(Boolean);
+    const out = [];
+    for (const cue of cues) {
+      if (!Number.isFinite(cue?.start) || !Number.isFinite(cue?.end) || cue.end <= cue.start) continue;
+      const text = (cue.text || '').trim();
+      const matchedPhrase = phrases.some(p => text.toLowerCase().includes(p));
+      if (protectAll || matchedPhrase) {
+        out.push({start: cue.start, end: cue.end, text: text || 'Spoken caption'});
+      }
     }
-    if (redoBtn) redoBtn.disabled = !history.canRedo();
-    document.dispatchEvent(new CustomEvent('cutline-history-updated', {detail: {canUndo: history.canUndo(), lastLabel: history.lastLabel()}}));
+    return out;
+  }
+  function updateHistoryButtons() {
+    const canUndo = history.canUndo();
+    const canRedo = history.canRedo();
+    const label = history.lastLabel();
+    for (const btn of root.querySelectorAll('.undo-edit-inline')) {
+      btn.disabled = !canUndo;
+      btn.title = canUndo ? `Undo: ${label}` : 'Nothing to undo';
+    }
+    for (const btn of root.querySelectorAll('.redo-edit-inline')) {
+      btn.disabled = !canRedo;
+    }
+    document.dispatchEvent(new CustomEvent('cutline-history-updated', {detail: {canUndo, lastLabel: label}}));
   }
   function captureSnapshot() {
     return {
@@ -175,8 +197,10 @@ export function setupEditor(state, video) {
     message(`Redid: ${entry.label}`);
     return true;
   }
-  $('.undo-edit')?.addEventListener('click', performUndo);
-  $('.redo-edit')?.addEventListener('click', performRedo);
+  for (const btn of root.querySelectorAll('.undo-edit-inline')) btn.addEventListener('click', performUndo);
+  for (const btn of root.querySelectorAll('.redo-edit-inline')) btn.addEventListener('click', performRedo);
+  $('.protect-captions')?.addEventListener('change', () => render());
+  $('.keep-phrases')?.addEventListener('input', () => render());
   $('.reset-all-edits')?.addEventListener('click', () => {
     recordHistory('Reset all edits');
     applyHistorySnapshot({
@@ -605,7 +629,10 @@ export function setupEditor(state, video) {
         input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}recordHistory(`Adjust cut ${index+1}`);stop();cut[edge]=value;summary()};
         label.append(input);row.append(label);
       }
-      const reason=document.createElement('span');reason.textContent=cut.manual?'Manual trim':(cut.reason||'Suggested cut');row.append(reason);
+      const reason=document.createElement('span');
+      const protectedHit = findProtectedOverlap(cut, getProtectedRanges());
+      reason.textContent = (cut.manual ? 'Manual trim' : (cut.reason || 'Suggested cut')) + (protectedHit ? ` · 🛡 Protected speech: "${protectedHit.text.slice(0, 28)}"` : '');
+      row.append(reason);
       const watch=document.createElement('button');watch.className='button';watch.textContent='Watch original';
       watch.onclick=()=>{stop();video.currentTime=Math.max(0,cut.start-.75);video.scrollIntoView({block:'center'});video.play().catch(()=>message('Press play to review this moment.'));};
       const apply=document.createElement('button');apply.className='button';apply.textContent='Apply & preview';
@@ -660,11 +687,11 @@ export function setupEditor(state, video) {
   $('.preview').onclick = () => preview();
   $('.apply-all-cuts').onclick = () => {
     recordHistory('Apply all suggested cuts');
-    const count = applyCutSuggestions(cuts, state.duration, 0.35);
+    const count = applyCutSuggestions(cuts, state.duration, 0.35, getProtectedRanges());
     render();
-    if (!count) { message('No additional suggested cuts fit within the 35% safety budget.'); return; }
-    if (real()) preview(`Applied ${count} suggested cut${count === 1 ? '' : 's'}. Previewing combined edit.`, 0);
-    else message(`Applied ${count} suggested cut${count === 1 ? '' : 's'}. Load a real video to preview playback.`);
+    if (!count) { message('No additional suggested cuts fit safely (protected speech was preserved).'); return; }
+    if (real()) preview(`Applied ${count} suggested cut${count === 1 ? '' : 's'} (protected speech kept). Previewing combined edit.`, 0);
+    else message(`Applied ${count} suggested cut${count === 1 ? '' : 's'} (protected speech kept). Load a real video to preview playback.`);
   };
   $('.auto-cut').onclick = () => {
     const percent = Number($('.cut-budget').value);
@@ -673,11 +700,12 @@ export function setupEditor(state, video) {
       return;
     }
     const selected = selectQuietCuts({cuts, duration: state.duration, silent: state.audio?.silent ?? [],
-      frames: state.frames, removalFraction: percent / 100});
+      frames: state.frames, removalFraction: percent / 100, protectedRanges: getProtectedRanges()});
     if (!selected.length) {
-      message('No additional cut fits the removal limit and sampled motion checks. Review the suggestions by hand.');
+      message('No additional cut fits the removal limit and speech/motion checks. Review the suggestions by hand.');
       return;
     }
+    recordHistory('Select quiet cuts');
     stop();
     for (const index of selected) cuts[index].enabled = true;
     render();
@@ -1099,44 +1127,7 @@ export function setupEditor(state, video) {
     const seriesNotes = document.getElementById('canon-input')?.value || '';
     const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 18;
 
-    // 1. Clipping & pacing speed
-    let appliedCuts = 0;
-    if (cuts.length && directives.applyCuts !== false) {
-      appliedCuts = applyCutSuggestions(cuts, dur, directives.cutBudgetFraction || 0.25);
-    }
-    if ($('.speed') && directives.speed) {
-      $('.speed').value = String(directives.speed);
-      video.playbackRate = playbackSpeed();
-    }
-
-    // 2. Camera angles / punch-in framing
-    cameraAngles = Array.isArray(directives.cameraAngles)
-      ? directives.cameraAngles.map(a => ({...a}))
-      : [];
-    renderCameraAngles();
-    applyCameraPreview();
-
-    // 3. Music selection & mix levels
-    const presetId = directives.musicPresetId || 'tech-120';
-    const presetMeta = REEL_MUSIC_PRESETS.find(p => p.id === presetId) || REEL_MUSIC_PRESETS[0];
-    if ($('.voice-volume') && Number.isFinite(directives.voiceVolume)) {
-      $('.voice-volume').value = String(directives.voiceVolume);
-      if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(directives.voiceVolume * 100)}%`;
-    }
-    if ($('.music-volume') && Number.isFinite(directives.musicVolume)) {
-      $('.music-volume').value = String(directives.musicVolume);
-      if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(directives.musicVolume * 100)}%`;
-    }
-    try {
-      const wavBytes = await synthesizePresetFile(presetMeta.id, Math.max(8, Math.min(24, dur)));
-      const musicWav = new File([wavBytes], `${presetMeta.id}.wav`, {type: 'audio/wav'});
-      const matchingBtn = root.querySelector(`.music-presets button[data-preset="${presetMeta.id}"]`) || null;
-      setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`, true);
-    } catch {
-      // Offline/headless AudioContext fallback
-    }
-
-    // 4. Captions generation & appropriateness verification
+    // 1. Captions generation & appropriateness verification FIRST so spoken speech is protected from auto-cuts
     let verified = null;
     if (real() && state.audioStatus === 'audible' && !cues.length) {
       verified = await runTranscribeAndVerify(true);
@@ -1159,6 +1150,43 @@ export function setupEditor(state, video) {
     if ($('.burn')) $('.burn').checked = directives.burnCaptions !== false;
     if (!$('.post-copy').value.trim()) {
       $('.post-copy').value = verified?.postCopy || buildFallbackPostCopy({niche, goal, seriesNotes, cues});
+    }
+
+    // 2. Clipping & pacing speed (respecting protected spoken captions & keep-phrases!)
+    let appliedCuts = 0;
+    if (cuts.length && directives.applyCuts !== false) {
+      appliedCuts = applyCutSuggestions(cuts, dur, directives.cutBudgetFraction || 0.25, getProtectedRanges());
+    }
+    if ($('.speed') && directives.speed) {
+      $('.speed').value = String(directives.speed);
+      video.playbackRate = playbackSpeed();
+    }
+
+    // 3. Camera angles / punch-in framing
+    cameraAngles = Array.isArray(directives.cameraAngles)
+      ? directives.cameraAngles.map(a => ({...a}))
+      : [];
+    renderCameraAngles();
+    applyCameraPreview();
+
+    // 4. Music selection & mix levels
+    const presetId = directives.musicPresetId || 'tech-120';
+    const presetMeta = REEL_MUSIC_PRESETS.find(p => p.id === presetId) || REEL_MUSIC_PRESETS[0];
+    if ($('.voice-volume') && Number.isFinite(directives.voiceVolume)) {
+      $('.voice-volume').value = String(directives.voiceVolume);
+      if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(directives.voiceVolume * 100)}%`;
+    }
+    if ($('.music-volume') && Number.isFinite(directives.musicVolume)) {
+      $('.music-volume').value = String(directives.musicVolume);
+      if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(directives.musicVolume * 100)}%`;
+    }
+    try {
+      const wavBytes = await synthesizePresetFile(presetMeta.id, Math.max(8, Math.min(24, dur)));
+      const musicWav = new File([wavBytes], `${presetMeta.id}.wav`, {type: 'audio/wav'});
+      const matchingBtn = root.querySelector(`.music-presets button[data-preset="${presetMeta.id}"]`) || null;
+      setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`, true);
+    } catch {
+      // Offline/headless AudioContext fallback
     }
     renderCaptions();
     previewOverlay();

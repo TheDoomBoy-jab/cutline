@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEditHistory} from '../creator-studio/edit-history.js';
+import {applyCutSuggestions, findProtectedOverlap} from '../creator-studio/cut-plan.js';
 
 test('createEditHistory supports multi-step undo and redo across cuts, hooks, angles, captions, and music', () => {
   const history = createEditHistory(10);
@@ -54,4 +55,24 @@ test('createEditHistory supports multi-step undo and redo across cuts, hooks, an
   const redone = history.redo(undone2.snapshot);
   assert.equal(redone.snapshot.speed, '1.1');
   assert.equal(redone.snapshot.musicLabel, 'Tech / Minimal Pulse (120 BPM)');
+});
+
+test('applyCutSuggestions never auto-cuts over protected spoken phrases', () => {
+  const cuts = [
+    {start: 0, end: 1.0, enabled: false, reason: 'Opening lead-in'},
+    {start: 4.5, end: 6.2, enabled: false, reason: 'Quiet pause'},
+    {start: 11.0, end: 12.2, enabled: false, reason: 'Quiet pause'},
+  ];
+  const protectedRanges = [
+    {start: 4.2, end: 6.5, text: 'we will dm you the research'},
+  ];
+
+  assert.ok(findProtectedOverlap(cuts[1], protectedRanges));
+  assert.equal(findProtectedOverlap(cuts[0], protectedRanges), null);
+
+  const applied = applyCutSuggestions(cuts, 15, 0.35, protectedRanges);
+  assert.equal(applied, 2);
+  assert.equal(cuts[0].enabled, true);
+  assert.equal(cuts[1].enabled, false, 'spoken phrase "we will dm you the research" must never be auto-cut');
+  assert.equal(cuts[2].enabled, true);
 });
