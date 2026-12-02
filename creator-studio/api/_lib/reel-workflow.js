@@ -6,9 +6,10 @@ const CHECK_INTERVAL = 60000;
 const CLAIM_TIMEOUT = 60000;
 const CONFIRMATION_LIMIT = 5 * 60000;
 
-export function graphClient(token, version = process.env.CUTLINE_GRAPH_VERSION || 'v27.0') {
+export function graphClient(token, version = process.env.CUTLINE_GRAPH_VERSION || 'v27.0', provider = 'instagram') {
   if (!/^v\d+\.\d+$/.test(version)) throw Error('Invalid Graph API version');
-  return (path, fields) => getJson('https://graph.instagram.com/' + version + '/' + path, {
+  const host = provider === 'facebook' ? 'graph.facebook.com' : 'graph.instagram.com';
+  return (path, fields) => getJson('https://' + host + '/' + version + '/' + path, {
     headers: {Authorization: 'Bearer ' + token},
     redirect: 'error',
     ...(fields ? {method: 'POST', body: new URLSearchParams(fields)} : {}),
@@ -41,7 +42,7 @@ export async function advanceReel(record, store, config, {clock = Date.now, grap
     return stop(state,
       'Instagram access was disconnected or expired.');
   }
-  const request = graph(grant.token);
+  const request = graph(grant.token, undefined, grant.provider);
   if (job.state === 'confirming') {
     if (now > job.confirmationDeadline) {
       return stop('publication_unknown', 'Instagram did not confirm publication. Check Instagram before attempting another post.');

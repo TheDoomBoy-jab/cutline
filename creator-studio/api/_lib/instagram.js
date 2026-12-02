@@ -1,3 +1,4 @@
+import {FACEBOOK_PUBLISH, FACEBOOK_INSIGHTS, FACEBOOK_SCOPES, facebookGraphVersion} from './instagram-audio.js';
 import {randomBytes, createCipheriv, createDecipheriv, timingSafeEqual} from 'node:crypto';
 
 const STATE_COOKIE='__Host-cutline-ig-state';
@@ -13,7 +14,13 @@ export function configFromEnv(env=process.env){
   if(url.protocol!=='https:'||url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw Error('CUTLINE_PUBLIC_ORIGIN must be an HTTPS origin');
   const key=Buffer.from(rawKey,'base64url');
   if(key.length!==32)throw Error('CUTLINE_SESSION_KEY must be 32 random bytes, base64url encoded');
-  return {id,secret,origin:url.origin,key,redirectUri:`${url.origin}/api/instagram/callback`};
+  const provider = env.CUTLINE_INSTAGRAM_LOGIN || 'instagram';
+  if (!['instagram','facebook'].includes(provider)) throw Error('Unsupported Instagram login');
+  const facebookLoginConfig = env.CUTLINE_FACEBOOK_LOGIN_CONFIG_ID || '';
+  if (facebookLoginConfig && !/^\d+$/.test(facebookLoginConfig)) throw Error('Facebook Login configuration ID must be numeric');
+  const facebookPageAccount = env.CUTLINE_FACEBOOK_IG_ACCOUNT_ID || '';
+  if (facebookPageAccount && !/^\d+$/.test(facebookPageAccount)) throw Error('Instagram account ID must be numeric');
+  return {id,secret,provider,facebookLoginConfig,facebookPageAccount,origin:url.origin,key,redirectUri:`${url.origin}/api/instagram/callback`};
 }
 export function cookieValue(req,name){
   const header=req.headers.cookie||'';
@@ -50,10 +57,19 @@ export function unseal(value,key){
 export const PUBLISH_SCOPE = 'instagram_business_content_publish';
 export const INSIGHTS_SCOPE = 'instagram_business_manage_insights';
 
+export const publishScope = provider => provider === 'facebook' ? FACEBOOK_PUBLISH : PUBLISH_SCOPE;
+export const insightsScope = provider => provider === 'facebook' ? FACEBOOK_INSIGHTS : INSIGHTS_SCOPE;
+
 export function authorizeUrl(config,state){
-  const url=new URL('https://www.instagram.com/oauth/authorize');
+  const facebook = config.provider === 'facebook';
+  const url=new URL(facebook ? 'https://www.facebook.com/' + facebookGraphVersion() + '/dialog/oauth'
+    : 'https://www.instagram.com/oauth/authorize');
   url.searchParams.set('client_id',config.id);url.searchParams.set('redirect_uri',config.redirectUri);
-  url.searchParams.set('response_type','code');url.searchParams.set('scope',['instagram_business_basic', PUBLISH_SCOPE, INSIGHTS_SCOPE].join(','));url.searchParams.set('state',state);
+  url.searchParams.set('response_type','code');url.searchParams.set('scope',(facebook ? FACEBOOK_SCOPES : ['instagram_business_basic', PUBLISH_SCOPE, INSIGHTS_SCOPE]).join(','));url.searchParams.set('state',state);
+  if (facebook && config.facebookLoginConfig) {
+    url.searchParams.set('config_id',config.facebookLoginConfig);
+    url.searchParams.set('override_default_response_type','true');
+  }
   return url.href;
 }
 export function respond(res,status,body,headers={}){res.writeHead(status,{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(body))}
@@ -71,7 +87,7 @@ export async function getJson(url,options={}){
 export function validSession(req,config){
   const raw=sessionCookie(req);if(!raw)return null;
   const session=unseal(raw,config.key);
-  if(!session||!session.token||!session.userId||!session.username||!Number.isFinite(session.expiresAt)||session.expiresAt<=Date.now())return null;
+  if(!session||(session.provider || 'instagram') !== config.provider||!session.token||!session.userId||!session.username||!Number.isFinite(session.expiresAt)||session.expiresAt<=Date.now())return null;
   return session;
 }
 export function isPublicHttpsUrl(value){

@@ -1,6 +1,6 @@
 const panel = document.querySelector('#instagram-connect');
 
-if (panel && !panel.hidden) {
+if (panel) {
   const status = panel.querySelector('#instagram-status');
   const connect = panel.querySelector('#instagram-start');
   const disconnect = panel.querySelector('#instagram-disconnect');
@@ -22,6 +22,23 @@ if (panel && !panel.hidden) {
       <label for="ig-caption">Caption</label>
       <textarea id="ig-caption" rows="3" maxlength="2200"></textarea>
       <label><input id="ig-share-feed" type="checkbox" checked> Also share to feed</label>
+      <fieldset id="ig-audio-picker" hidden>
+        <legend>Instagram sound</legend>
+        <label for="ig-audio-query">Search sounds</label>
+        <input id="ig-audio-query" type="search" maxlength="200" placeholder="Leave blank for trending sounds">
+        <label for="ig-audio-type">Sound type</label>
+        <select id="ig-audio-type"><option value="music">Music</option><option value="original_sound">Original sounds</option></select>
+        <button class="button" id="ig-audio-find" type="button">Find sounds</button>
+        <p class="small" id="ig-audio-status" role="status"></p>
+        <label for="ig-audio-choice">Sound to use</label>
+        <select id="ig-audio-choice"><option value="">Keep video audio only</option></select>
+        <a class="small" id="ig-audio-preview" target="_blank" rel="noopener noreferrer" hidden>Listen on Instagram</a>
+        <div id="ig-audio-mix" hidden>
+          <label>Instagram sound volume <input id="ig-audio-volume" type="number" min="1" max="100" value="50"></label>
+          <label>Video audio volume <input id="ig-video-volume" type="number" min="1" max="100" value="100"></label>
+          <p class="small muted">Instagram adds your chosen sound when it publishes the Reel.</p>
+        </div>
+      </fieldset>
       <label><input id="ig-track" type="checkbox" disabled> This URL is my latest Cutline export. Collect Insights after 24 hours.</label>
       <p id="ig-export-status" class="small">Export an analyzed video from this tab to enable tracking.</p>
       <button class="button primary" id="ig-review-publish" type="button">Review Reel</button>
@@ -49,6 +66,7 @@ if (panel && !panel.hidden) {
   document.body.append(dialog);
 
   let account = null;
+  let sounds = new Map();
   let lastExport = null;
   let canTrack = false;
   let workerOnline = false;
@@ -104,11 +122,16 @@ if (panel && !panel.hidden) {
     clearTimeout(pollTimer);
     account = null;
     workspace.hidden = true;
+    $('#ig-audio-picker').hidden = true;
+    sounds.clear();
+    $('#ig-audio-choice').replaceChildren(new Option('Keep video audio only', ''));
+    updateSound();
     connect.hidden = true;
     disconnect.hidden = true;
     try {
       const data = await request('status');
       if (expected !== generation) return;
+      if (data.nativeAudio) panel.hidden = false;
       if (!data.configured) {
         status.textContent = 'Instagram sharing is unavailable. You can still export your Reel.';
       } else if (data.connected) {
@@ -118,6 +141,8 @@ if (panel && !panel.hidden) {
         if (data.canPublish) {
           canTrack = data.canTrack;
           workerOnline = data.workerOnline;
+          $('#ig-audio-picker').hidden = !data.canUseAudio;
+          connect.textContent = data.nativeAudio ? 'Connect Instagram through Facebook' : 'Connect Instagram';
           review.disabled = !workerOnline;
           $('#ig-track').disabled = !lastExport || !canTrack;
           if (!canTrack) {
@@ -135,7 +160,9 @@ if (panel && !panel.hidden) {
         }
       } else {
         connect.hidden = false;
-        status.textContent = result === 'cancelled' ? 'Instagram connection was cancelled.'
+        connect.textContent = data.nativeAudio ? 'Connect Instagram through Facebook' : 'Connect Instagram';
+        status.textContent = result === 'choose_page' ? 'Connect exactly one Instagram Professional account through a Facebook Page for this setup.'
+          : result === 'cancelled' ? 'Instagram connection was cancelled.'
           : result && result !== 'connected' ? 'Could not complete Instagram connection. Try again.'
           : 'Connect an Instagram Professional account.';
       }
@@ -163,10 +190,51 @@ if (panel && !panel.hidden) {
     $('#ig-export-status').textContent = 'Latest export strategy: ' + detail.strategy + '. Use the URL that hosts this exact MP4.';
   });
 
+  function updateSound() {
+    const chosen = sounds.get($('#ig-audio-choice').value);
+    $('#ig-audio-mix').hidden = !chosen;
+    const preview = $('#ig-audio-preview');
+    preview.hidden = !chosen?.preview;
+    if (chosen?.preview) preview.href = chosen.preview;
+    else preview.removeAttribute('href');
+  }
+
+  $('#ig-audio-choice').addEventListener('change', updateSound);
+  $('#ig-audio-find').addEventListener('click', async event => {
+    const expected = generation;
+    const button = event.currentTarget;
+    const feedback = $('#ig-audio-status');
+    const choice = $('#ig-audio-choice');
+    const params = new URLSearchParams({
+      action:'audio', type:$('#ig-audio-type').value, query:$('#ig-audio-query').value.trim(),
+    });
+    button.disabled = true;
+    feedback.textContent = 'Looking up Instagram sounds…';
+    try {
+      const result = await request('status?' + params);
+      if (generation !== expected) return;
+      sounds = new Map(result.tracks.map(track => [track.id, track]));
+      choice.replaceChildren(new Option('Keep video audio only', ''),
+        ...result.tracks.map(track => new Option([track.title,track.artist].filter(Boolean).join(' · '),track.id)));
+      updateSound();
+      feedback.textContent = result.tracks.length ? 'Choose a sound from the list.' : 'Instagram returned no matches.';
+    } catch (error) {
+      if (generation === expected) feedback.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   review.addEventListener('click', () => {
     const videoUrl = $('#ig-video-url').value.trim();
     if (!URL.canParse(videoUrl) || new URL(videoUrl).protocol !== 'https:') {
       publishStatus.textContent = 'Enter a direct HTTPS video URL.';
+      return;
+    }
+    const track = sounds.get($('#ig-audio-choice').value);
+    const levels = [$('#ig-audio-volume'),$('#ig-video-volume')];
+    if (track && levels.some(input => !input.value || !input.checkValidity())) {
+      publishStatus.textContent = 'Set the sound and video volumes between 1 and 100.';
       return;
     }
     reviewed = {
@@ -176,12 +244,15 @@ if (panel && !panel.hidden) {
       caption: $('#ig-caption').value,
       shareToFeed: $('#ig-share-feed').checked,
       edit: $('#ig-track').checked ? lastExport : null,
+      ...(track ? {audio:{id:track.id,musicVolume:levels[0].valueAsNumber,videoVolume:levels[1].valueAsNumber}} : {}),
     };
     dialog.querySelector('#ig-confirm-summary').textContent = [
       '@' + reviewed.account,
       reviewed.videoUrl,
       'Caption: ' + (reviewed.caption || '(empty)'),
       'Share to feed: ' + (reviewed.shareToFeed ? 'Yes' : 'No'),
+      track ? `Instagram sound: ${[track.title,track.artist].filter(Boolean).join(' · ')} (${reviewed.audio.musicVolume}% music, ${reviewed.audio.videoVolume}% video)`
+        : 'Sound: Video audio only',
       reviewed.edit ? '24-hour Insights: ' + reviewed.edit.strategy + ' · export ' + reviewed.edit.outputHash.slice(0, 12)
         : '24-hour Insights: Off',
     ].join('\n');

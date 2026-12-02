@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
-import {configFromEnv, validSession, postFromSameOrigin, isPublicHttpsUrl, readJsonBody, respond, seal, PUBLISH_SCOPE, INSIGHTS_SCOPE} from '../_lib/instagram.js';
+import {configFromEnv, validSession, postFromSameOrigin, isPublicHttpsUrl, readJsonBody, respond, seal, publishScope, insightsScope} from '../_lib/instagram.js';
+import {audioConfiguration} from '../_lib/instagram-audio.js';
 import {normalizePublishedEdit} from '../../published-edit.js';
 import {reelStore} from '../_lib/reel-store.js';
 import {graphClient, publicJob} from '../_lib/reel-workflow.js';
@@ -13,7 +14,7 @@ export default async function handler(req, res) {
     if (!session) return respond(res, 401, {error: 'instagram_not_connected'});
     const store = reelStore();
     if (!store || !process.env.CRON_SECRET) return respond(res, 503, {error: 'reel_worker_not_configured'});
-    if (!session.grantId || !session.permissions?.includes(PUBLISH_SCOPE)) return respond(res, 409, {error: 'reconnect_instagram'});
+    if (!session.grantId || !session.permissions?.includes(publishScope(config.provider))) return respond(res, 409, {error: 'reconnect_instagram'});
 
     let body;
     try { body = await readJsonBody(req); }
@@ -31,22 +32,26 @@ export default async function handler(req, res) {
     const edit = normalizePublishedEdit(body.edit);
     if (body.edit && !edit) return respond(res, 400, {error: 'invalid_export_receipt'});
 
-    if (edit && !session.permissions?.includes(INSIGHTS_SCOPE)) {
+    if (edit && !session.permissions?.includes(insightsScope(config.provider))) {
       return respond(res, 403, {error: 'instagram_insights_permission_required'});
     }
+    const audio = body.audio == null ? null : audioConfiguration(body.audio);
+    if (body.audio != null && (!audio || config.provider !== 'facebook')) {
+      return respond(res, 400, {error:'instagram_audio_unavailable'});
+    }
     const owner = session.userId;
-    const id = createHash('sha256').update(JSON.stringify([owner, videoUrl.href, caption, shareToFeed])).digest('hex');
+    const id = createHash('sha256').update(JSON.stringify([owner, videoUrl.href, caption, shareToFeed, ...(audio ? [audio] : [])])).digest('hex');
     const existing = await store.get(id);
     if (existing && !(existing.job.state === 'failed' && existing.job.retryable)) {
       return respond(res, 200, publicJob(existing.job));
     }
 
     if (!await store.healthy()) return respond(res, 503, {error: 'reel_worker_offline'});
-    const graph = graphClient(session.token);
+    const graph = graphClient(session.token, undefined, config.provider);
     const now = Date.now();
     const job = {id, owner, username: session.username, grantId: session.grantId, edit, createdAt: now,
       state: 'creating', dueAt: now + 60000, message: 'Sending the video URL to Instagram.'};
-    const inserted = await store.insert(job, seal({token: session.token, expiresAt: session.expiresAt}, config.key), now, existing);
+    const inserted = await store.insert(job, seal({token: session.token, expiresAt: session.expiresAt, provider:config.provider}, config.key), now, existing);
     if (inserted === -1) return respond(res, 409, {error: 'reconnect_instagram'});
     if (!inserted) {
       const saved = await store.get(id);
@@ -57,6 +62,7 @@ export default async function handler(req, res) {
     try {
       const created = await graph(encodeURIComponent(owner) + '/media', {
         media_type: 'REELS', video_url: videoUrl.href, caption, share_to_feed: String(shareToFeed),
+        ...(audio ? {audio_configuration:JSON.stringify(audio)} : {}),
       });
       if (!created?.id) throw Error('No container ID');
       next = {...job, state: 'processing', containerId: String(created.id), dueAt: Date.now(),
