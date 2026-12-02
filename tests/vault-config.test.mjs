@@ -31,5 +31,5 @@ test('the public vault only advertises enabled OAuth providers and omits the enc
   }
   assert.deepEqual(await config(), {configured:false});
   external = {...external, github:true};
-  assert.deepEqual(await config(), {url,publishableKey,providers:['github']});
+  assert.deepEqual(await config(), {url,publishableKey,providers:['github'],allowSignup:true});
 });

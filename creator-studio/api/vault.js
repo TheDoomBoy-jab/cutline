@@ -10,10 +10,10 @@ export default async function handler(req, res) {
         headers:{apikey:config.publishableKey}, redirect:'error', signal:AbortSignal.timeout(5000),
       });
       if (!settings.ok) throw Error('Auth settings unavailable');
-      const {external} = await settings.json();
+      const {external,disable_signup} = await settings.json();
       const providers = ['google', 'github'].filter(provider => external?.[provider] === true);
       return respond(res, 200, providers.length
-        ? {url:config.url, publishableKey:config.publishableKey, providers}
+        ? {url:config.url, publishableKey:config.publishableKey, providers, allowSignup:disable_signup!==true}
         : {configured:false});
     } catch {
       return respond(res, 503, {error:'Could not check vault sign-in.'});

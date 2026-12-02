@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "creator-studio/index.html": {
-    "mtime": 1796156207.223235,
-    "seen": 1796156211.7443898,
-    "ast_hash": "e1cfe48f66a329ea0e815a9e20730b79",
+    "mtime": 1796190511.2201455,
+    "seen": 1796190555.899702,
+    "ast_hash": "2c3e8716b5db0e1a8f40df1328c03752",
     "semantic_hash": ""
   },
   "pattern-atlas/index.html": {
@@ -1266,15 +1266,15 @@
     "semantic_hash": ""
   },
   "creator-studio/api/vault.js": {
-    "mtime": 1796137051.0268047,
-    "seen": 1796137324.969453,
-    "ast_hash": "1507bef5ee5dd71e5449a1122a64dfa9",
+    "mtime": 1796190511.2210193,
+    "seen": 1796190555.8972402,
+    "ast_hash": "e89842cedf0ea29455f2d818b1dde750",
     "semantic_hash": ""
   },
   "creator-studio/reel-vault.js": {
-    "mtime": 1796156133.515093,
-    "seen": 1796156211.742382,
-    "ast_hash": "2acab455210f4652a2e3761618ff5004",
+    "mtime": 1796190538.5805151,
+    "seen": 1796190555.897768,
+    "ast_hash": "7f1868030504b709a5fe6603cfeec5cb",
     "semantic_hash": ""
   },
   "creator-studio/vendor/supabase/supabase.js": {
@@ -1284,9 +1284,9 @@
     "semantic_hash": ""
   },
   "tests/vault-config.test.mjs": {
-    "mtime": 1796137051.3982532,
-    "seen": 1796137324.969528,
-    "ast_hash": "f4593784b2f1509f1726f38a4b77d175",
+    "mtime": 1796190511.221326,
+    "seen": 1796190555.899559,
+    "ast_hash": "b2317010fc98f4599fecc5b53aa4f00a",
     "semantic_hash": ""
   },
   "creator-studio/api/instagram/public-reels.js": {
@@ -1413,6 +1413,18 @@
     "mtime": 1796156279.385666,
     "seen": 1796156284.02976,
     "ast_hash": "b0a6b6c575d2af79c8723bd80984c2fd",
+    "semantic_hash": ""
+  },
+  "creator-studio/auth-flow.js": {
+    "mtime": 1796190511.1870193,
+    "seen": 1796190555.897268,
+    "ast_hash": "f056dee324ede6d37bb72a5b29057756",
+    "semantic_hash": ""
+  },
+  "tests/auth-flow.test.mjs": {
+    "mtime": 1796190538.5845845,
+    "seen": 1796190555.899339,
+    "ast_hash": "a78d0f3ee268315f3393505490443df8",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

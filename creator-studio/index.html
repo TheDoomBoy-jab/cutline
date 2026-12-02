@@ -24,14 +24,18 @@
       <p class="eyebrow">Cutline</p>
       <h1 id="sign-in-heading">Sign in to your studio</h1>
       <p>Edit your Reels, track how they perform, and find ideas for your next cut.</p>
+      <p id="auth-explanation">Use the same provider you used before. Your first successful sign-in creates your account.</p>
+      <button id="auth-mode" class="button" type="button" hidden>New to Cutline? Create an account</button>
+      <p id="auth-provider-note" class="small"></p>
       <p id="sign-in-status" role="status">Checking your sign-in…</p>
         <div id="vault-login" class="instagram-actions" hidden>
-          <button class="button" type="button" data-provider="google">Sign in with Google</button>
-          <button class="button" type="button" data-provider="github">Sign in with GitHub</button>
+          <button class="button" type="button" data-provider="google" hidden>Sign in with Google</button>
+          <button class="button" type="button" data-provider="github" hidden>Sign in with GitHub</button>
         </div>
       <a id="instagram-sign-in" class="button primary" href="/api/instagram/start" hidden>Continue with Instagram</a>
       <p id="instagram-sign-in-note" class="small" role="status"></p>
       <div id="sign-in-mfa"></div>
+      <button id="auth-cancel" class="button" type="button" hidden>Use another account</button>
       <button class="button" id="sign-in-retry" type="button" hidden>Try again</button>
     </section>
   </main>

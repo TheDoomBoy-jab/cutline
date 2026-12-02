@@ -1,10 +1,11 @@
-const instagramAccount = Promise.resolve({configured:false,connected:false}); // Direct Instagram sign-in is deferred.
-import {listPublishedReels,savePublishedReel,clearPublishedReels} from './published-reels.js';
+import {callbackState,authError} from './auth-flow.js';
 export let vault;
 let client;
 let pendingFactor;
 let generation = 0;
-let signingOut = false;
+let callbackError;
+let authMode = 'signin';
+let allowSignup=false;
 const $ = id => document.getElementById(id);
 const message = text => {
   $('vault-status').textContent = text;
@@ -54,9 +55,12 @@ function notify(value) {
 
 async function update(session) {
   const attempt = ++generation;
+  showStudio(false);
   $('sign-in-retry').hidden = true;
   $('vault-login').hidden = !!session;
   $('vault-signout').hidden = !session;
+  $('auth-cancel').hidden = !session;
+  $('auth-mode').hidden = !!session || !allowSignup;
   $('vault-enroll').hidden = true;
   $('vault-disconnect').hidden = true;
   $('vault-connect').hidden = true;
@@ -68,11 +72,9 @@ async function update(session) {
   pendingFactor = null;
   notify(undefined);
   if (!session) {
-    const account = await instagramAccount;
-    if (attempt !== generation) return;
-    if (account.connected && !signingOut) return openInstagram(account);
+
     showStudio(false);
-    return message('Choose a sign-in method to open your studio.');
+    return message(callbackError || 'Choose a sign-in method to open your studio.');
   }
   try {
     const level = await client.auth.mfa.getAuthenticatorAssuranceLevel(session.access_token);
@@ -125,43 +127,14 @@ async function update(session) {
   }
 }
 
-function openInstagram(account) {
-  const owner = 'instagram-' + account.userId;
-  notify({owner,provider:'instagram',connected:false,
-    auth:async () => {throw Error('Use your Instagram Reel library above. Windsor uses the separate cloud vault login.');},
-    list:() => listPublishedReels(owner),save:reel => savePublishedReel(reel,owner)});
-  $('vault-login').hidden = true;
-  $('vault-signout').hidden = false;
-  $('vault-enroll').hidden = true;
-  $('vault-connect').hidden = true;
-  $('vault-disconnect').hidden = true;
-  $('vault-content').hidden = false;
-  $('vault-signout').onclick = async () => {
-    try {
-      const response = await fetch('/api/instagram/disconnect',{method:'POST'});
-      if (!response.ok) throw Error('Could not sign out of Instagram. Please retry.');
-      await clearPublishedReels(owner).catch(() => {});
-      location.reload();
-    } catch(error) { message(error.message); }
-  };
-  showStudio(true);
-  message('Signed in as @' + account.username + '. Your Instagram Reels appear in “Your Reels, together”. The cloud vault and its two-factor settings use your separate Google or GitHub login.');
-}
-
 export async function startVault() {
   $('sign-in-retry').onclick = () => location.reload();
-  const account = await instagramAccount;
-  $('instagram-sign-in').hidden = !account.configured;
-  $('instagram-sign-in-note').textContent = account.configured
-    ? 'For Instagram Creator and Business accounts. You approve access on Instagram.'
-    : 'Sign in here, then use your saved Windsor connection for Instagram insights.';
-
+  $('instagram-sign-in').hidden = true;
+  $('instagram-sign-in-note').textContent = 'Your Instagram insights connect through Windsor after sign-in.';
   const response = await fetch('/api/vault', {cache:'no-store'});
   const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
-  if (!response.ok && account.connected) return openInstagram(account);
   if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
   const config = response.ok ? await response.json() : {};
-  if (!config.url && account.connected) return openInstagram(account);
   if (!config.url && !local) throw Error('Sign-in is awaiting provider setup.');
   if (!config.url) {
     message('Account vault setup is pending. Reels saved here are available on this browser.');
@@ -171,42 +144,60 @@ export async function startVault() {
   }
   const supabase = await loadSupabase();
   client = supabase.createClient(config.url, config.publishableKey, {
-    auth:{flowType:'pkce', storageKey:'cutline-vault-auth'},
+    auth:{flowType:'pkce', storageKey:'cutline-vault-auth', detectSessionInUrl:false},
   });
-  const intent = sessionStorage.getItem('cutline-vault-reel');
+  let intent;
+  try {intent=sessionStorage.getItem('cutline-vault-reel');} catch {}
   if (intent && !location.search) {
     const query = new URLSearchParams(intent);
     for (const [field, key] of [['mediaId','reel'],['publishedDate','published']]) {
       const input = $('live-insights-form').elements[field];
       if (!input.value) input.value = query.get(key) || '';
     }
-    sessionStorage.removeItem('cutline-vault-reel');
+    try {sessionStorage.removeItem('cutline-vault-reel');} catch {}
   }
   if (!config.providers?.length) throw Error('Sign-in is awaiting provider setup.');
   for (const button of $('vault-login').querySelectorAll('[data-provider]')) {
     button.hidden = !config.providers?.includes(button.dataset.provider);
     button.onclick = async () => {
-      const query = new URLSearchParams(location.search);
-      sessionStorage.setItem('cutline-vault-reel', new URLSearchParams({
-        reel:query.get('reel') || '', published:query.get('published') || '',
-      }));
-      const {error} = await client.auth.signInWithOAuth({
-        provider:button.dataset.provider, options:{redirectTo:location.origin + '/#live-insights'},
-      });
-      if (error) message(error.message);
+      const buttons=[...$('vault-login').querySelectorAll('button')];
+      buttons.forEach(item=>item.disabled=true);
+      callbackError=null;
+      message('Opening '+(button.dataset.provider==='github'?'GitHub':'Google')+'…');
+      try {
+        // Test persistent storage before starting PKCE; otherwise callback cannot succeed.
+        localStorage.setItem('cutline-auth-check','1');localStorage.removeItem('cutline-auth-check');
+        const query=new URLSearchParams(location.search);
+        try {sessionStorage.setItem('cutline-vault-reel',new URLSearchParams({reel:query.get('reel')||'',published:query.get('published')||''}).toString());} catch {}
+        const {error}=await client.auth.signInWithOAuth({provider:button.dataset.provider,options:{redirectTo:location.origin+'/#live-insights'}});
+        if(error)throw error;
+      } catch(error) {
+        message(error?.name==='SecurityError'?'Allow site storage in this browser to sign in securely.':authError(error));
+        buttons.forEach(item=>item.disabled=false);
+      }
     };
   }
+  allowSignup=config.allowSignup!==false;
+  $('auth-mode').hidden=!allowSignup;
+  $('auth-mode').onclick=()=>{
+    authMode=authMode==='signin'?'signup':'signin';
+    $('sign-in-heading').textContent=authMode==='signup'?'Create your Cutline account':'Sign in to your studio';
+    $('auth-mode').textContent=authMode==='signup'?'Already have an account? Sign in':'New to Cutline? Create an account';
+    $('auth-explanation').textContent=authMode==='signup'?'Choose a provider below to create your account. No separate Cutline password is needed.':'Use the same provider you used before. Your first successful provider sign-in creates an account if sign-ups are enabled.';
+    for(const button of $('vault-login').querySelectorAll('[data-provider]'))button.textContent=(authMode==='signup'?'Sign up with ':'Sign in with ')+(button.dataset.provider==='github'?'GitHub':'Google');
+  };
+  $('auth-provider-note').textContent=config.providers.includes('google')?'':'Google sign-in is not available yet. GitHub is ready to use.';
+  $('auth-cancel').onclick=async()=>{
+    const {error}=await client.auth.signOut({scope:'local'});
+    if(error)message(authError(error));
+  };
   $('vault-signout').onclick = async () => {
-    signingOut = true;
+    $('vault-signout').disabled=true;
     try {
-      if (account.connected) {
-        const disconnected = await fetch('/api/instagram/disconnect',{method:'POST'});
-        if (!disconnected.ok) throw Error('Could not sign out of Instagram. Retry before leaving this device.');
-      }
-      const {error} = await client.auth.signOut({scope:'local'});
-      if (error) throw error;
-      if (account.connected) location.reload();
-    } catch(error) { signingOut = false; message(error.message); }
+      const {error}=await client.auth.signOut({scope:'local'});
+      if(error)throw error;
+    }catch(error){message('Could not sign out. Please retry.');}
+    finally{$('vault-signout').disabled=false;}
   };
   $('vault-enroll').onclick = async () => {
     const button = $('vault-enroll');
@@ -225,10 +216,16 @@ export async function startVault() {
   $('vault-mfa').onsubmit = async event => {
     event.preventDefault();
     if (!pendingFactor) return;
-    const {error} = await client.auth.mfa.challengeAndVerify({
-      factorId:pendingFactor, code:event.currentTarget.elements.code.value,
-    });
-    if (error) message(error.message);
+    const button=event.currentTarget.querySelector('button');button.disabled=true;
+    try {
+      const {error}=await client.auth.mfa.challengeAndVerify({factorId:pendingFactor,code:event.currentTarget.elements.code.value});
+      if(error)throw error;
+      const {data,error:sessionError}=await client.auth.getSession();
+      if(sessionError)throw sessionError;
+      await update(data.session);
+    }catch(error){message('Could not verify that code. Check your authenticator and try again.');}
+    finally{button.disabled=false;}
+
   };
   for (const [id, action] of [['vault-connect','connect'],['vault-disconnect','disconnect']]) {
     $(id).onclick = async () => {
@@ -245,6 +242,14 @@ export async function startVault() {
       finally { button.disabled = false; }
     };
   }
+  const callback=callbackState(location.href);
+  callbackError=callback.error;
+  if(callback.code&&!callback.error){
+    message('Finishing your sign-in…');
+    try{const {error}=await client.auth.exchangeCodeForSession(callback.code);if(error)throw error;}
+    catch(error){callbackError=authError(error);}
+  }
+  if(callback.code||callback.error)history.replaceState(null,'',callback.cleanUrl);
   client.auth.onAuthStateChange((event,session) => {
     if (event !== 'TOKEN_REFRESHED' && event !== 'USER_UPDATED') setTimeout(() => update(session), 0);
   });
