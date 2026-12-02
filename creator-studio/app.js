@@ -138,6 +138,20 @@ $('#export-llm-md')?.addEventListener('click',()=>{
 function setStatus(message){status.textContent=message}
 function formatTime(seconds){const m=Math.floor(seconds/60),s=(seconds%60).toFixed(1).padStart(4,'0');return `${m}:${s}`}
 const stageButtons = document.querySelectorAll('[data-stage]');
+const sprintToggle = $('#sprint-mode-toggle');
+function setSprintMode(enabled) {
+  document.body.classList.toggle('sprint-mode', enabled);
+  if (sprintToggle) {
+    sprintToggle.classList.toggle('primary', enabled);
+    sprintToggle.setAttribute('aria-pressed', String(enabled));
+    sprintToggle.textContent = enabled ? '7-Day Sprint Mode: ON' : '7-Day Sprint Mode';
+  }
+  try { localStorage.setItem('cutline-sprint-mode', enabled ? '1' : '0'); } catch {}
+}
+if (sprintToggle) {
+  try { if (localStorage.getItem('cutline-sprint-mode') === '1') setSprintMode(true); } catch {}
+  sprintToggle.addEventListener('click', () => setSprintMode(!document.body.classList.contains('sprint-mode')));
+}
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
     for (const other of stageButtons) {

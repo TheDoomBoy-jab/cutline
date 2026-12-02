@@ -2,11 +2,24 @@ import {editedCaptions,captionImage,png,makePack} from './finish.js';
 import {suggestCuts, selectQuietCuts, retainedSegments, exportFilter} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
+import {generateHookVariants} from './hook-variants.js';
+import {patterns} from './catalog.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
   root.className = 'editor panel';
   root.innerHTML = `<h2>Review your cuts</h2>
+    <div class="risk-heatmap-wrap">
+      <div class="risk-heatmap-head"><strong>Retention-risk heatmap &amp; story beats</strong><span class="small muted">Green: active · Amber: static &gt;2.5s · Red: quiet drop · Click to seek</span></div>
+      <div class="risk-heatmap" role="img" aria-label="Retention risk heatmap"></div>
+      <div class="beat-snap-bar" aria-label="Story pattern beat timestamps"></div>
+      <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button></div>
+    </div>
+    <div class="hook-variants-wrap">
+      <h3>3-second Hook A/B variants</h3>
+      <p class="small muted">Test different openings on the same body without re-editing from scratch.</p>
+      <div class="hook-variants"></div>
+    </div>
     <details class="studio-disclosure"><summary>Explore timing graphs</summary><p>Measured audio energy, sampled frame changes, and cut cadence. Click any graph to seek; shaded band marks the first 3 seconds.</p>
     <div class="telemetry-strip"></div>
     <label>Playhead <input class="scrub" type="range" min="0" step=".05" value="0"><output class="position">0.00s</output></label>
@@ -226,7 +239,92 @@ export function setupEditor(state, video) {
       strip.append(box);
     }
   }
+  function renderHeatmapAndBeats() {
+    const bar = $('.risk-heatmap');
+    const beatBar = $('.beat-snap-bar');
+    const duration = state.duration || 0;
+    bar.replaceChildren();
+    beatBar.replaceChildren();
+    if (duration > 0) {
+      for (const s of state.audio?.silent || []) {
+        const seg = document.createElement('span');
+        seg.className = 'risk-seg risk-red';
+        seg.style.left = `${(s.start / duration) * 100}%`;
+        seg.style.width = `${Math.max(1.5, ((s.end - s.start) / duration) * 100)}%`;
+        seg.title = `Quiet drop: ${s.start.toFixed(1)}s–${s.end.toFixed(1)}s`;
+        bar.append(seg);
+      }
+      const cutTimes = [0, ...(state.frames?.cuts || []), duration];
+      for (let i = 1; i < cutTimes.length; i++) {
+        const gap = cutTimes[i] - cutTimes[i - 1];
+        if (gap >= 2.5) {
+          const seg = document.createElement('span');
+          seg.className = 'risk-seg risk-amber';
+          seg.style.left = `${(cutTimes[i - 1] / duration) * 100}%`;
+          seg.style.width = `${Math.max(1.5, (gap / duration) * 100)}%`;
+          seg.title = `Static shot (${gap.toFixed(1)}s): ${cutTimes[i - 1].toFixed(1)}s–${cutTimes[i].toFixed(1)}s`;
+          bar.append(seg);
+        }
+      }
+      const selectedPatternId = document.getElementById('format-select')?.value;
+      const pattern = patterns.find(p => p.id === selectedPatternId) || patterns[0];
+      if (pattern?.beats?.length) {
+        for (const beat of pattern.beats) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'beat-chip';
+          const atSec = (beat.at || 0) * duration;
+          chip.textContent = `${atSec.toFixed(1)}s · ${beat.label}`;
+          chip.title = `${pattern.title}: ${beat.note || beat.label}`;
+          chip.onclick = () => { if (real()) { stop(); video.currentTime = atSec; } };
+          beatBar.append(chip);
+        }
+      }
+    }
+    bar.onclick = event => {
+      if (!real() || !duration) return;
+      const rect = bar.getBoundingClientRect();
+      stop();
+      video.currentTime = Math.max(0, Math.min(duration, ((event.clientX - rect.left) / rect.width) * duration));
+    };
+  }
+  function renderHookVariants() {
+    const host = $('.hook-variants');
+    host.replaceChildren();
+    const variants = generateHookVariants(state);
+    if (!variants.length) {
+      const empty = document.createElement('p');
+      empty.className = 'small muted';
+      empty.textContent = 'Analyze a clip over 1.5s to generate 3 opening variants.';
+      host.append(empty);
+      return;
+    }
+    for (const variant of variants) {
+      const card = document.createElement('div');
+      card.className = 'hook-variant-card';
+      const title = document.createElement('strong');
+      title.textContent = variant.label;
+      const desc = document.createElement('p');
+      desc.className = 'small muted';
+      desc.textContent = variant.description;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'button';
+      btn.textContent = real() ? 'Apply & preview hook' : 'Apply hook plan';
+      btn.onclick = () => {
+        stop();
+        cuts = variant.cuts.map(c => ({...c}));
+        render();
+        if (real()) preview(`Previewing ${variant.label}`, 0);
+        else message(`Applied ${variant.label}. Load a real video to preview playback.`);
+      };
+      card.append(title, desc, btn);
+      host.append(card);
+    }
+  }
   function charts() {
+    renderHeatmapAndBeats();
+    renderHookVariants();
     paint('.audio-chart',(state.audio?.levels||[]).map(p=>({at:p.at,value:p.rms})),1,'#183fc4',state.audio?.peaks||[],'#183fc444');
     paint('.motion-chart',(state.frames?.motion||[]).map(p=>({at:p.at,value:p.difference})),255,'#a51e69',(state.frames?.cuts||[]).map(c=>c.at),'#a51e6955');
     const telemetry = summarizeTelemetry(state);
@@ -245,6 +343,8 @@ export function setupEditor(state, video) {
     $('.encode').textContent=hasCuts?'Export edited MP4':'Export MP4 (no cuts)';
     $('.encode').title=hasCuts?'Export the selected edit':'Export the entire clip without trimming';
     $('.preview').disabled=exporting||!real()||duration<.1;
+    $('.preview-edit').disabled=exporting||!real()||duration<.1;
+    $('.watch-original').disabled=exporting||!real()||duration<.1;
     $('.auto-cut').disabled=exporting||!real()||!cuts.some(cut=>!cut.enabled);
     charts();
   }
@@ -288,6 +388,9 @@ export function setupEditor(state, video) {
   $('.suggest').onclick=refresh;
   $('.reset').onclick=()=>{stop();cuts.forEach(c=>c.enabled=false);render()};
   $('.stop').onclick=stop;
+  $('.watch-original').onclick=()=>{if(!real())return;stop();video.currentTime=0;video.play().catch(()=>message('Press play to watch original.'));message('Watching original unedited clip from 0.00s.');};
+  $('.preview-edit').onclick=()=>preview('Previewing edited cut from 0.00s.',0);
+  document.getElementById('format-select')?.addEventListener('change', renderHeatmapAndBeats);
   async function preview(text = 'Previewing enabled cuts on the original video.', startAt = 0) {
     const segments = retainedSegments(state.duration, cuts);
     if (!real() || exporting || !segments.length) return;

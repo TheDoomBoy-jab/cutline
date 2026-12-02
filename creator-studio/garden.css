@@ -133,3 +133,14 @@ main { border-inline: 0; }
 .caption-preview { position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none; }
 .caption-list > div { display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin-block:.6rem; }
 .caption-list input[type=number] { width:6em; }
+.risk-heatmap-wrap, .hook-variants-wrap { border:1px solid rgba(50,35,12,.18); border-radius:10px; padding:12px; margin-bottom:14px; background:rgba(255,250,240,.65); }
+.risk-heatmap-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.risk-heatmap { position:relative; height:18px; border-radius:999px; background:#2e7d32; overflow:hidden; cursor:pointer; margin-bottom:8px; }
+.risk-seg { position:absolute; top:0; bottom:0; }
+.risk-red { background:#c62828; }
+.risk-amber { background:#ef6c00; opacity:.85; }
+.beat-snap-bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.beat-chip { font-size:.8rem; padding:4px 10px; border-radius:999px; border:1px solid #32230c; background:#fffaf0; color:#32230c; cursor:pointer; }
+.hook-variants { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; margin-top:8px; }
+.hook-variant-card { border:1px solid rgba(50,35,12,.22); border-radius:10px; padding:10px; background:#fffaf0; display:grid; gap:6px; align-content:space-between; }
+body.sprint-mode #reel-library, body.sprint-mode #history, body.sprint-mode details.assistant-tools, body.sprint-mode details.manual-reel-lookup { display:none !important; }

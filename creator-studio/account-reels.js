@@ -1,8 +1,10 @@
 import {vault} from './reel-vault.js';
 import {listPublishedReels,savePublishedReel} from './published-reels.js';
 import {accumulateHistory} from './reel-metrics.js';
+import {summarizeAccountPerformance} from './reel-briefing.js';
 const $=id=>document.getElementById('account-reels-'+id);
 const records=new Map();
+export function getAccountReelsSnapshot(){return [...records.values()];}
 let owner,activeVault,controller,timer,epoch=0,paused=false,busy=false;
 let tracked=new Set();
 const interval=120000;
@@ -42,6 +44,14 @@ function render() {
     if(/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(reel.permalink)) {const link=element('a','View on Instagram ↗');link.href=reel.permalink;link.target='_blank';link.rel='noopener';card.append(link);}
     $('grid').append(card);
   }
+  const briefingBox=document.getElementById('account-briefing');
+  const briefingText=document.getElementById('account-briefing-text');
+  if(briefingBox&&briefingText){
+    const summary=summarizeAccountPerformance([...records.values()]);
+    briefingBox.hidden=!summary.available;
+    briefingText.textContent=summary.summary;
+  }
+  document.dispatchEvent(new CustomEvent('cutline-account-reels-updated',{detail:[...records.values()]}));
 }
 
 function schedule(delay=interval){clearTimeout(timer);if(activeVault?.connected&&!paused&&!document.hidden)timer=setTimeout(refresh,delay);}
