@@ -13,6 +13,7 @@ import {setupProject} from './project.js';
 import {readEditorialState} from './editorial-state.js';
 import {getReceipts} from './receipts.js';
 import {buildLlmExportMarkdown} from './llm-export.js';
+import {readAccountPrefs, writeAccountPrefs} from './account-cache.js';
 const $=s=>document.querySelector(s);
 const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
 export function getEditorialState(){return readEditorialState({niche:$('#niche').value,goal:$('#goal').value,canon:$('#canon-input').value,shareCanon:$('#share-canon').checked,title:$('#cover-title').value,cover:state.cover?{width:state.cover.width,height:state.cover.height}:null,safeInset:Number($('#inset').value)})}
@@ -150,8 +151,42 @@ function setSprintMode(enabled) {
 }
 if (sprintToggle) {
   try { if (localStorage.getItem('cutline-sprint-mode') === '1') setSprintMode(true); } catch {}
-  sprintToggle.addEventListener('click', () => setSprintMode(!document.body.classList.contains('sprint-mode')));
+  sprintToggle.addEventListener('click', () => {
+    setSprintMode(!document.body.classList.contains('sprint-mode'));
+    saveActiveAccountPrefs();
+  });
 }
+let activeAccountOwner;
+function saveActiveAccountPrefs() {
+  if (!activeAccountOwner) return;
+  writeAccountPrefs(activeAccountOwner, {
+    niche: $('#niche')?.value ?? '',
+    goal: $('#goal')?.value ?? '',
+    coverTitle: $('#cover-title')?.value ?? '',
+    formatId: $('#format-select')?.value ?? '',
+    inset: $('#inset')?.value ?? '12',
+    speed: document.querySelector('.editor .speed')?.value ?? '1',
+    sprintMode: document.body.classList.contains('sprint-mode'),
+  });
+}
+for (const selector of ['#niche', '#goal', '#cover-title', '#format-select', '#inset']) {
+  $(selector)?.addEventListener('change', saveActiveAccountPrefs);
+}
+document.querySelector('.editor .speed')?.addEventListener('change', saveActiveAccountPrefs);
+document.addEventListener('cutline-vault-change', ({detail}) => {
+  activeAccountOwner = detail?.owner;
+  if (!activeAccountOwner) return;
+  const prefs = readAccountPrefs(activeAccountOwner);
+  if (!prefs) return;
+  if (typeof prefs.niche === 'string' && $('#niche')) $('#niche').value = prefs.niche;
+  if (typeof prefs.goal === 'string' && $('#goal')) $('#goal').value = prefs.goal;
+  if (typeof prefs.coverTitle === 'string' && $('#cover-title')) $('#cover-title').value = prefs.coverTitle;
+  if (typeof prefs.formatId === 'string' && $('#format-select')) $('#format-select').value = prefs.formatId;
+  if (typeof prefs.inset === 'string' && $('#inset')) { $('#inset').value = prefs.inset; $('#inset').dispatchEvent(new Event('input')); }
+  const speedEl = document.querySelector('.editor .speed');
+  if (typeof prefs.speed === 'string' && speedEl) { speedEl.value = prefs.speed; speedEl.dispatchEvent(new Event('change')); }
+  if (typeof prefs.sprintMode === 'boolean') setSprintMode(prefs.sprintMode);
+});
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
     for (const other of stageButtons) {

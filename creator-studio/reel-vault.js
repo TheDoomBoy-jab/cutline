@@ -1,4 +1,11 @@
 import {callbackState,authError} from './auth-flow.js';
+import {
+  readVaultConfigCache,
+  writeVaultConfigCache,
+  readVaultProfileCache,
+  writeVaultProfileCache,
+  clearVaultProfileCache,
+} from './account-cache.js';
 export let vault;
 let client;
 let pendingFactor;
@@ -91,9 +98,17 @@ async function update(session) {
       $('vault-mfa').hidden = false;
       return message('Verify with your authenticator to open the vault.');
     }
-    const settings = await call(session, 'status');
-    if (attempt !== generation) return;
     const owner = session.user.id;
+    let settings;
+    try {
+      settings = await call(session, 'status');
+      writeVaultProfileCache(owner, {connected: settings.connected});
+    } catch (statusError) {
+      const cached = readVaultProfileCache(owner);
+      if (!cached) throw statusError;
+      settings = {connected: cached.connected};
+    }
+    if (attempt !== generation) return;
     const auth = async () => {
       const result = await client.auth.getSession();
       if (result.error || result.data.session?.user.id !== owner) throw Error('Sign in to open your vault.');
@@ -131,10 +146,18 @@ export async function startVault() {
   $('sign-in-retry').onclick = () => location.reload();
   $('instagram-sign-in').hidden = true;
   $('instagram-sign-in-note').textContent = 'Your Instagram insights connect through Windsor after sign-in.';
-  const response = await fetch('/api/vault', {cache:'no-store'});
   const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
-  if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
-  const config = response.ok ? await response.json() : {};
+  let config = {};
+  try {
+    const response = await fetch('/api/vault', {cache:'no-store'});
+    if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
+    config = response.ok ? await response.json() : {};
+    if (config.url) writeVaultConfigCache(config);
+  } catch (err) {
+    const cachedConfig = readVaultConfigCache();
+    if (!cachedConfig) throw err;
+    config = cachedConfig;
+  }
   if (!config.url && !local) throw Error('Sign-in is awaiting provider setup.');
   if (!config.url) {
     message('Account vault setup is pending. Reels saved here are available on this browser.');
@@ -144,7 +167,7 @@ export async function startVault() {
   }
   const supabase = await loadSupabase();
   client = supabase.createClient(config.url, config.publishableKey, {
-    auth:{flowType:'pkce', storageKey:'cutline-vault-auth', detectSessionInUrl:false},
+    auth:{flowType:'pkce', storageKey:'cutline-vault-auth', storage:window.localStorage, persistSession:true, autoRefreshToken:true, detectSessionInUrl:false},
   });
   let intent;
   try {intent=sessionStorage.getItem('cutline-vault-reel');} catch {}
@@ -188,11 +211,13 @@ export async function startVault() {
   };
   $('auth-provider-note').textContent=config.providers.includes('google')?'':'Google sign-in is not available yet. GitHub is ready to use.';
   $('auth-cancel').onclick=async()=>{
+    clearVaultProfileCache(vault?.owner);
     const {error}=await client.auth.signOut({scope:'local'});
     if(error)message(authError(error));
   };
   $('vault-signout').onclick = async () => {
     $('vault-signout').disabled=true;
+    clearVaultProfileCache(vault?.owner);
     try {
       const {error}=await client.auth.signOut({scope:'local'});
       if(error)throw error;
