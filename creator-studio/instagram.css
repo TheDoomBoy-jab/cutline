@@ -11,3 +11,7 @@
 .live-insights dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:12px; margin:.6rem 0; }
 .live-insights dl div { background:#fffaf0; padding:.7rem; }
 .live-insights dd { margin:0; font-weight:700; font-size:1.45rem; font-variant-numeric:tabular-nums; }
+.manual-reel-lookup { grid-column:1/-1; border-top:1px solid rgba(24,23,22,.18); padding-top:8px; }
+.manual-reel-lookup summary { cursor:pointer; font-size:.9rem; font-weight:600; }
+.manual-reel-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; margin-top:10px; }
+.manual-reel-fields .instagram-actions { grid-column:1/-1; }

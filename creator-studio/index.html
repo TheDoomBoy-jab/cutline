@@ -226,15 +226,20 @@
       </div>
       <div id="vault-content" hidden>
       <form id="live-insights-form" class="ig-card">
-        <label>Reel media ID <input name="mediaId" required inputmode="numeric" pattern="[0-9]{8,24}" maxlength="24"></label>
-        <label>Publish date <input name="publishedDate" type="date" required></label>
         <label id="vault-key-label">Windsor API key <input name="apiKey" type="password" required autocomplete="off" minlength="8" maxlength="256"></label>
         <button class="button" id="vault-connect" type="button" hidden>Save Windsor connection</button>
-        <p class="small">Save your Windsor connection once to track your Reels. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
-        <div class="instagram-actions">
-          <button class="button primary">Track Reel</button>
-          <button class="button" id="live-insights-stop" type="button" hidden>Stop tracking</button>
-        </div>
+        <p class="small">Save your Windsor connection once—all your posted Reels load automatically above. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
+        <details class="manual-reel-lookup">
+          <summary>Track a specific Reel ID manually</summary>
+          <div class="manual-reel-fields">
+            <label>Reel media ID <input name="mediaId" required inputmode="numeric" pattern="[0-9]{8,24}" maxlength="24"></label>
+            <label>Publish date <input name="publishedDate" type="date" required></label>
+            <div class="instagram-actions">
+              <button class="button primary">Track Reel</button>
+              <button class="button" id="live-insights-stop" type="button" hidden>Stop tracking</button>
+            </div>
+          </div>
+        </details>
       </form>
       <details class="ig-card">
         <summary>Publish through Windsor</summary>

@@ -1,5 +1,54 @@
-import {respond, readJsonBody} from './_lib/instagram.js';
+import {respond, readJsonBody, postFromSameOrigin} from './_lib/instagram.js';
 import {openVault, vaultConfig, VaultError} from './_lib/vault.js';
+
+function sameOriginChat(req) {
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const proto = req.headers['x-forwarded-proto'] || (host?.startsWith('localhost') || host?.startsWith('127.0.0.1') ? 'http' : 'https');
+  return Boolean(host) && postFromSameOrigin(req, {origin: `${proto}://${host}`});
+}
+
+async function handleChat(req, res, body) {
+  if (!sameOriginChat(req)) {
+    return respond(res, 403, {error: {message: 'Cross-origin chat requests are not allowed.'}});
+  }
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!geminiKey) {
+    return respond(res, 503, {
+      error: {message: 'Server AI chat is not configured yet. Add GEMINI_API_KEY in Vercel or paste your own key in AI model settings.'},
+    });
+  }
+  if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 40) {
+    return respond(res, 400, {error: {message: 'Provide between 1 and 40 chat messages.'}});
+  }
+  const payload = {
+    model: process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-2.5-flash',
+    messages: body.messages,
+    stream: Boolean(body.stream),
+  };
+  if (Array.isArray(body.tools) && body.tools.length) {
+    payload.tools = body.tools;
+    payload.tool_choice = body.tool_choice || 'auto';
+  }
+  try {
+    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${geminiKey}`},
+      body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(45000),
+    });
+    const contentType = upstream.headers.get('content-type') || (payload.stream ? 'text/event-stream' : 'application/json');
+    res.writeHead(upstream.status, {'Content-Type': contentType, 'Cache-Control': 'no-store'});
+    if (upstream.body) {
+      for await (const chunk of upstream.body) res.write(chunk);
+    } else {
+      res.write(await upstream.text());
+    }
+    return res.end();
+  } catch {
+    return respond(res, 502, {error: {message: 'Could not reach the AI chat provider. Try again shortly.'}});
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -23,6 +72,8 @@ export default async function handler(req, res) {
   let body;
   try { body = await readJsonBody(req); }
   catch { return respond(res, 400, {error:'Invalid vault request.'}); }
+  const action = new URL(req.url || '/', 'http://localhost').searchParams.get('action');
+  if (action === 'chat') return handleChat(req, res, body);
   try {
     const vault = await openVault(req);
     if (body?.action === 'status') return respond(res, 200, {connected:Boolean(await vault.getKey())});

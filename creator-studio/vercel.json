@@ -1,4 +1,10 @@
 {
+  "rewrites": [
+    {
+      "source": "/api/chat/chat/completions",
+      "destination": "/api/vault?action=chat"
+    }
+  ],
   "headers": [
     {
       "source": "/:file(agent-manifest.json|agent-mcp.json|links.json|.*\\.network\\.json)",
