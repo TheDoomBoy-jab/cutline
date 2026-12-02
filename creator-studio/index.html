@@ -152,6 +152,16 @@
       <div id="account-reels-grid" class="account-reels-grid"></div>
       <button class="button" id="account-reels-more" hidden>Load more Reels</button>
     </section>
+    <div id="active-reel-bar" class="active-reel-bar panel" aria-live="polite">
+      <div class="active-reel-info">
+        <span id="active-reel-badge" class="active-reel-badge">NO VIDEO</span>
+        <strong id="active-reel-label">Load a video above or choose a saved Windsor Reel</strong>
+      </div>
+      <div class="active-reel-controls">
+        <label class="small">Working on <select id="active-source-select"><option value="none">Select source…</option></select></label>
+        <button id="clear-session-btn" class="button" type="button" hidden>Reset session</button>
+      </div>
+    </div>
     <nav class="steps" aria-label="Studio stages">
       <button data-stage="timeline" aria-controls="timeline" aria-pressed="true" class="active"><span class="ticket-id" aria-hidden="true">01 / 05</span><strong>Timeline</strong></button>
       <button data-stage="format" aria-controls="format" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">02 / 05</span><strong>Story structure</strong></button>
@@ -173,6 +183,7 @@
           <button id="sim-auto-edit" class="button" type="button">Automate full edit</button>
         </div>
       </div>
+      <p id="sim-working-on" class="sim-working-banner small" role="status">Working on: No video selected — load a video, sample, or Windsor Reel above.</p>
       <p id="sim-auto-status" class="small muted" role="status"></p>
       <div class="grid">
         <div class="panel">

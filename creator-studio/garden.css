@@ -155,3 +155,14 @@ body.sprint-mode #reel-library, body.sprint-mode #history, body.sprint-mode deta
 .steps { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
 .sim-canvas { width:100%; height:auto; border-radius:10px; border:1.5px solid #32230c; background:#fffaf0; cursor:crosshair; }
 .sim-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0; }
+.active-reel-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:14px 0 10px; padding:12px 16px; background:#fffaf0; border:1.5px solid #32230c; border-radius:12px; }
+.active-reel-info { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 260px; }
+.active-reel-badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.72rem; font-weight:700; letter-spacing:.06em; background:#32230c; color:#fffaf0; white-space:nowrap; }
+.active-reel-badge[data-source="windsor"] { background:#e65100; color:#fff; }
+.active-reel-badge[data-source="uploaded"] { background:#2e7d32; color:#fff; }
+.active-reel-badge[data-source="sample"] { background:#1565c0; color:#fff; }
+#active-reel-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.active-reel-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.active-reel-controls label { display:flex; align-items:center; gap:8px; margin:0; font-weight:600; }
+.active-reel-controls select { width:auto; max-width:260px; padding:6px 10px; }
+.sim-working-banner { margin:0 0 10px; padding:8px 12px; border-radius:8px; background:#fff6d6; border:1px solid #d6c38a; font-weight:600; }

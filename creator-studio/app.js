@@ -15,6 +15,7 @@ import {getReceipts} from './receipts.js';
 import {buildLlmExportMarkdown} from './llm-export.js';
 import {readAccountPrefs, writeAccountPrefs} from './account-cache.js';
 import {setupAudienceSim, getAudienceSimReport} from './audience-sim-ui.js';
+import {saveSessionVideo, loadSessionVideo, clearSessionVideo, saveSessionMeta, loadSessionMeta, clearSessionMeta, describeActiveSource} from './session-store.js';
 const $=s=>document.querySelector(s);
 const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
 export function getEditorialState(){return readEditorialState({niche:$('#niche').value,goal:$('#goal').value,canon:$('#canon-input').value,shareCanon:$('#share-canon').checked,title:$('#cover-title').value,cover:state.cover?{width:state.cover.width,height:state.cover.height}:null,safeInset:Number($('#inset').value)})}
@@ -190,6 +191,124 @@ document.addEventListener('cutline-vault-change', ({detail}) => {
   if (typeof prefs.speed === 'string' && speedEl) { speedEl.value = prefs.speed; speedEl.dispatchEvent(new Event('change')); }
   if (typeof prefs.sprintMode === 'boolean') setSprintMode(prefs.sprintMode);
 });
+const activeSource = {
+  sourceType: 'none',
+  windsorReel: null,
+  cachedReels: (() => { try { return JSON.parse(localStorage.getItem('cutline-windsor-reels-cache') || '[]'); } catch { return []; } })(),
+};
+
+function syncActiveReelUI() {
+  const badge = $('#active-reel-badge');
+  const label = $('#active-reel-label');
+  const selectEl = $('#active-source-select');
+  const clearBtn = $('#clear-session-btn');
+  const simBanner = $('#sim-working-on');
+  const info = describeActiveSource({
+    sourceType: activeSource.sourceType,
+    fileName: state.file?.name,
+    duration: state.duration,
+    windsorReel: activeSource.windsorReel,
+  });
+  if (badge) {
+    badge.textContent = info.badge;
+    badge.dataset.source = activeSource.sourceType;
+  }
+  if (label) label.textContent = info.label;
+  if (clearBtn) clearBtn.hidden = activeSource.sourceType === 'none' && !state.file && !state.sample;
+  if (simBanner) simBanner.textContent = `Working on: ${info.badge} — ${info.label}`;
+  if (selectEl) {
+    selectEl.replaceChildren();
+    const addOpt = (val, text) => {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = text;
+      selectEl.append(o);
+    };
+    addOpt('none', 'Select source…');
+    if (state.file) addOpt('uploaded', `Uploaded: ${state.file.name}`);
+    addOpt('sample', 'Sample project');
+    for (const r of activeSource.cachedReels || []) {
+      const cap = (r.caption || `Reel ${r.mediaId}`).trim().slice(0, 36);
+      const acct = r.username ? `@${r.username}` : 'Windsor';
+      addOpt(`windsor:${r.mediaId}`, `Windsor: ${cap} (${acct})`);
+    }
+    if (activeSource.sourceType === 'windsor' && activeSource.windsorReel?.mediaId) {
+      const val = `windsor:${activeSource.windsorReel.mediaId}`;
+      if (![...selectEl.options].some(o => o.value === val)) {
+        addOpt(val, `Windsor: ${(activeSource.windsorReel.caption || activeSource.windsorReel.mediaId).slice(0, 36)}`);
+      }
+      selectEl.value = val;
+    } else if (activeSource.sourceType === 'uploaded' && state.file) {
+      selectEl.value = 'uploaded';
+    } else if (activeSource.sourceType === 'sample') {
+      selectEl.value = 'sample';
+    } else {
+      selectEl.value = 'none';
+    }
+  }
+}
+
+$('#active-source-select')?.addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (val === 'sample') {
+    $('#load-sample')?.click();
+  } else if (val === 'uploaded' && state.file) {
+    activeSource.sourceType = 'uploaded';
+    saveSessionMeta({sourceType: 'uploaded', fileName: state.file.name});
+    syncActiveReelUI();
+  } else if (val.startsWith('windsor:')) {
+    const id = val.slice('windsor:'.length);
+    const reel = (activeSource.cachedReels || []).find(r => String(r.mediaId) === id);
+    if (reel) {
+      activeSource.sourceType = 'windsor';
+      activeSource.windsorReel = reel;
+      saveSessionMeta({sourceType: 'windsor', windsorReel: reel});
+      const form = $('#live-insights-form');
+      if (form?.elements?.mediaId) form.elements.mediaId.value = reel.mediaId || '';
+      if (form?.elements?.publishedDate && reel.publishedDate) form.elements.publishedDate.value = reel.publishedDate;
+      syncActiveReelUI();
+    }
+  }
+});
+
+$('#clear-session-btn')?.addEventListener('click', async () => {
+  await clearSessionVideo();
+  clearSessionMeta();
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  if (state.objectURL) URL.revokeObjectURL(state.objectURL);
+  state.file = null;
+  state.objectURL = null;
+  state.sample = false;
+  state.duration = 0;
+  state.audio = null;
+  state.frames = null;
+  state.findings = [];
+  state.provenance = null;
+  activeSource.sourceType = 'none';
+  activeSource.windsorReel = null;
+  renderFindings();
+  syncActiveReelUI();
+  setStatus('Session cleared. Load a video or select a saved Windsor Reel.');
+});
+
+document.addEventListener('cutline-reels-updated', ({detail}) => {
+  if (Array.isArray(detail?.reels)) {
+    activeSource.cachedReels = detail.reels;
+    syncActiveReelUI();
+  }
+});
+
+document.addEventListener('cutline-windsor-reel-selected', ({detail}) => {
+  if (detail?.reel) {
+    activeSource.sourceType = 'windsor';
+    activeSource.windsorReel = detail.reel;
+    saveSessionMeta({sourceType: 'windsor', windsorReel: detail.reel});
+    syncActiveReelUI();
+  }
+});
+
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
     for (const other of stageButtons) {
@@ -200,6 +319,7 @@ for (const button of stageButtons) {
     for (const panel of document.querySelectorAll('.stage')) {
       panel.classList.toggle('active', panel === target);
     }
+    saveSessionMeta({activeStage: button.dataset.stage});
     if (target.id === 'cover') drawCovers();
     const heading = target.querySelector('h2');
     heading.tabIndex = -1;
@@ -207,12 +327,12 @@ for (const button of stageButtons) {
     button.closest('nav').scrollIntoView({block: 'nearest'});
   });
 }
-async function loadVideo(file){if(!videoFileAllowed(file)){setStatus('Choose a supported video up to 250 MB.');return}if(state.objectURL)URL.revokeObjectURL(state.objectURL);state.sample=false;state.duration=0;state.file=file;state.objectURL=URL.createObjectURL(file);video.src=state.objectURL;state.audioStatus=null;state.audio=state.frames=null;state.findings=[];state.provenance=null;renderFindings();$('#analyze').disabled=false;$('#capture').disabled=false;setStatus(`Loaded ${file.name}. The file remains on this device.`);try{const provenance=await inspectMediaProvenance(file);if(state.file===file){state.provenance=provenance;renderProvenance()}}catch{}}
-$('#video-file').addEventListener('change',e=>{if(e.target.files[0])loadVideo(e.target.files[0])});video.addEventListener('loadedmetadata',()=>{state.duration=video.duration;setStatus(`Ready: ${formatTime(state.duration)}. Video stays in this browser.`)});
+async function loadVideo(file, {restore = false} = {}){if(!videoFileAllowed(file)){setStatus('Choose a supported video up to 250 MB.');return}if(state.objectURL)URL.revokeObjectURL(state.objectURL);state.sample=false;state.duration=0;state.file=file;state.objectURL=URL.createObjectURL(file);video.src=state.objectURL;state.audioStatus=null;state.audio=state.frames=null;state.findings=[];state.provenance=null;activeSource.sourceType='uploaded';renderFindings();$('#analyze').disabled=false;$('#capture').disabled=false;syncActiveReelUI();setStatus(`Loaded ${file.name}. The file remains on this device.`);if(!restore){saveSessionVideo(file).catch(()=>{});saveSessionMeta({sourceType:'uploaded',fileName:file.name,analysis:null});}try{const provenance=await inspectMediaProvenance(file);if(state.file===file){state.provenance=provenance;renderProvenance()}}catch{}}
+$('#video-file').addEventListener('change',e=>{if(e.target.files[0])loadVideo(e.target.files[0])});video.addEventListener('loadedmetadata',()=>{state.duration=video.duration;syncActiveReelUI();setStatus(`Ready: ${formatTime(state.duration)}. Video stays in this browser.`)});
 $('#load-sample').addEventListener('click',()=>{video.pause();video.removeAttribute('src');video.load();if(state.objectURL)URL.revokeObjectURL(state.objectURL);state.file=null;state.objectURL=null;state.provenance=null;$('#analyze').disabled=true},true);
-$('#load-sample').addEventListener('click',()=>{state.audioStatus='audible';state.sample=true;$('#canon-input').value='Episode 1: The green sticky note marks the workflow bottleneck. Open thread: can we remove the second manual review? Recurring line: “one less click.”';state.duration=24;state.audio={silent:[{start:0,end:.8},{start:13.2,end:14.4}],peaks:[2.1,5.5,9.9,16.2,20.4],peak:.74,clipped:0};state.frames={cuts:[{at:3.4},{at:6.1},{at:9.8},{at:14.2},{at:18.4},{at:21.7}],sampleInterval:.35};state.findings=findingsFrom(state);renderFindings();renderCanon();setStatus('Illustrative sample loaded. Its measurements are fixture data; load your own video for real analysis.');$('#capture').disabled=true});
+$('#load-sample').addEventListener('click',()=>{state.audioStatus='audible';state.sample=true;$('#canon-input').value='Episode 1: The green sticky note marks the workflow bottleneck. Open thread: can we remove the second manual review? Recurring line: “one less click.”';state.duration=24;state.audio={silent:[{start:0,end:.8},{start:13.2,end:14.4}],peaks:[2.1,5.5,9.9,16.2,20.4],peak:.74,clipped:0};state.frames={cuts:[{at:3.4},{at:6.1},{at:9.8},{at:14.2},{at:18.4},{at:21.7}],sampleInterval:.35};state.findings=findingsFrom(state);activeSource.sourceType='sample';saveSessionMeta({sourceType:'sample'});renderFindings();renderCanon();syncActiveReelUI();setStatus('Illustrative sample loaded. Its measurements are fixture data; load your own video for real analysis.');$('#capture').disabled=true});
 $('#analyze').addEventListener('click',analyzeCurrent);
-async function analyzeCurrent(){if(!state.file)return;const button=$('#analyze');$('#video-file').disabled=true;$('#load-sample').disabled=true;button.disabled=true;state.analyzing=true;state.audioStatus=null;state.audio=null;state.frames=null;state.findings=[];renderFindings();setStatus('Reading video locally…');try{if(!Number.isFinite(video.duration)||video.duration<=0)throw Error('Video duration is unavailable');state.duration=video.duration;Object.assign(state,await reviewAudio(state.file));video.pause();const position=video.currentTime;state.frames=await analyzeFrames(video,state.duration,p=>setStatus(`Sampling frames locally: ${p}%`));video.currentTime=position;state.findings=findingsFrom(state);renderFindings();setStatus(`Analysis complete: ${state.findings.length} review points. The video was not uploaded.`)}catch(error){setStatus(`Analysis stopped: ${error.message}`)}finally{state.analyzing=false;editor.refresh();button.disabled=false;$('#video-file').disabled=false;$('#load-sample').disabled=false}}
+async function analyzeCurrent(){if(!state.file)return;const button=$('#analyze');$('#video-file').disabled=true;$('#load-sample').disabled=true;button.disabled=true;state.analyzing=true;state.audioStatus=null;state.audio=null;state.frames=null;state.findings=[];renderFindings();setStatus('Reading video locally…');try{if(!Number.isFinite(video.duration)||video.duration<=0)throw Error('Video duration is unavailable');state.duration=video.duration;Object.assign(state,await reviewAudio(state.file));video.pause();const position=video.currentTime;state.frames=await analyzeFrames(video,state.duration,p=>setStatus(`Sampling frames locally: ${p}%`));video.currentTime=position;state.findings=findingsFrom(state);renderFindings();saveSessionMeta({sourceType:'uploaded',fileName:state.file.name,analysis:{duration:state.duration,audioStatus:state.audioStatus,audio:state.audio,frames:state.frames,findings:state.findings}});setStatus(`Analysis complete: ${state.findings.length} review points. The video was not uploaded.`)}catch(error){setStatus(`Analysis stopped: ${error.message}`)}finally{state.analyzing=false;editor.refresh();button.disabled=false;$('#video-file').disabled=false;$('#load-sample').disabled=false}}
 document.addEventListener('cutline-edit-plan-updated', ({detail}) => {
   const firstMetric = $('#metrics .metric strong');
   if (!firstMetric || !detail?.originalDuration) return;
@@ -247,3 +367,46 @@ export async function makeBatchPack(file) {
   if(!bytes)throw Error('Check the saved captions and cuts for this clip.');
   return bytes;
 }
+
+(async function restoreSession() {
+  const meta = loadSessionMeta();
+  if (meta.activeStage) {
+    const stageBtn = document.querySelector(`.steps button[data-stage="${meta.activeStage}"]`);
+    if (stageBtn) {
+      for (const other of stageButtons) {
+        other.classList.toggle('active', other === stageBtn);
+        other.setAttribute('aria-pressed', String(other === stageBtn));
+      }
+      const target = document.getElementById(meta.activeStage);
+      for (const panel of document.querySelectorAll('.stage')) {
+        panel.classList.toggle('active', panel === target);
+      }
+    }
+  }
+  if (meta.sourceType === 'windsor' && meta.windsorReel) {
+    activeSource.sourceType = 'windsor';
+    activeSource.windsorReel = meta.windsorReel;
+  }
+  const savedFile = await loadSessionVideo();
+  if (savedFile) {
+    await loadVideo(savedFile, {restore: true});
+    if (meta.analysis && (!meta.fileName || meta.fileName === savedFile.name)) {
+      state.duration = meta.analysis.duration || state.duration;
+      state.audioStatus = meta.analysis.audioStatus || null;
+      state.audio = meta.analysis.audio || null;
+      state.frames = meta.analysis.frames || null;
+      state.findings = Array.isArray(meta.analysis.findings) ? meta.analysis.findings : [];
+      renderFindings();
+      editor.refresh();
+      editor.restoreDraft();
+      setStatus(`Restored previous session: ${savedFile.name}.`);
+    }
+    if (meta.sourceType === 'windsor' && meta.windsorReel) {
+      activeSource.sourceType = 'windsor';
+      activeSource.windsorReel = meta.windsorReel;
+    }
+  } else if (meta.sourceType === 'sample') {
+    $('#load-sample')?.click();
+  }
+  syncActiveReelUI();
+})();

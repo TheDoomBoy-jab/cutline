@@ -80,6 +80,7 @@ function render() {
     tile.setAttribute('aria-label',`Open full insights for ${reel.caption || 'Reel ' + reel.mediaId}`);
     tile.onclick=()=>{
       showReport(reel,tile);
+      document.dispatchEvent(new CustomEvent('cutline-windsor-reel-selected', {detail: {reel}}));
       document.getElementById('live-insights-result')?.scrollIntoView({behavior:'smooth',block:'nearest'});
     };
 
@@ -144,6 +145,18 @@ function render() {
     briefingBox.hidden=!summary.available;
     briefingText.textContent=summary.summary;
   }
+  const allReels = [...records.values()];
+  try {
+    localStorage.setItem('cutline-windsor-reels-cache', JSON.stringify(allReels.slice(0, 50).map(r => ({
+      mediaId: r.mediaId,
+      caption: r.caption,
+      username: r.username,
+      publishedDate: r.publishedDate,
+      permalink: r.permalink,
+      thumbnailUrl: r.thumbnailUrl,
+    }))));
+  } catch {}
+  document.dispatchEvent(new CustomEvent('cutline-reels-updated', {detail: {reels: allReels}}));
   document.dispatchEvent(new CustomEvent('cutline-account-reels-updated',{detail:[...records.values()]}));
 }
 
