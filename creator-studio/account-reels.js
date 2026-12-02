@@ -87,15 +87,17 @@ function render() {
     for(const [key,name] of [['media_views','Views'],['media_reach','Reached'],['media_saved','Saves'],['media_shares','Shares']]) {
       const pair=element('div','');pair.append(element('dt',name),element('dd',format(reel.metrics?.[key])));stats.append(pair);
     }
-    card.append(stats);
+    const numbers=element('details','');
+    numbers.append(element('summary','See performance details'),stats);
+    card.append(numbers);
     const history=(reel.history || []).filter(item=>Number.isFinite(item.metrics?.media_views));
     if(history.length>=2) {
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 300 90');svg.setAttribute('role','img');svg.setAttribute('aria-label','Views over time. Exact observations in trend history below.');
       const values=history.map(item=>item.metrics.media_views),max=Math.max(...values,1),start=Date.parse(history[0].fetchedAt),span=Date.parse(history.at(-1).fetchedAt)-start || 1;
-      const line=document.createElementNS(svg.namespaceURI,'polyline');line.setAttribute('points',history.map((item,i)=>`${5+(Date.parse(item.fetchedAt)-start)/span*290},${85-values[i]/max*75}`).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','3');svg.append(line);card.append(svg);
+      const line=document.createElementNS(svg.namespaceURI,'polyline');line.setAttribute('points',history.map((item,i)=>`${5+(Date.parse(item.fetchedAt)-start)/span*290},${85-values[i]/max*75}`).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','3');svg.append(line);numbers.append(svg);
       const detail=element('details','');detail.append(element('summary','Trend history'));
-      const list=element('ul','');for(const point of history.slice(-20)) list.append(element('li',new Date(point.fetchedAt).toLocaleString()+': '+format(point.metrics.media_views)+' views'));detail.append(list);card.append(detail);
-    } else card.append(element('p','A trend appears after a second observation, at least 15 minutes later.'));
+      const list=element('ul','');for(const point of history.slice(-20)) list.append(element('li',new Date(point.fetchedAt).toLocaleString()+': '+format(point.metrics.media_views)+' views'));detail.append(list);numbers.append(detail);
+    } else numbers.append(element('p','A trend appears after a second observation, at least 15 minutes later.'));
     card.append(element('p',reel.error || (reel.fetchedAt ? (reel.source === 'instagram' ? 'Instagram data from ' : 'Saved data from ') + new Date(reel.fetchedAt).toLocaleString() : 'Waiting for insights')));
     if(/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(reel.permalink)) {const link=element('a','View on Instagram ↗');link.href=reel.permalink;link.target='_blank';link.rel='noopener';card.append(link);}
     if (reel.uploadedByCutline) card.append(element('p','Uploaded through Cutline'));

@@ -49,8 +49,13 @@ export function setupEditor(state, video) {
       <div class="audius-results"></div>
       <p class="small audius-credit" hidden></p>
       <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
-      <div class="edit-actions"><button class="button primary find-ig-music" type="button">Find trending IG sounds for this video</button></div>
-      <div class="music-trending-list"></div>
+      <div class="edit-actions"><button class="button primary find-ig-music" type="button">Choose Instagram music</button></div>
+      <div class="music-trending-list" role="status"></div>
+      <div class="music-handoff" hidden>
+        <p>For a song from Instagram’s library, export your edit, open it in the Instagram app and choose <strong>Add audio</strong> before sharing.</p>
+        <button class="button music-export" type="button">Go to video export</button>
+        <a class="button" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Open Instagram</a>
+      </div>
       <p class="small muted">Quick synth beds (optional) or upload a real MP3/WAV/M4A track below:</p>
       <div class="edit-actions music-presets" id="built-in-music"></div>
       <p class="small music-active" role="status">No background track selected.</p>
@@ -668,13 +673,26 @@ export function setupEditor(state, video) {
       presetsHost.append(btn);
     }
   }
+  $('.music-export').onclick = () => {
+    const target = $('.encode');
+    if (target.disabled) $('.music-trending-list').textContent = 'Load a video and review it to enable export.';
+    else target.focus();
+    target.scrollIntoView({block:'center'});
+  };
   $('.find-ig-music')?.addEventListener('click', async () => {
     const list = $('.music-trending-list');
     const btn = $('.find-ig-music');
+    const picker = document.querySelector('#ig-audio-find');
+    if (picker?.getClientRects().length) {
+      picker.focus();
+      picker.click();
+      return;
+    }
+    $('.music-handoff').hidden = false;
     const owner = vault?.owner || 'local';
     const searchKey = document.querySelector('#reel-benchmark-form [name="searchKey"]')?.value.trim() || readAccountKeys(owner).socialkitKey || '';
     if (!searchKey || !vault) {
-      list.textContent = 'Sign in and enter your SocialKit access key once under Live Reel insights → Find public Reels to pull live trending IG audio.';
+      list.textContent = 'Instagram’s music library is unavailable inside this studio. You can finish the soundtrack in Instagram.';
       return;
     }
     const telemetry = summarizeTelemetry(state);

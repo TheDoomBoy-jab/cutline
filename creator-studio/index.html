@@ -206,7 +206,7 @@
     <section id="live-insights" class="instagram-connect live-insights" aria-labelledby="live-insights-heading">
       <div>
         <h2 id="live-insights-heading">Live Reel insights</h2>
-        <p>Open a Reel from your account folder to see its latest metrics or choose one of your saved reports.</p>
+        <p>Choose a Reel to see how viewers responded and what to try in your next edit.</p>
         <label for="saved-published-reels">Saved Reels on this device</label>
         <select id="saved-published-reels"><option value="">Choose a Reel</option></select>
       </div>
@@ -262,6 +262,12 @@
       <p id="live-insights-status" role="status"></p>
       <div id="live-insights-result" class="ig-card" hidden>
         <h3 id="live-insights-title"></h3>
+
+        <section class="reel-dashboard" aria-labelledby="reel-dashboard-heading">
+          <h4 id="reel-dashboard-heading">What to try next</h4>
+          <ul id="reel-next-actions"></ul>
+          <details class="reel-breakdown">
+            <summary>See views, watch time and engagement</summary>
         <dl>
           <div><dt>Views</dt><dd data-metric="media_views"></dd></div>
           <div><dt>Accounts reached</dt><dd data-metric="media_reach"></dd></div>
@@ -270,11 +276,6 @@
           <div><dt>Shares</dt><dd data-metric="media_shares"></dd></div>
           <div><dt>Saves</dt><dd data-metric="media_saved"></dd></div>
         </dl>
-        <section class="reel-dashboard" aria-labelledby="reel-dashboard-heading">
-          <h4 id="reel-dashboard-heading">What to try next</h4>
-          <ul id="reel-next-actions"></ul>
-          <details class="reel-breakdown">
-            <summary>Watch time and engagement</summary>
             <div id="reel-watch-stats"></div>
             <div id="reel-engagement-chart"></div>
           </details>

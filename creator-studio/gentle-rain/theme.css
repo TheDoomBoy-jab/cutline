@@ -4,7 +4,7 @@
     font-display: swap;
 }
 
-#rain-experience * {
+#rain-experience :where(#page1, #page2, #page3) * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
@@ -630,3 +630,22 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
   #rain-experience #hero #bottom #buttons { flex-wrap:wrap; gap:.6rem 1rem; }
   .instagram-actions > .button { white-space:normal; text-align:center; }
 }
+
+#sign-in-card-wrap { margin-inline:auto; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+#sign-in-card-wrap .sign-in-card { min-width:0; padding:clamp(1.4rem,4vw,4rem); }
+#sign-in-card-wrap h1 { font-size:clamp(2.2rem,4vw,4rem); line-height:1.03; letter-spacing:-.045em; text-wrap:balance; }
+#sign-in-card-wrap .sign-in-card p { max-inline-size:42ch; line-height:1.48; margin-block:.65em; }
+#sign-in-card-wrap .button { padding:.7rem 1.1rem; }
+#sign-in-card-wrap [hidden] { display:none!important; }
+#studio .poster { background:linear-gradient(90deg,#fd7024 40%,rgba(253,112,36,.96) 54%,transparent 80%),url("../art/dreamscape.webp") right 53% / 52% auto no-repeat,#fd7024; }
+#studio .poster .hero-copy { max-width:66%; }
+#studio #poster-title { padding-inline:.08em; }
+#studio #poster-title.water-ready { color:transparent; }
+#studio .reel-dashboard { background:linear-gradient(90deg,#fff9ec 58%,rgba(255,249,236,.84)),url("../art/library-garden.webp") top right / auto 14rem no-repeat,#fff9ec; padding:clamp(1rem,3vw,2rem); }
+#studio .reel-dashboard li,#studio .reel-dashboard p { max-width:64ch; }
+@media(max-width:680px) {
+  #sign-in-card-wrap { grid-template-columns:minmax(0,1fr); }
+  #studio .poster { background:linear-gradient(0deg,#fd7024 58%,transparent 100%),url("../art/dreamscape.webp") center top / 100% auto no-repeat,#fd7024; padding-top:7.5rem; }
+  #studio .poster .hero-copy { max-width:100%; }
+}
+@media(prefers-reduced-motion:reduce) { #studio #poster-title.water-ready { color:var(--white); } }

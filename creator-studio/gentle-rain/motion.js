@@ -206,6 +206,7 @@ function rippleEffect(surface) {
       rtB = temp;
 
       surface.style.opacity = "1";
+      if (studio && frame === 1) host.classList.add("water-ready");
       schedule();
     };
 
