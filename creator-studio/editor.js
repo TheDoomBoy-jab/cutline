@@ -6,6 +6,7 @@ import {generateHookVariants} from './hook-variants.js';
 import {patterns} from './catalog.js';
 import {REEL_MUSIC_PRESETS, synthesizePresetFile} from './music-presets.js';
 import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
+import {searchAudius, downloadAudius} from './audius.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 
@@ -42,12 +43,16 @@ export function setupEditor(state, video) {
     </div>
     <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
     <button class="button manual-cut">Trim at playhead</button>
-    <details class="studio-disclosure music-panel"><summary>Background music &amp; trending IG audio</summary>
+    <details class="studio-disclosure music-panel"><summary>Background music</summary>
+      <div class="edit-actions"><label>Find music on Audius <input class="audius-query" type="search" maxlength="80" value="royalty free"></label><button class="button primary search-audius" type="button">Find tracks</button></div>
+      <p class="small audius-status" role="status">Search for tracks you can mix into your video.</p>
+      <div class="audius-results"></div>
+      <p class="small audius-credit" hidden></p>
       <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
       <div class="edit-actions"><button class="button primary find-ig-music" type="button">Find trending IG sounds for this video</button></div>
       <div class="music-trending-list"></div>
       <p class="small muted">Quick synth beds (optional) or upload a real MP3/WAV/M4A track below:</p>
-      <div class="edit-actions music-presets"></div>
+      <div class="edit-actions music-presets" id="built-in-music"></div>
       <p class="small music-active" role="status">No background track selected.</p>
       <label>Or upload your own track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
@@ -519,6 +524,8 @@ export function setupEditor(state, video) {
     updatePlayerBar(segments);
   });
   let musicFile = null;
+  let musicCredit = '';
+  let musicRevision = 0;
   let musicAudio = null;
   let musicUrl = null;
   function syncMusicState() {
@@ -526,8 +533,10 @@ export function setupEditor(state, video) {
     musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
-  function setMusicFile(file, label, activeBtn = null) {
+  function setMusicFile(file, label, activeBtn = null, credit = '') {
     if (!file) return;
+    musicRevision++;
+    showMusicCredit(credit);
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = file;
@@ -546,6 +555,98 @@ export function setupEditor(state, video) {
     }
     message(`Added background track: ${label || file.name}`);
   }
+  function showMusicCredit(credit) {
+    musicCredit = credit;
+    const note = $('.audius-credit');
+    note.textContent = credit ? credit + ' Include this credit when posting.' : '';
+    note.hidden = !credit;
+  }
+
+  let importingAudius = false;
+  async function addAudiusTrack(track, button) {
+    if (importingAudius) return;
+    if (!real()) {
+      $('.audius-status').textContent = 'Load and review a video before adding music.';
+      return;
+    }
+    const sourceVideo = state.file;
+    const revision = musicRevision;
+    const status = $('.audius-status');
+    importingAudius = true;
+    button.disabled = true;
+    status.textContent = 'Downloading track…';
+    try {
+      const file = await downloadAudius(track);
+      if (sourceVideo !== state.file || revision !== musicRevision) {
+        status.textContent = 'The edit changed. Select a track to add it.';
+        return;
+      }
+      const volume = state.audioStatus === 'audible' ? '0.2' : '0.75';
+      $('.music-volume').value = volume;
+      $('.music-volume').dispatchEvent(new Event('input'));
+      setMusicFile(file, track.title, null, track.credit);
+      status.textContent = 'Track added. Preview your edited cut to hear the mix.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      importingAudius = false;
+      button.disabled = false;
+    }
+  }
+
+  $('.search-audius').addEventListener('click', async event => {
+    if (importingAudius) return;
+    const button = event.currentTarget;
+    const query = $('.audius-query').value.trim();
+    const status = $('.audius-status');
+    const results = $('.audius-results');
+    if (!query) {
+      status.textContent = 'Enter a style or track name.';
+      return;
+    }
+    button.disabled = true;
+    results.replaceChildren();
+    status.textContent = 'Searching Audius…';
+    try {
+      const {tracks,broadened,unavailable} = await searchAudius(query);
+      for (const track of tracks) {
+        const row = document.createElement('p');
+        row.className = 'small edit-actions';
+        const link = document.createElement('a');
+        link.href = track.source;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = `${track.title} — ${track.artist} (${track.license})`;
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'button';
+        add.textContent = 'Add to video';
+        add.addEventListener('click', () => addAudiusTrack(track, add));
+        row.append(link, add);
+        results.append(row);
+      }
+      if (tracks.length) {
+        status.textContent = broadened ? 'Showing other Audius tracks you can use. Your search had no available matches.' :
+          'Choose a track to mix into your video.';
+      } else {
+        status.textContent = unavailable ? 'Audius is unavailable right now. ' :
+          'No downloadable tracks with a reuse license surfaced. ';
+        const presets = document.createElement('a');
+        presets.href = '#built-in-music';
+        presets.textContent = 'Choose a built-in track';
+        presets.addEventListener('click', event => {
+          event.preventDefault();
+          $('.music-presets button')?.focus();
+        });
+        status.append(presets);
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   const presetsHost = $('.music-presets');
   if (presetsHost) {
     for (const preset of REEL_MUSIC_PRESETS) {
@@ -650,6 +751,8 @@ export function setupEditor(state, video) {
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = null; musicAudio = null; musicUrl = null;
+    musicRevision++;
+    showMusicCredit('');
     for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.remove('primary');
     if ($('.music-file')) $('.music-file').value = '';
     if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
@@ -683,7 +786,10 @@ export function setupEditor(state, video) {
     const ordered=[...cues].sort((a,b)=>a.start-b.start);
     if(ordered.some((c,i)=>i>0&&ordered[i-1].end>c.start))return message('Adjust overlapping caption times before exporting.');
     if (!returnBytes) $('.save-draft').click();
-    const copy=$('.post-copy').value, color=$('.caption-color').value, burn=$('.burn').checked;
+    const soundtrack = musicFile;
+    const credit = musicCredit;
+    const copy = [$('.post-copy').value,credit].filter(Boolean).join('\n\n');
+    const color=$('.caption-color').value, burn=$('.burn').checked;
     stop();const segments=retainedSegments(state.duration,cuts);if(!segments.length)return;
     const file=state.file, originalDuration=state.duration, version=++generation;exporting=true;summary();$('.cancel').disabled=false;
     try {
@@ -726,10 +832,10 @@ export function setupEditor(state, video) {
       const voiceVol = Number($('.voice-volume')?.value ?? 1);
       const musicVol = Number($('.music-volume')?.value ?? 0.35);
       const editedDuration = Math.max(0.1, segments.reduce((sum, s) => sum + s.end - s.start, 0) / speed);
-      if (musicFile) {
-        const musicExt = (musicFile.name.split('.').pop() || 'wav').toLowerCase().replace(/[^a-z0-9]/g, '') || 'wav';
+      if (soundtrack) {
+        const musicExt = (soundtrack.name.split('.').pop() || 'wav').toLowerCase().replace(/[^a-z0-9]/g, '') || 'wav';
         const musicFileName = `music.${musicExt}`;
-        await encoder.writeFile(musicFileName, new Uint8Array(await musicFile.arrayBuffer()));
+        await encoder.writeFile(musicFileName, new Uint8Array(await soundtrack.arrayBuffer()));
         base.push('-i', musicFileName);
         const musicIdx = nextInputIndex++;
         if (state.audio && voiceVol > 0) {
@@ -743,7 +849,7 @@ export function setupEditor(state, video) {
         base.push('-filter_complex',filter+(state.audio?';'+audio:''),'-map','['+output+']');
         if(state.audio)base.push('-map','[outa]','-c:a','aac');
       }
-      const result=await encoder.exec([...base,'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
+      const result=await encoder.exec([...base,...(credit ? ['-metadata', 'comment=' + credit] : []),'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
       if(result!==0)throw Error('The encoder could not export this file.');
       const data=await encoder.readFile('output.mp4');if(version!==generation)return;
       let payload=data;
@@ -758,7 +864,7 @@ export function setupEditor(state, video) {
         detail: {file:new File([data], 'cutline-edited.mp4', {type:'video/mp4'}), caption:copy},
       }));
       const url=URL.createObjectURL(new Blob([payload],{type:pack?'application/zip':'video/mp4'}));const link=document.createElement('a');link.href=url;link.download=pack?'cutline-posting-pack.zip':'cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      message(state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
+      message(soundtrack?'Edited MP4 with background music exported. Review it before publishing.':state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
       try {
         const hash = await crypto.subtle.digest('SHA-256', data);
         const outputHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
