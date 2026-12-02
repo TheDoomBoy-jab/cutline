@@ -125,14 +125,65 @@ export function sourceTimeFromEdited(editedTime, segments, speed = 1) {
   return segments[segments.length - 1].end;
 }
 
-export function exportFilter(segments, speed = 1) {
+export function splitSegmentsByAngles(segments, cameraAngles = []) {
+  if (!Array.isArray(segments) || !segments.length) return [];
+  if (!Array.isArray(cameraAngles) || !cameraAngles.length) {
+    return segments.map(s => ({...s, zoom: 1, panX: 0, panY: 0}));
+  }
+  const out = [];
+  for (const seg of segments) {
+    const pts = new Set([seg.start, seg.end]);
+    for (const a of cameraAngles) {
+      if (a.start > seg.start && a.start < seg.end) pts.add(a.start);
+      if (a.end > seg.start && a.end < seg.end) pts.add(a.end);
+    }
+    const sorted = [...pts].sort((a, b) => a - b);
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const start = sorted[i];
+      const end = sorted[i + 1];
+      if (end - start < 0.04) continue;
+      const mid = (start + end) / 2;
+      const active = cameraAngles.find(a => mid >= a.start && mid <= a.end);
+      out.push({
+        start,
+        end,
+        zoom: active && active.zoom > 1 ? active.zoom : 1,
+        panX: active?.panX || 0,
+        panY: active?.panY || 0,
+      });
+    }
+  }
+  return out.length ? out : segments.map(s => ({...s, zoom: 1, panX: 0, panY: 0}));
+}
+
+export function exportFilter(segments, speed = 1, cameraAngles = [], size = null) {
   // One decode and encode pass. Audio is handled separately when present.
   const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
   const pts = safeSpeed === 1 ? '' : `,setpts=PTS/${safeSpeed}`;
-  return segments.map(({start,end}, i) =>
-    `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`).join(';') +
-    ';' + segments.map((_,i) => `[v${i}]`).join('') +
-    `concat=n=${segments.length}:v=1:a=0[outv]`;
+  const hasAngles = Array.isArray(cameraAngles) && cameraAngles.some(a => a && a.zoom > 1);
+  if (!hasAngles) {
+    return segments.map(({start,end}, i) =>
+      `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`).join(';') +
+      ';' + segments.map((_,i) => `[v${i}]`).join('') +
+      `concat=n=${segments.length}:v=1:a=0[outv]`;
+  }
+  const pieces = splitSegmentsByAngles(segments, cameraAngles);
+  const evenW = size?.width ? Math.ceil(size.width / 2) * 2 : null;
+  const evenH = size?.height ? Math.ceil(size.height / 2) * 2 : null;
+  return pieces.map(({start, end, zoom, panX, panY}, i) => {
+    let angleFilter = '';
+    if (zoom > 1.01) {
+      const cx = Math.min(0.95, Math.max(0.05, 0.5 + panX));
+      const cy = Math.min(0.95, Math.max(0.05, 0.5 + panY));
+      const scaleExpr = evenW && evenH
+        ? `scale=${evenW}:${evenH}:flags=bicubic`
+        : `scale=ceil(iw*${zoom}/2)*2:ceil(ih*${zoom}/2)*2:flags=bicubic`;
+      angleFilter = `,crop=iw/${zoom}:ih/${zoom}:(iw-ow)*${cx}:(ih-oh)*${cy},${scaleExpr}`;
+    }
+    return `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts}${angleFilter},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`;
+  }).join(';') +
+    ';' + pieces.map((_, i) => `[v${i}]`).join('') +
+    `concat=n=${pieces.length}:v=1:a=0[outv]`;
 }
 
 /** Extend the current edit using quiet intervals with sampled visual continuity. */

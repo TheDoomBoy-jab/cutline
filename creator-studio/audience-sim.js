@@ -36,37 +36,59 @@ export function simulateAudiencePropagation({
   audioStatus = 'unknown',
   niche = '',
   goal = '',
+  seriesNotes = '',
+  formatName = '',
+  captionCount = 0,
+  hasMusic = false,
+  cameraAngleCount = 0,
+  appliedCutsCount = 0,
+  playbackSpeed = 1,
   count = 100,
 } = {}) {
-  const safeCount = Math.max(20, Math.min(200, Number(count) || 100));
+  const safeCount = Math.max(20, Math.min(1000, Number(count) || 100));
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 18;
   const initialSilence = Number.isFinite(opening?.initialSilenceSeconds) ? opening.initialSilenceSeconds : 0.6;
   const cutsPer10 = Number.isFinite(telemetry?.cutsPer10Seconds) ? telemetry.cutsPer10Seconds : 2.5;
   const longestStatic = Number.isFinite(telemetry?.longestStaticSeconds) ? telemetry.longestStaticSeconds : 3.5;
 
+  const captionBoost = captionCount > 0 ? 0.08 : 0;
+  const musicBoost = hasMusic ? 0.06 : 0;
+  const cameraBoost = cameraAngleCount > 0 ? Math.min(0.09, cameraAngleCount * 0.025) : 0;
+  const cutBoost = appliedCutsCount > 0 ? Math.min(0.08, appliedCutsCount * 0.02) : 0;
+  const speedBoost = playbackSpeed > 1 && playbackSpeed <= 1.25 ? 0.04 : 0;
+  const contextBoost = seriesNotes?.trim() ? 0.04 : 0;
+
   const hookScore = clamp(
-    0.72
+    0.68
     - Math.max(0, initialSilence - 0.2) * 0.28
     + (cutsPer10 >= 3.5 ? 0.1 : cutsPer10 < 1.5 ? -0.1 : 0)
-    + (audioStatus === 'audible' ? 0.08 : -0.08),
+    + (audioStatus === 'audible' ? 0.07 : -0.07)
+    + captionBoost
+    + (cameraAngleCount > 0 ? 0.04 : 0)
+    + cutBoost * 0.5,
     0.15,
-    0.94,
+    0.96,
   );
 
+  const effectiveStatic = Math.max(0.5, longestStatic - (cameraAngleCount > 0 ? 1.4 : 0) - (appliedCutsCount > 0 ? 0.7 : 0));
   const retentionScore = clamp(
     hookScore * 0.78
-    - Math.max(0, longestStatic - 2.5) * 0.07
-    + (duration > 0 && duration <= 35 ? 0.1 : duration > 60 ? -0.12 : 0),
+    - Math.max(0, effectiveStatic - 2.5) * 0.07
+    + (safeDuration <= 35 ? 0.1 : safeDuration > 60 ? -0.12 : 0)
+    + musicBoost
+    + cameraBoost
+    + speedBoost,
     0.1,
-    0.9,
+    0.93,
   );
 
   const shareBase = clamp(
-    0.04 + (retentionScore * 0.14) + (goal ? 0.03 : 0) + (niche ? 0.02 : 0),
+    0.04 + (retentionScore * 0.14) + (goal ? 0.03 : 0) + (niche ? 0.02 : 0) + contextBoost + (hasMusic ? 0.02 : 0),
     0.02,
-    0.28,
+    0.34,
   );
 
-  const rand = seededRandom(Math.round((duration || 18) * 100 + cutsPer10 * 37 + initialSilence * 91));
+  const rand = seededRandom(Math.round(safeDuration * 100 + cutsPer10 * 37 + initialSilence * 91 + safeCount));
   const personas = [];
   for (let i = 0; i < safeCount; i++) {
     const r = rand();
@@ -98,16 +120,29 @@ export function simulateAudiencePropagation({
     });
   }
 
-  // Build social graph edges between nearby / cluster peers
+  // Build social graph edges using a 6x6 spatial grid for fast scaling up to 1000+ personas
+  const gridCols = 6;
+  const grid = Array.from({length: gridCols * gridCols}, () => []);
+  const cellOf = (p) => Math.min(gridCols - 1, Math.max(0, Math.floor(p.y * gridCols))) * gridCols + Math.min(gridCols - 1, Math.max(0, Math.floor(p.x * gridCols)));
+  for (const p of personas) grid[cellOf(p)].push(p);
+
   const edges = [];
   for (let i = 0; i < safeCount; i++) {
     const a = personas[i];
+    const cx = Math.min(gridCols - 1, Math.max(0, Math.floor(a.x * gridCols)));
+    const cy = Math.min(gridCols - 1, Math.max(0, Math.floor(a.y * gridCols)));
     const neighbors = [];
-    for (let j = 0; j < safeCount; j++) {
-      if (i === j) continue;
-      const b = personas[j];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (d < 0.22) neighbors.push({j, d});
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || nx >= gridCols || ny < 0 || ny >= gridCols) continue;
+        for (const b of grid[ny * gridCols + nx]) {
+          if (b.id === i) continue;
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < 0.22) neighbors.push({j: b.id, d});
+        }
+      }
     }
     neighbors.sort((u, v) => u.d - v.d);
     for (const {j} of neighbors.slice(0, Math.min(3, a.influence))) {
@@ -213,6 +248,56 @@ export function simulateAudiencePropagation({
       : 'Simulated cold scrollers dropped early; lead with a visual payoff or faster first cut.';
   }
 
+  // Synthesize automated edit directives from the persona stress test & creator context
+  const needsPaceBoost = cutsPer10 < 2.4 || longestStatic >= 2.8 || holdPct < 68;
+  const recommendedSpeed = cutsPer10 < 1.8 ? 1.15 : needsPaceBoost ? 1.1 : 1;
+  const cutBudgetFraction = initialSilence > 0.35 || longestStatic > 3 ? 0.28 : 0.18;
+
+  const lowerContext = `${niche} ${goal} ${seriesNotes} ${formatName}`.toLowerCase();
+  let musicPresetId = 'tech-120';
+  let musicReason = 'Clean rhythmic pulse to bridge cuts without distracting from speech.';
+  if (/story|vlog|day|behind|journal|calm|lofi|personal/.test(lowerContext)) {
+    musicPresetId = 'lofi-85';
+    musicReason = 'Warm 85 BPM bed keeps story pacing natural for niche peers.';
+  } else if (/reveal|secret|mistake|warning|suspense|hook|fix|hack/.test(lowerContext)) {
+    musicPresetId = 'suspense-110';
+    musicReason = '110 BPM tension build holds cold scrollers through the 3s hook.';
+  } else if (/fast|edit|challenge|gym|hype|sprint|phonk|energy/.test(lowerContext) || cutsPer10 >= 4) {
+    musicPresetId = 'phonk-140';
+    musicReason = '140 BPM high-energy drive matches rapid cut cadence.';
+  }
+
+  const cameraAngles = [];
+  if (safeDuration >= 2.5) {
+    cameraAngles.push({start: 0, end: Math.min(3, safeDuration), zoom: 1.12, panX: 0, panY: -0.02, label: 'Hook punch-in (1.12×)'});
+  }
+  const midStart = Math.min(safeDuration * 0.35, Math.max(3, safeDuration - 3));
+  const midEnd = Math.min(safeDuration, midStart + Math.max(2.2, Math.min(4.5, longestStatic)));
+  if (midEnd - midStart >= 1.2) {
+    cameraAngles.push({start: Number(midStart.toFixed(2)), end: Number(midEnd.toFixed(2)), zoom: 1.18, panX: 0.02, panY: -0.03, label: 'Mid-clip tight angle (1.18×)'});
+  }
+  if (safeDuration >= 8) {
+    const payoffStart = Number((safeDuration * 0.72).toFixed(2));
+    const payoffEnd = Number(Math.min(safeDuration, payoffStart + 3).toFixed(2));
+    if (payoffEnd - payoffStart >= 1.2) {
+      cameraAngles.push({start: payoffStart, end: payoffEnd, zoom: 1.08, panX: -0.02, panY: 0, label: 'Payoff angle shift (1.08×)'});
+    }
+  }
+
+  const editDirectives = {
+    applyCuts: true,
+    cutBudgetFraction,
+    speed: recommendedSpeed,
+    musicPresetId,
+    musicReason,
+    voiceVolume: audioStatus === 'audible' ? 1 : 0,
+    musicVolume: audioStatus === 'audible' ? 0.25 : 0.55,
+    cameraAngles,
+    captionColor: holdPct < 60 ? '#ffe66d' : '#ffffff',
+    burnCaptions: true,
+    contextSummary: [niche, goal, formatName].filter(Boolean).join(' · ') || 'General short-form Reel',
+  };
+
   return {
     population: safeCount,
     reachedCount: reached.length,
@@ -226,6 +311,7 @@ export function simulateAudiencePropagation({
     rounds,
     edges,
     personas,
+    editDirectives,
     disclaimer: 'Illustrative MiroFish-style multi-round heuristic stress-test grounded in your video’s measured signals—not a live Instagram guarantee.',
   };
 }

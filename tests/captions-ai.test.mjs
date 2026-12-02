@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  sanitizeCaptionText,
+  splitIntoReelCues,
+  validateCuesAppropriateness,
+  verifyCaptionsWithGemini,
+} from '../creator-studio/captions-ai.js';
+import {exportFilter, splitSegmentsByAngles} from '../creator-studio/cut-plan.js';
+
+test('sanitizeCaptionText strips ASR noise artifacts and masks profanity', () => {
+  assert.equal(sanitizeCaptionText('[BLANK_AUDIO] Hello (laughter) world'), 'Hello world');
+  assert.equal(sanitizeCaptionText('This is fucking awesome'), 'This is f****** awesome');
+});
+
+test('splitIntoReelCues breaks long Whisper chunks into punchy non-overlapping cues', () => {
+  const cues = splitIntoReelCues([
+    {start: 0, end: 6, text: 'Here is how we cut three seconds of dead air automatically'},
+  ], 5);
+  assert.ok(cues.length >= 2);
+  for (let i = 0; i < cues.length; i++) {
+    assert.ok(cues[i].end > cues[i].start);
+    assert.ok(cues[i].text.split(' ').length <= 5);
+    if (i > 0) assert.ok(cues[i].start >= cues[i - 1].end);
+  }
+});
+
+test('validateCuesAppropriateness filters empty noise cues and preserves valid timing', () => {
+  const result = validateCuesAppropriateness([
+    {start: 0, end: 1.5, text: '[MUSIC]'},
+    {start: 1.5, end: 3.2, text: 'Watch this trick'},
+  ]);
+  assert.equal(result.appropriate, true);
+  assert.equal(result.cleanCues.length, 1);
+  assert.equal(result.cleanCues[0].text, 'Watch this trick');
+});
+
+test('verifyCaptionsWithGemini uses Gemini proxy when available and falls back locally otherwise', async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            appropriate: true,
+            texts: ['Watch this fast fix'],
+            postCopy: 'Cut dead air in one click. #reels',
+          }),
+        },
+      }],
+    }),
+  });
+
+  const geminiResult = await verifyCaptionsWithGemini({
+    cues: [{start: 0, end: 2.5, text: 'watch dis fast fix'}],
+    niche: 'Developer education',
+    goal: 'Show a fast fix',
+    fetchImpl: mockFetch,
+  });
+  assert.equal(geminiResult.verifiedBy, 'gemini');
+  assert.equal(geminiResult.appropriate, true);
+  assert.equal(geminiResult.cues[0].text, 'Watch this fast fix');
+
+  const localFallback = await verifyCaptionsWithGemini({
+    cues: [{start: 0, end: 2.5, text: '[BLANK_AUDIO] Watch this fast fix'}],
+    niche: 'Developer education',
+    goal: 'Show a fast fix',
+    fetchImpl: async () => ({ok: false, status: 503}),
+  });
+  assert.equal(localFallback.verifiedBy, 'local');
+  assert.equal(localFallback.appropriate, true);
+  assert.equal(localFallback.cues[0].text, 'Watch this fast fix');
+});
+
+test('exportFilter with cameraAngles splits segments and applies crop+scale zoom filters', () => {
+  const segments = [{start: 0, end: 10}];
+  const angles = [{start: 0, end: 3, zoom: 1.12, panX: 0, panY: -0.02}];
+  const pieces = splitSegmentsByAngles(segments, angles);
+  assert.equal(pieces.length, 2);
+  assert.equal(pieces[0].zoom, 1.12);
+  assert.equal(pieces[1].zoom, 1);
+
+  const filter = exportFilter(segments, 1, angles, {width: 1080, height: 1920});
+  assert.match(filter, /crop=iw\/1\.12:ih\/1\.12/);
+  assert.match(filter, /scale=1080:1920/);
+  assert.match(filter, /concat=n=2:v=1:a=0\[outv\]/);
+});

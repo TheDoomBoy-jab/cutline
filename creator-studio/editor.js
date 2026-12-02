@@ -9,6 +9,7 @@ import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
 import {searchAudius, downloadAudius} from './audius.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
+import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy} from './captions-ai.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -64,9 +65,15 @@ export function setupEditor(state, video) {
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button></div>
     </details>
+    <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
+      <p class="small">Dynamic zoom punch-ins break up static stretches in preview and exported MP4.</p>
+      <div class="camera-angles-list small muted">No camera angle keyframes active yet. Run Audience Sim auto-edit or add punch-ins.</div>
+      <div class="edit-actions"><button class="button clear-angles" type="button">Reset camera angles</button></div>
+    </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
-      <button class="button transcribe">Generate English captions</button><p class="small">Downloads a speech model on first use. Audio is processed on this device.</p><button class="button add-caption">Add caption at playhead</button>
+      <div class="edit-actions"><button class="button transcribe">Generate English captions</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button></div><p class="small">Downloads a speech model on first use and verifies caption timing &amp; appropriateness.</p>
+      <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
       <label><input class="burn" type="checkbox" checked> Show captions in exported video</label>
@@ -87,13 +94,36 @@ export function setupEditor(state, video) {
   let cuts = [], previewing = false, previewFrame = null, previewRequest = 0, ffmpeg = null, exporting = false, generation = 0, hoverAt = null;
   const message = text => $('.editor-status').textContent = text;
   const real = () => Boolean(state.file && state.frames && !state.sample && !state.analyzing);
-  let cues = [], draftFile = null;
+  let cues = [], draftFile = null, cameraAngles = [];
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
   let worker, transcribing=false, logo=null;
   const overlay=document.createElement('canvas');
   overlay.className='caption-preview';overlay.setAttribute('aria-hidden','true');
   video.parentElement.append(overlay);
+  function applyCameraPreview(){
+    const t=video.currentTime||0;
+    const active=cameraAngles.find(a=>t>=a.start&&t<=a.end);
+    if(active&&active.zoom>1.01){
+      const tx=(-active.panX*40).toFixed(2);
+      const ty=(-active.panY*40).toFixed(2);
+      video.style.transformOrigin='center center';
+      video.style.transform=`scale(${active.zoom}) translate(${tx}%, ${ty}%)`;
+    } else {
+      video.style.transform='';
+    }
+  }
+  function renderCameraAngles(){
+    const host=$('.camera-angles-list');
+    if(!host)return;
+    if(!cameraAngles.length){
+      host.textContent='No camera angle keyframes active yet. Run Audience Sim auto-edit or add punch-ins.';
+      return;
+    }
+    host.textContent=cameraAngles.map(a=>`${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`).join(' · ');
+  }
+  $('.clear-angles').onclick=()=>{cameraAngles=[];applyCameraPreview();renderCameraAngles();message('Camera angles reset to 1× framing.');};
   function previewOverlay(){
+    applyCameraPreview();
     const cue=cues.find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
     overlay.hidden=(!cue&&!logo)||!video.videoWidth;
     if(overlay.hidden)return;
@@ -113,26 +143,58 @@ export function setupEditor(state, video) {
   };
   $('.clear-brand').onclick=()=>{logo=null;$('.brand-logo').value='';previewOverlay();};
   $('.save-brand').onclick=()=>{try{localStorage.setItem('cutline-brand',JSON.stringify({color:$('.caption-color').value,logo:logo?.src}));message('Brand style saved for future clips.');}catch{message('Could not save this style.');}};
-  $('.transcribe').onclick=async()=>{
-    if(transcribing||!real())return;
-    if(cues.length&&!confirm('Replace these captions with generated captions?'))return;
+  async function runTranscribeAndVerify(skipConfirm = false){
+    if(transcribing||!real())return null;
+    if(!skipConfirm && cues.length&&!confirm('Replace these captions with generated captions?'))return null;
     const source=state.file;
     transcribing=true;summary();message('Preparing audio and loading the speech model…');
     const context=new AudioContext({sampleRate:16000});
     try{
       const buffer=await context.decodeAudioData(await source.arrayBuffer());
-      if(source!==state.file)return;
+      if(source!==state.file)return null;
       const samples=buffer.getChannelData(0).slice();
       worker=new Worker(new URL('./transcribe-worker.js',import.meta.url),{type:'module'});
       const response=await new Promise((resolve,reject)=>{
         worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('Caption model unavailable.'));
         worker.postMessage({samples,duration:buffer.duration},[samples.buffer]);
       });
-      if(source!==state.file)return;
+      if(source!==state.file)return null;
       if(response.error)throw Error(response.error);
-      cues=response.cues;renderCaptions();previewOverlay();message('Review the generated words and timing before exporting.');
-    }catch(error){if(source===state.file)message(error.message);}
+      const reelCues = splitIntoReelCues(response.cues, 5);
+      const verified = await verifyCaptionsWithGemini({
+        cues: reelCues,
+        niche: document.getElementById('niche')?.value || '',
+        goal: document.getElementById('goal')?.value || '',
+        seriesNotes: document.getElementById('canon-input')?.value || '',
+      });
+      cues = verified.cues;
+      if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
+      renderCaptions();previewOverlay();
+      const statusText = `Generated ${cues.length} Reel captions · Verified ${verified.appropriate ? 'appropriate' : 'with edits'} (${verified.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+      if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
+      message(statusText);
+      return verified;
+    }catch(error){if(source===state.file)message(error.message);return null;}
     finally{worker?.terminate();worker=null;transcribing=false;await context.close();summary();}
+  }
+  $('.transcribe').onclick=()=>runTranscribeAndVerify(false);
+  $('.verify-captions').onclick=async()=>{
+    if (!cues.length) {
+      if ($('.caption-verify-status')) $('.caption-verify-status').textContent = 'Add or generate captions first to verify them.';
+      return;
+    }
+    const verified = await verifyCaptionsWithGemini({
+      cues,
+      niche: document.getElementById('niche')?.value || '',
+      goal: document.getElementById('goal')?.value || '',
+      seriesNotes: document.getElementById('canon-input')?.value || '',
+    });
+    cues = verified.cues;
+    if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
+    renderCaptions();previewOverlay();
+    const statusText = `Verified ${cues.length} captions (${verified.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}) — ${verified.appropriate ? 'appropriate & synced' : 'needs review'}.`;
+    if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
+    message(statusText);
   };
   function renderCaptions() {
     const list = $('.caption-list');
@@ -829,7 +891,7 @@ export function setupEditor(state, video) {
       const audio=segments.map((s,i)=>`[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS${tempo}[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[outa]`;
       const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed});
       const base=['-i','input'];
-      let filter=exportFilter(segments,speed), output='outv';
+      let filter=exportFilter(segments,speed,cameraAngles,{width:video.videoWidth,height:video.videoHeight}), output='outv';
       let nextInputIndex = 1;
       if(burn){
         for(const [i,cue] of subtitles.entries()){
@@ -896,6 +958,106 @@ export function setupEditor(state, video) {
     } catch(error) {if(returnBytes)throw error;if(version===generation)message('Export failed: '+error.message)}
     finally {if(version===generation){ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;summary()}}
   };
+  async function applyStressTestEdit(directives = {}) {
+    const niche = document.getElementById('niche')?.value || '';
+    const goal = document.getElementById('goal')?.value || '';
+    const seriesNotes = document.getElementById('canon-input')?.value || '';
+    const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 18;
+
+    // 1. Clipping & pacing speed
+    let appliedCuts = 0;
+    if (cuts.length && directives.applyCuts !== false) {
+      appliedCuts = applyCutSuggestions(cuts, dur, directives.cutBudgetFraction || 0.25);
+    }
+    if ($('.speed') && directives.speed) {
+      $('.speed').value = String(directives.speed);
+      video.playbackRate = playbackSpeed();
+    }
+
+    // 2. Camera angles / punch-in framing
+    cameraAngles = Array.isArray(directives.cameraAngles)
+      ? directives.cameraAngles.map(a => ({...a}))
+      : [];
+    renderCameraAngles();
+    applyCameraPreview();
+
+    // 3. Music selection & mix levels
+    const presetId = directives.musicPresetId || 'tech-120';
+    const presetMeta = REEL_MUSIC_PRESETS.find(p => p.id === presetId) || REEL_MUSIC_PRESETS[0];
+    if ($('.voice-volume') && Number.isFinite(directives.voiceVolume)) {
+      $('.voice-volume').value = String(directives.voiceVolume);
+      if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(directives.voiceVolume * 100)}%`;
+    }
+    if ($('.music-volume') && Number.isFinite(directives.musicVolume)) {
+      $('.music-volume').value = String(directives.musicVolume);
+      if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(directives.musicVolume * 100)}%`;
+    }
+    try {
+      const wavBytes = await synthesizePresetFile(presetMeta.id, Math.max(8, Math.min(24, dur)));
+      const musicWav = new File([wavBytes], `${presetMeta.id}.wav`, {type: 'audio/wav'});
+      const matchingBtn = root.querySelector(`.music-presets button[data-preset="${presetMeta.id}"]`) || null;
+      setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`);
+    } catch {
+      // Offline/headless AudioContext fallback
+    }
+
+    // 4. Captions generation & appropriateness verification
+    let verified = null;
+    if (real() && state.audioStatus === 'audible' && !cues.length) {
+      verified = await runTranscribeAndVerify(true);
+    }
+    if (!cues.length) {
+      const hookText = goal ? goal.split(/\s+/).slice(0, 6).join(' ') : 'Watch this workflow fix';
+      const midTime = Number(Math.min(dur * 0.45, 4).toFixed(2));
+      const endTime = Number(Math.min(dur, midTime + 3.2).toFixed(2));
+      const seedCues = [
+        {start: 0.1, end: Math.min(2.8, dur), text: hookText},
+        ...(endTime > midTime + 0.5 ? [{start: midTime, end: endTime, text: 'Here is the key change'}] : []),
+      ];
+      verified = await verifyCaptionsWithGemini({cues: seedCues, niche, goal, seriesNotes});
+      cues = verified.cues;
+    } else if (!verified) {
+      verified = await verifyCaptionsWithGemini({cues, niche, goal, seriesNotes});
+      cues = verified.cues;
+    }
+    if ($('.caption-color') && directives.captionColor) $('.caption-color').value = directives.captionColor;
+    if ($('.burn')) $('.burn').checked = directives.burnCaptions !== false;
+    if (!$('.post-copy').value.trim()) {
+      $('.post-copy').value = verified?.postCopy || buildFallbackPostCopy({niche, goal, seriesNotes, cues});
+    }
+    renderCaptions();
+    previewOverlay();
+    render();
+    if (real()) $('.save-draft')?.click();
+
+    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${presetMeta.label} · ${cues.length} verified captions (${verified?.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+    if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
+    message(statusText);
+
+    return {
+      appliedCuts,
+      speed: playbackSpeed(),
+      musicLabel: presetMeta.label,
+      cameraAnglesCount: cameraAngles.length,
+      captionCount: cues.length,
+      verifiedBy: verified?.verifiedBy || 'local',
+      appropriate: verified?.appropriate !== false,
+    };
+  }
+
   refresh();
-  return {refresh, restoreDraft, encodePack:()=>encode(true,true), getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)})};
+  return {
+    refresh,
+    restoreDraft,
+    encodePack:()=>encode(true,true),
+    getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)}),
+    applyStressTestEdit,
+    getEditorSnapshot:()=>({
+      captionCount: cues.length,
+      hasMusic: Boolean(musicFile),
+      cameraAngleCount: cameraAngles.length,
+      appliedCutsCount: cuts.filter(c => c.enabled).length,
+      playbackSpeed: playbackSpeed(),
+    }),
+  };
 }

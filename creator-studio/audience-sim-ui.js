@@ -8,8 +8,10 @@ export function getAudienceSimReport() {
   return latestReport;
 }
 
-export function setupAudienceSim(state) {
+export function setupAudienceSim(state, editor = null) {
   const runBtn = document.getElementById('sim-run');
+  const autoEditBtn = document.getElementById('sim-auto-edit');
+  const autoStatusEl = document.getElementById('sim-auto-status');
   const countSelect = document.getElementById('sim-count');
   const statusEl = document.getElementById('sim-status');
   const canvas = document.getElementById('sim-canvas');
@@ -97,14 +99,28 @@ export function setupAudienceSim(state) {
       roundsList.append(li);
     }
 
+    const planBox = document.createElement('div');
+    planBox.className = 'small';
+    if (report.editDirectives) {
+      const d = report.editDirectives;
+      const planTitle = document.createElement('strong');
+      planTitle.textContent = 'Stress-test auto-edit plan: ';
+      const planBody = document.createElement('span');
+      planBody.textContent = `${Math.round(d.cutBudgetFraction * 100)}% cut budget · ${d.speed}× pace · ${d.musicPresetId} bed · ${d.cameraAngles.length} camera angles · verified captions`;
+      planBox.append(planTitle, planBody);
+    }
+
     const note = document.createElement('p');
     note.className = 'small muted';
     note.textContent = report.disclaimer;
-    reportHost.append(title, detail, metrics, roundsList, note);
+    reportHost.append(title, detail, metrics, roundsList, planBox, note);
   }
 
   function runSimulation() {
     clearTimeout(animTimer);
+    const snap = editor?.getEditorSnapshot?.() || {};
+    const formatSelect = document.getElementById('format-select');
+    const formatName = formatSelect?.selectedOptions?.[0]?.textContent || '';
     const report = simulateAudiencePropagation({
       duration: state.duration,
       opening: assessOpening(state),
@@ -112,6 +128,13 @@ export function setupAudienceSim(state) {
       audioStatus: state.audioStatus || 'unknown',
       niche: document.getElementById('niche')?.value || '',
       goal: document.getElementById('goal')?.value || '',
+      seriesNotes: document.getElementById('canon-input')?.value || '',
+      formatName,
+      captionCount: snap.captionCount || 0,
+      hasMusic: Boolean(snap.hasMusic),
+      cameraAngleCount: snap.cameraAngleCount || 0,
+      appliedCutsCount: snap.appliedCutsCount || 0,
+      playbackSpeed: snap.playbackSpeed || 1,
       count: Number(countSelect?.value || 100),
     });
     latestReport = report;
@@ -130,6 +153,28 @@ export function setupAudienceSim(state) {
       }
     }
     stepRound();
+    return report;
+  }
+
+  if (autoEditBtn) {
+    autoEditBtn.onclick = async () => {
+      if (!editor?.applyStressTestEdit) return;
+      autoEditBtn.disabled = true;
+      const before = latestReport || runSimulation();
+      const beforeHold = before.holdPct;
+      if (autoStatusEl) autoStatusEl.textContent = `Applying full edit from ${before.population}-persona stress test (cuts, speed, music, camera angles, verified captions)…`;
+      try {
+        const result = await editor.applyStressTestEdit(before.editDirectives);
+        const after = runSimulation();
+        if (autoStatusEl) {
+          autoStatusEl.textContent = `Automated edit complete: ${result.appliedCuts} cuts · ${result.speed}× · ${result.cameraAnglesCount} camera angles · ${result.musicLabel} · ${result.captionCount} verified captions (${result.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}). 3s hold: ${beforeHold}% → ${after.holdPct}%.`;
+        }
+      } catch (err) {
+        if (autoStatusEl) autoStatusEl.textContent = `Auto-edit failed: ${err?.message || 'Unexpected error'}`;
+      } finally {
+        autoEditBtn.disabled = false;
+      }
+    };
   }
 
   function inspectAt(clientX, clientY, askDirector = false) {

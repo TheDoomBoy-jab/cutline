@@ -24,7 +24,7 @@ setupHistory(state,$);
 setupLearning();
 setupProject($);
 const editor=setupEditor(state,video);
-setupAudienceSim(state);
+setupAudienceSim(state,editor);
 setupBatchReview(file => {
   if (state.analyzing || $('#video-file').disabled) return false;
   loadVideo(file);

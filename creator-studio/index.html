@@ -166,12 +166,14 @@
     <section class="stage" id="cover"><div class="section-title"><div><p class="eyebrow">04 / COVER</p><h2>Check the first impression</h2></div><button id="capture" class="button" disabled>Grab current frame</button></div><div class="grid"><div class="panel"><label for="cover-file">Or load a cover image</label><input id="cover-file" type="file" accept="image/*"><label for="cover-title">Cover title</label><input id="cover-title" maxlength="45" value="The 10-second fix"><p class="small muted">Preview crops and interface placement; no performance claims.</p></div><div class="panel crop-grid"><div><h3>9:16 Reel</h3><canvas id="reel-canvas" width="270" height="480"></canvas></div><div><h3>3:4 Grid</h3><canvas id="grid-canvas" width="270" height="360"></canvas></div><div><h3>1:1 Square</h3><canvas id="square-canvas" width="270" height="270"></canvas></div></div></div></section>
     <section class="stage" id="audience-sim">
       <div class="section-title">
-        <div><p class="eyebrow">05 / AUDIENCE SIMULATOR</p><h2>Stress-test against 100 AI personas</h2></div>
+        <div><p class="eyebrow">05 / AUDIENCE SIMULATOR</p><h2>Stress-test against AI personas</h2></div>
         <div class="edit-actions">
-          <label>Population <select id="sim-count"><option value="100" selected>100 personas</option><option value="150">150 personas</option><option value="200">200 personas</option></select></label>
+          <label>Population <select id="sim-count"><option value="100" selected>100 personas</option><option value="200">200 personas</option><option value="500">500 personas</option><option value="1000">1000 personas</option></select></label>
           <button id="sim-run" class="button primary" type="button">Run simulation</button>
+          <button id="sim-auto-edit" class="button" type="button">Automate full edit</button>
         </div>
       </div>
+      <p id="sim-auto-status" class="small muted" role="status"></p>
       <div class="grid">
         <div class="panel">
           <h3>02 / Network propagation</h3>
