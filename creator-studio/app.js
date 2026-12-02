@@ -12,6 +12,7 @@ import {setupHistory} from './history-ui.js';
 import {setupProject} from './project.js';
 import {readEditorialState} from './editorial-state.js';
 import {getReceipts} from './receipts.js';
+import {buildLlmExportMarkdown} from './llm-export.js';
 const $=s=>document.querySelector(s);
 const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
 export function getEditorialState(){return readEditorialState({niche:$('#niche').value,goal:$('#goal').value,canon:$('#canon-input').value,shareCanon:$('#share-canon').checked,title:$('#cover-title').value,cover:state.cover?{width:state.cover.width,height:state.cover.height}:null,safeInset:Number($('#inset').value)})}
@@ -92,6 +93,48 @@ historyDetails.append(historyLabel);
 $('#history').before(historyDetails);
 historyDetails.append($('#history'));
 $('#export').addEventListener('click',event=>{event.stopImmediatePropagation();const createdAt=new Date().toISOString();const editPlan=editor.getPlan();const opening=assessOpening(state);const report={schema:'cutline-preflight/v0.5',editPlan,createdAt,opening,telemetry:summarizeTelemetry(state),pacingStyle:classifyPacingStyle(state),provenance:state.provenance,learningRecord:state.file&&opening?createOutcomeRecord({sourceId:state.file.name+':'+state.file.size,analyzedAt:createdAt,editPlan,opening}):null,editorial:getEditorialState(),timeline:getAgentTimelineState(),pattern:patterns.find(p=>p.id===$('#format-select').value),privacy:{receipts:getReceipts(),videoUploaded:false,peerRequestsApproved:getReceipts().filter(r=>r.decision==='allow').length}};const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='cutline-preflight.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},true);
+function collectLlmExportMarkdown(){
+  const accountReels=[...document.querySelectorAll('#account-reels-grid .account-reel-card, #account-reels-grid > article')].map(card=>({
+    title:card.querySelector('h3,h4')?.textContent||'',
+    meta:card.querySelector('.account-reel-meta, p')?.textContent||'',
+    metrics:[...card.querySelectorAll('dl div')].map(d=>`${d.querySelector('dt')?.textContent||''}: ${d.querySelector('dd')?.textContent||''}`).join(', '),
+  }));
+  const liveResult=$('#live-insights-result');
+  const liveInsight=liveResult&&!liveResult.hidden?{
+    caption:$('#live-insights-title')?.textContent||'',
+    metrics:Object.fromEntries([...liveResult.querySelectorAll('[data-metric]')].map(n=>[n.dataset.metric,n.textContent])),
+  }:null;
+  return buildLlmExportMarkdown({
+    studioName:$('#studio-name')?.textContent||'',
+    editorial:getEditorialState(),
+    timeline:getAgentTimelineState(),
+    opening:assessOpening(state),
+    editPlan:editor.getPlan(),
+    pattern:patterns.find(p=>p.id===$('#format-select').value),
+    verdict:{headline:$('#verdict-headline')?.textContent||'',summary:$('#verdict-summary')?.textContent||''},
+    historySummary:$('#history-result')?.textContent||'',
+    accountReels,
+    liveInsight,
+  });
+}
+$('#export-llm-copy')?.addEventListener('click',async()=>{
+  const button=$('#export-llm-copy');
+  const markdown=collectLlmExportMarkdown();
+  try{
+    await navigator.clipboard.writeText(markdown);
+    button.textContent='Copied for LLM!';
+    setTimeout(()=>{button.textContent='Copy for Codex / LLM';},2000);
+  }catch{
+    const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download='cutline-llm-brief.md';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+});
+$('#export-llm-md')?.addEventListener('click',()=>{
+  const url=URL.createObjectURL(new Blob([collectLlmExportMarkdown()],{type:'text/markdown;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='cutline-llm-brief.md';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 function setStatus(message){status.textContent=message}
 function formatTime(seconds){const m=Math.floor(seconds/60),s=(seconds%60).toFixed(1).padStart(4,'0');return `${m}:${s}`}
 const stageButtons = document.querySelectorAll('[data-stage]');
