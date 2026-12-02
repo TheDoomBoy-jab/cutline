@@ -236,13 +236,13 @@ export function simulateAudiencePropagation({
   const sharePct = Math.round((shared / denom) * 100);
   const savePct = Math.round((saved / denom) * 100);
 
-  let classification = 'Niche hit.';
+  let classification = 'Mixed response in this simulation.';
   let verdictDetail = 'Solid in-niche engagement; tighten static stretches to break out to cold scrollers.';
   if (holdPct >= 70 && sharePct >= 10) {
-    classification = 'Breakout candidate.';
+    classification = 'Strong response in this simulation.';
     verdictDetail = 'Strong 3-second hold and multi-round share propagation across both niche peers and cold scrollers.';
   } else if (holdPct < 52) {
-    classification = 'Early drop risk.';
+    classification = 'Early drop in this simulation.';
     verdictDetail = initialSilence > 0.4
       ? `Simulated cold scrollers dropped during the ${initialSilence.toFixed(1)}s opening lead-in. Trim the start before posting.`
       : 'Simulated cold scrollers dropped early; lead with a visual payoff or faster first cut.';
@@ -312,6 +312,6 @@ export function simulateAudiencePropagation({
     edges,
     personas,
     editDirectives,
-    disclaimer: 'Illustrative MiroFish-style multi-round heuristic stress-test grounded in your video’s measured signals—not a live Instagram guarantee.',
+    disclaimer: 'Illustration based on assumed viewer behaviors and simple rules. These numbers are not calibrated predictions of Instagram performance or real audience reactions.',
   };
 }

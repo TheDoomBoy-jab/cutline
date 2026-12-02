@@ -25,7 +25,7 @@ test('simulateAudiencePropagation models 100 personas grounded in measured signa
   assert.ok(tight.editDirectives);
   assert.ok(tight.editDirectives.cameraAngles.length >= 2);
   assert.ok(tight.holdPct > slow.holdPct, 'tight opening should hold more simulated personas than slow opening');
-  assert.match(tight.disclaimer, /not a live Instagram guarantee/i);
+  assert.match(tight.disclaimer, /not calibrated predictions/i);
 });
 
 test('simulateAudiencePropagation scales to 1000 personas and reflects auto-edit context', () => {

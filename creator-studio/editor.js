@@ -740,7 +740,10 @@ export function setupEditor(state, video) {
   document.getElementById('player-toggle')?.addEventListener('click', () => {
     if (!real()) return;
     if (!video.paused) { stop(); updatePlayerBar(); return; }
-    preview('Playing edited timeline.', video.currentTime || 0);
+    const segments = retainedSegments(state.duration, cuts);
+    const lastEnd = segments.at(-1)?.end ?? 0;
+    const start = video.ended || video.currentTime >= lastEnd - 0.05 ? 0 : video.currentTime;
+    preview('Playing edited timeline.', start);
   });
   document.getElementById('player-seek')?.addEventListener('input', event => {
     if (!real()) return;

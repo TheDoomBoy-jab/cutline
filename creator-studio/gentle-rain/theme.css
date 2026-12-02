@@ -651,3 +651,15 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
   #studio .poster .hero-copy { max-width:100%; }
 }
 @media(prefers-reduced-motion:reduce) { #studio #poster-title.water-ready { color:var(--white); } }
+
+/* Studio controls and reading surfaces */
+#studio .panel { min-width:0; }
+#studio .panel p, #studio .panel li { max-width:68ch; line-height:1.55; }
+#studio .custom-player-bar { width:min(100%, 340px); margin: .75rem auto 1rem; padding:.55rem .7rem; border-radius:999px; background:#32230c; box-shadow:0 5px 14px rgba(50,35,12,.18); }
+#studio .custom-player-bar input { accent-color:#fd7024; }
+#studio .custom-player-bar button { min-height:42px; padding:.45rem 1rem; }
+#studio .video-wrap { box-shadow:0 12px 28px rgba(50,35,12,.2); }
+#studio .studio-disclosure > summary { padding:.8rem .25rem; text-underline-offset:.2em; }
+#studio input:not([type=range]):not([type=checkbox]):not([type=radio]), #studio textarea, #studio select { max-width:100%; }
+#studio :focus-visible { outline:3px solid #32230c; outline-offset:3px; }
+@media(max-width:600px) { #studio .custom-player-bar { width:100%; gap:.5rem; } #studio .custom-player-bar .player-time { font-size:.75rem; } }
