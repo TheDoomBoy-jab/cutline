@@ -225,7 +225,7 @@ document.querySelectorAll('[data-rain-target]').forEach(link => {
   });
 });
 const tags = document.querySelectorAll('#page3 .text-tag');
-document.querySelector('#page3').addEventListener('pointermove', event => {
+document.querySelector('#page3')?.addEventListener('pointermove', event => {
   if (reduced.matches || event.pointerType !== 'mouse') return;
   const rect = event.currentTarget.getBoundingClientRect();
   tags.forEach(tag => {
@@ -234,7 +234,7 @@ document.querySelector('#page3').addEventListener('pointermove', event => {
       ((event.clientY - rect.top - rect.height / 2) * depth / 60) + 'px';
   });
 });
-document.querySelector('#page3').addEventListener('pointerleave', () => tags.forEach(tag => tag.style.translate = '0 0'));
+document.querySelector('#page3')?.addEventListener('pointerleave', () => tags.forEach(tag => tag.style.translate = '0 0'));
 const chapters = document.querySelectorAll('#rain-experience .text-container');
 const chapterObserver = new IntersectionObserver(entries => {
   if (reduced.matches) return;

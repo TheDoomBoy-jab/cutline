@@ -18,27 +18,111 @@
   <link rel="stylesheet" href="gentle-rain/theme.css">
 </head>
 <body>
-  <main id="sign-in" class="sign-in" aria-labelledby="sign-in-heading">
-    <div class="sign-in-art" aria-hidden="true"></div>
-    <section class="sign-in-card">
-      <p class="eyebrow">Cutline</p>
-      <h1 id="sign-in-heading">Sign in to your studio</h1>
-      <p>Edit your Reels, track how they perform, and find ideas for your next cut.</p>
-      <p id="auth-explanation">Use the same provider you used before. Your first successful sign-in creates your account.</p>
-      <button id="auth-mode" class="button" type="button" hidden>New to Cutline? Create an account</button>
-      <p id="auth-provider-note" class="small"></p>
-      <p id="sign-in-status" role="status">Checking your sign-in…</p>
-        <div id="vault-login" class="instagram-actions" hidden>
-          <button class="button" type="button" data-provider="google" hidden>Sign in with Google</button>
-          <button class="button" type="button" data-provider="github" hidden>Sign in with GitHub</button>
+  <div id="sign-in">
+    <div id="rain-experience">
+      <section id="page1">
+        <nav aria-label="Welcome navigation">
+          <div id="logo">cutline</div>
+          <div id="nav-links">
+            <a href="#page2">What's inside</a>
+            <a href="#sign-in-card-wrap">Sign in</a>
+          </div>
+          <div id="btn-right">
+            <a class="rain-pill" href="#sign-in-card-wrap">Open studio</a>
+          </div>
+        </nav>
+        <div id="hero">
+          <div id="big-txt">
+            <h1 class="rain-wordmark">cutline</h1><canvas id="threeCanvas" aria-hidden="true"></canvas>
+          </div>
+          <div id="bottom">
+            <p>Find the moments to cut before your Reel goes live.</p>
+            <div id="buttons">
+              <a class="rain-pill" href="#sign-in-card-wrap">Sign in to studio</a>
+              <a href="#page2">See Cutline inside</a>
+            </div>
+          </div>
         </div>
-      <a id="instagram-sign-in" class="button primary" href="/api/instagram/start" hidden>Continue with Instagram</a>
-      <p id="instagram-sign-in-note" class="small" role="status"></p>
-      <div id="sign-in-mfa"></div>
-      <button id="auth-cancel" class="button" type="button" hidden>Use another account</button>
-      <button class="button" id="sign-in-retry" type="button" hidden>Try again</button>
-    </section>
-  </main>
+      </section>
+      <main id="sign-in-card-wrap" class="sign-in" aria-labelledby="sign-in-heading">
+        <div class="sign-in-art" aria-hidden="true"></div>
+        <section class="sign-in-card">
+          <p class="eyebrow">Cutline</p>
+          <h1 id="sign-in-heading">Sign in to your studio</h1>
+          <p>Edit your Reels, track how they perform, and find ideas for your next cut.</p>
+          <p id="auth-explanation">Use the same provider you used before. Your first successful sign-in creates your account.</p>
+          <button id="auth-mode" class="button" type="button" hidden>New to Cutline? Create an account</button>
+          <p id="auth-provider-note" class="small"></p>
+          <p id="sign-in-status" role="status">Checking your sign-in…</p>
+            <div id="vault-login" class="instagram-actions" hidden>
+              <button class="button" type="button" data-provider="google" hidden>Sign in with Google</button>
+              <button class="button" type="button" data-provider="github" hidden>Sign in with GitHub</button>
+            </div>
+          <a id="instagram-sign-in" class="button primary" href="/api/instagram/start" hidden>Continue with Instagram</a>
+          <p id="instagram-sign-in-note" class="small" role="status"></p>
+          <div id="sign-in-mfa"></div>
+          <button id="auth-cancel" class="button" type="button" hidden>Use another account</button>
+          <button class="button" id="sign-in-retry" type="button" hidden>Try again</button>
+        </section>
+      </main>
+      <section id="page2">
+        <div id="page-container">
+          <div class="page-wrapper">
+            <div class="nav-part nav-part1"><h3>Review</h3></div>
+            <div class="main-part main-part1">
+              <div class="text-container text-container1">
+                <div class="left-part">
+                  <h1>Review</h1>
+                  <p>Review your opening, pacing, and pauses before your Reel goes live.</p>
+                </div>
+                <a class="rain-chapter-link" href="#sign-in-card-wrap">Sign in to review</a>
+                <div class="right-part"><img src="art/preview-review.png" alt="Cutline timeline and editorial review screenshot"></div>
+              </div>
+            </div>
+          </div>
+          <div class="page-wrapper">
+            <div class="nav-part nav-part2"><h3>Shape</h3></div>
+            <div class="main-part main-part2">
+              <div class="text-container text-container2">
+                <div class="left-part">
+                  <h1>Shape</h1>
+                  <p>Build a story structure and keep track of your series notes.</p>
+                </div>
+                <a class="rain-chapter-link" href="#sign-in-card-wrap">Sign in to shape</a>
+                <div class="right-part"><img src="art/preview-shape.png" alt="Cutline story structure screenshot"></div>
+              </div>
+            </div>
+          </div>
+          <div class="page-wrapper">
+            <div class="nav-part nav-part3"><h3>Publish</h3></div>
+            <div class="main-part main-part3">
+              <div class="text-container text-container3">
+                <div class="left-part">
+                  <h1>Publish</h1>
+                  <p>Check your cover and export the edit you choose.</p>
+                </div>
+                <a class="rain-chapter-link" href="#sign-in-card-wrap">Sign in to publish</a>
+                <div class="right-part"><img src="art/preview-publish.png" alt="Cutline cover lab screenshot"></div>
+              </div>
+            </div>
+          </div>
+          <div class="page-wrapper">
+            <div class="nav-part nav-part4"><h3>Learn</h3></div>
+            <div class="main-part main-part4">
+              <div class="text-container text-container4">
+                <div class="left-part">
+                  <h1>Learn</h1>
+                  <p>Track your published Reels and compare public examples.</p>
+                </div>
+                <a class="rain-chapter-link" href="#sign-in-card-wrap">Sign in for insights</a>
+                <div class="right-part"><img src="art/preview-learn.png" alt="Cutline live Reel insights screenshot"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
   <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
@@ -216,4 +300,4 @@
     </section>
     <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON, or as a Markdown brief for Codex / your LLM.</p></div><div class="instagram-actions"><button id="export" class="button primary">Export report</button><button id="export-llm-copy" class="button" type="button">Copy for Codex / LLM</button><button id="export-llm-md" class="button" type="button">Download LLM brief (.md)</button></div></footer>
   </main></div><script type="module" src="app.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
-<script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script><script type="module" src="account-reels.js"></script></body></html>
+<script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script><script type="module" src="account-reels.js"></script><script defer src="gentle-rain/vendor/three.min.js"></script><script type="module" src="gentle-rain/motion.js"></script></body></html>
