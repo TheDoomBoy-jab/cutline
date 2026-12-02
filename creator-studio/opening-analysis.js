@@ -14,5 +14,5 @@ export function assessOpening({audio, frames, duration}) {
   ];
   if (!audio || (audio.status && audio.status !== 'audible')) signals.splice(0, 2);
   const concerns = [openingSilence >= .5, firstCut === null && averageMotion !== null && averageMotion < 5].filter(Boolean).length;
-  return {windowSeconds:horizon, assessment:concerns === 0 ? 'No measured opening concerns' : concerns === 1 ? 'One opening concern to review' : 'Several opening concerns to review', signals, predictionAvailable:false};
+  return {initialSilenceSeconds:audio?.status === "audible" ? Math.min(openingSilence,horizon) : null, averageMotion, windowSeconds:horizon, assessment:concerns === 0 ? 'No measured opening concerns' : concerns === 1 ? 'One opening concern to review' : 'Several opening concerns to review', signals, predictionAvailable:false};
 }

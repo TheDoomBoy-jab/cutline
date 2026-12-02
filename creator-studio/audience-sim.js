@@ -45,11 +45,13 @@ export function simulateAudiencePropagation({
   playbackSpeed = 1,
   count = 100,
 } = {}) {
-  const safeCount = Math.max(20, Math.min(1000, Number(count) || 100));
+  const safeCount = Math.max(20, Math.min(1000, Math.floor(Number(count)) || 100));
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 18;
-  const initialSilence = Number.isFinite(opening?.initialSilenceSeconds) ? opening.initialSilenceSeconds : 0.6;
-  const cutsPer10 = Number.isFinite(telemetry?.cutsPer10Seconds) ? telemetry.cutsPer10Seconds : 2.5;
-  const longestStatic = Number.isFinite(telemetry?.longestStaticSeconds) ? telemetry.longestStaticSeconds : 3.5;
+  const initialSilence = Number.isFinite(opening?.initialSilenceSeconds) ? opening.initialSilenceSeconds : 0;
+  const cadence = telemetry?.cutsPer10s ?? telemetry?.cutsPer10Seconds;
+  const cutsPer10 = Number.isFinite(cadence) ? cadence : 2.5;
+  const longestShot = telemetry?.maxStaticSeconds ?? telemetry?.longestStaticSeconds;
+  const longestStatic = Number.isFinite(longestShot) ? longestShot : 3.5;
 
   const captionBoost = captionCount > 0 ? 0.08 : 0;
   const musicBoost = hasMusic ? 0.06 : 0;
@@ -62,7 +64,7 @@ export function simulateAudiencePropagation({
     0.68
     - Math.max(0, initialSilence - 0.2) * 0.28
     + (cutsPer10 >= 3.5 ? 0.1 : cutsPer10 < 1.5 ? -0.1 : 0)
-    + (audioStatus === 'audible' ? 0.07 : -0.07)
+    + (audioStatus === 'audible' ? 0.07 : 0)
     + captionBoost
     + (cameraAngleCount > 0 ? 0.04 : 0)
     + cutBoost * 0.5,
@@ -157,7 +159,12 @@ export function simulateAudiencePropagation({
     p.reachedRound = round;
     p.referredBy = referrerName;
     const socialBoost = referrerName ? 0.08 : 0;
-    const pHold = clamp(hookScore + p.patienceBias + socialBoost + (rand() - 0.5) * 0.2);
+    const muted = p.id % 2 === 0;
+    p.listening = muted ? 'Sound off' : 'Sound on';
+    const visualOpening = Number.isFinite(opening?.averageMotion) ? clamp(opening.averageMotion / 20) : 0.5;
+    const viewingAdjustment = muted ? (visualOpening - 0.5) * 0.24 + (captionCount ? 0.08 : 0) : 0;
+    const readingPenalty = p.role === 'Niche peer' && cutsPer10 * playbackSpeed > 6 ? 0.12 : 0;
+    const pHold = clamp(hookScore + viewingAdjustment - readingPenalty + p.patienceBias + socialBoost + (rand() - 0.5) * 0.2);
     p.held3s = rand() < pHold;
     p.watched = p.held3s && rand() < clamp(retentionScore + p.patienceBias * 0.6 + (rand() - 0.5) * 0.18);
     p.shared = p.watched && rand() < clamp(shareBase + p.shareBias * 0.35 + (p.influence >= 4 ? 0.05 : 0));
@@ -165,10 +172,10 @@ export function simulateAudiencePropagation({
 
     if (p.shared) {
       p.reaction = 'Watched & shared to peers';
-      p.why = `Strong payoff in ${niche || 'this niche'} + ${cutsPer10.toFixed(1)} cuts/10s kept attention through the end.`;
+      p.why = `This viewer reached the end and shared in the simulation. The clip averaged ${cutsPer10.toFixed(1)} cuts per 10 seconds.`;
     } else if (p.saved) {
       p.reaction = 'Saved for reference';
-      p.why = 'Useful structure/demo worth revisiting later.';
+      p.why = 'The simulated viewer saved the clip under this scenario’s assumptions.';
     } else if (p.watched) {
       p.reaction = 'Watched to payoff';
       p.why = 'Held attention through the full clip without sharing.';
@@ -290,7 +297,7 @@ export function simulateAudiencePropagation({
     speed: recommendedSpeed,
     musicPresetId,
     musicReason,
-    voiceVolume: audioStatus === 'audible' ? 1 : 0,
+    voiceVolume: audioStatus === 'no-track' ? 0 : 1,
     musicVolume: audioStatus === 'audible' ? 0.25 : 0.55,
     cameraAngles,
     captionColor: holdPct < 60 ? '#ffe66d' : '#ffffff',

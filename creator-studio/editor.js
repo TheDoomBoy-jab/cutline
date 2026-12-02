@@ -1133,7 +1133,25 @@ export function setupEditor(state, video) {
     } catch(error) {if(returnBytes)throw error;if(version===generation)message('Export failed: '+error.message)}
     finally {if(version===generation){ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;summary()}}
   };
+  function trimQuietPauses(directives = {}) {
+    if (!real() || exporting) return null;
+    const selected = state.audioStatus === 'audible' ? selectQuietCuts({
+      cuts, duration:state.duration, silent:state.audio?.silent || [], frames:state.frames,
+      removalFraction:directives.cutBudgetFraction, protectedRanges:getProtectedRanges(),
+    }) : [];
+    if (selected.length) {
+      recordHistory('Trim quiet pauses');
+      stop();
+      for (const index of selected) cuts[index].enabled = true;
+      render();
+    }
+    const removed = selected.reduce((sum,index)=>sum + cuts[index].end - cuts[index].start,0);
+    return {appliedCuts:selected.length, removed};
+
+  }
+
   async function applyStressTestEdit(directives = {}) {
+    if (!real() || exporting) return null;
     recordHistory('Automate full edit');
     const source = state.file;
     let revision = editRevision;
@@ -1144,12 +1162,12 @@ export function setupEditor(state, video) {
 
     // 1. Captions generation & appropriateness verification FIRST so spoken speech is protected from auto-cuts
     let verified = null;
-    if (real() && state.audioStatus === 'audible' && !cues.length) {
+    if (directives.generateCaptions && real() && state.audioStatus === 'audible' && !cues.length) {
       verified = await runTranscribeAndVerify(true);
       if (source !== state.file || !verified) return null;
       revision = editRevision;
     }
-    if (cues.length && !verified) {
+    if (directives.generateCaptions && cues.length && !verified) {
       verified = await verifyCaptionsWithGemini({cues, niche, goal, seriesNotes});
       if (source !== state.file || revision !== editRevision) return null;
       cues = verified.cues;
@@ -1163,7 +1181,9 @@ export function setupEditor(state, video) {
     // 2. Clipping & pacing speed (respecting protected spoken captions & keep-phrases!)
     let appliedCuts = 0;
     if (cuts.length && directives.applyCuts !== false) {
-      appliedCuts = applyCutSuggestions(cuts, dur, directives.cutBudgetFraction || 0.25, getProtectedRanges());
+      const selected = state.audioStatus === 'audible' ? selectQuietCuts({cuts, duration:dur, silent:state.audio?.silent || [], frames:state.frames, removalFraction:directives.cutBudgetFraction || 0.25, protectedRanges:getProtectedRanges()}) : [];
+      for (const index of selected) cuts[index].enabled = true;
+      appliedCuts = selected.length;
     }
     if ($('.speed') && directives.speed) {
       $('.speed').value = String(directives.speed);
@@ -1220,6 +1240,7 @@ export function setupEditor(state, video) {
 
   refresh();
   return {
+    trimQuietPauses,
     refresh,
     restoreDraft,
     encodePack:()=>encode(true,true),

@@ -60,3 +60,14 @@ test('simulateAudiencePropagation scales to 1000 personas and reflects auto-edit
   assert.ok(edited.holdPct >= baseline.holdPct);
   assert.equal(edited.editDirectives.musicPresetId, 'suspense-110');
 });
+
+test('studio telemetry drives the scenario and preserves an unverified audio track', () => {
+  const run = cadence => simulateAudiencePropagation({
+    duration:20, count:40.5, telemetry:{cutsPer10s:cadence,maxStaticSeconds:4},
+  });
+  const slow = run(1);
+  assert.equal(slow.population,40);
+  assert.equal(slow.editDirectives.voiceVolume,1);
+  assert.ok(slow.editDirectives.speed > run(5).editDirectives.speed);
+  assert.deepEqual(new Set(slow.personas.filter(p=>p.reachedRound !== null).map(p=>p.listening)),new Set(['Sound on','Sound off']));
+});

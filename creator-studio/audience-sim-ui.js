@@ -105,16 +105,29 @@ export function setupAudienceSim(state, editor = null) {
     if (report.editDirectives) {
       const d = report.editDirectives;
       const planTitle = document.createElement('strong');
-      planTitle.textContent = 'Stress-test auto-edit plan: ';
+      planTitle.textContent = 'Suggested edit: ';
       const planBody = document.createElement('span');
-      planBody.textContent = `${Math.round(d.cutBudgetFraction * 100)}% cut budget · ${d.speed}× pace · ${d.musicPresetId} bed · ${d.cameraAngles.length} camera angles · verified captions`;
+      planBody.textContent = `Check quiet pauses for low motion and protect captioned speech. Removal limit: ${Math.round(d.cutBudgetFraction * 100)}% of the clip.`;
+
       planBox.append(planTitle, planBody);
     }
 
     const note = document.createElement('p');
     note.className = 'small muted';
     note.textContent = report.disclaimer;
-    reportHost.append(title, detail, metrics, roundsList, planBox, note);
+    const breakdown = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Compare simulated viewers';
+    breakdown.append(summary);
+    for (const mode of ['Sound off', 'Sound on']) {
+      const group = report.personas.filter(person => person.listening === mode);
+      const held = group.filter(person => person.held3s).length;
+      const row = document.createElement('p');
+      row.textContent = mode + ': ' + held + ' of ' + group.length + ' simulated viewers stayed through the opening.';
+      breakdown.append(row);
+    }
+    breakdown.append(metrics, roundsList);
+    reportHost.append(title, detail, planBox, note, breakdown);
   }
 
   function runSimulation() {
@@ -161,15 +174,14 @@ export function setupAudienceSim(state, editor = null) {
     autoEditBtn.onclick = async () => {
       if (!editor?.applyStressTestEdit) return;
       autoEditBtn.disabled = true;
-      const before = latestReport || runSimulation();
-      const beforeHold = before.holdPct;
-      if (autoStatusEl) autoStatusEl.textContent = `Applying full edit from ${before.population}-persona stress test (cuts, speed, music, camera angles, verified captions)…`;
+      const before = runSimulation();
+
+      if (autoStatusEl) autoStatusEl.textContent = `Checking the current edit for quiet pauses…`;
       try {
-        const result = await editor.applyStressTestEdit(before.editDirectives);
-        const after = runSimulation();
-        if (autoStatusEl) {
-          autoStatusEl.textContent = `Automated edit complete: ${result.appliedCuts} cuts · ${result.speed}× · ${result.cameraAnglesCount} camera angles · ${result.musicLabel} · ${result.captionCount} verified captions (${result.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}). 3s hold: ${beforeHold}% → ${after.holdPct}%.`;
-        }
+        const result = await editor.trimQuietPauses(before.editDirectives);
+        if (autoStatusEl) autoStatusEl.textContent = !result ? 'Load and review your own video first.' :
+          result.appliedCuts ? `Trimmed ${result.appliedCuts} quiet pauses. Preview the edit or undo it in one step.` :
+          'No new pauses met the sound, motion and speech checks. Your edit is unchanged.';
         if (undoEditBtn) undoEditBtn.disabled = !editor?.canUndo?.();
       } catch (err) {
         if (autoStatusEl) autoStatusEl.textContent = `Auto-edit failed: ${err?.message || 'Unexpected error'}`;
@@ -178,6 +190,21 @@ export function setupAudienceSim(state, editor = null) {
       }
     };
   }
+  const fullEdit = document.getElementById('sim-full-edit');
+  fullEdit.onclick = async () => {
+    fullEdit.disabled = true;
+    autoEditBtn.disabled = true;
+    autoStatusEl.textContent = 'Preparing captions, pacing, framing and sound…';
+    try {
+      const result = await editor.applyStressTestEdit({...runSimulation().editDirectives, generateCaptions:document.getElementById('sim-generate-captions').checked});
+      autoStatusEl.textContent = result ? `Preview your full edit: ${result.appliedCuts} new cuts, ${result.cameraAnglesCount} camera angles and ${result.captionCount} captions.` : 'Load and review your video, then retry if the edit was interrupted.';
+    } catch {
+      autoStatusEl.textContent = 'The full edit could not finish. Review the timeline before retrying.';
+    } finally {
+      fullEdit.disabled = false;
+      autoEditBtn.disabled = false;
+    }
+  };
   if (undoEditBtn) {
     document.addEventListener('cutline-history-updated', ({detail}) => {
       undoEditBtn.disabled = !detail?.canUndo;
@@ -206,7 +233,7 @@ export function setupAudienceSim(state, editor = null) {
     if (closest) {
       const roundTag = closest.reachedRound ? `Round ${closest.reachedRound}` : 'Unreached';
       const via = closest.referredBy ? ` via ${closest.referredBy}` : '';
-      inspector.textContent = `${closest.name} (${closest.role}, ${roundTag}${via}) — ${closest.reaction}. ${closest.why}`;
+      inspector.textContent = `${closest.name} (${closest.role}, ${closest.listening || 'unreached'}, ${roundTag}${via}) — ${closest.reaction}. ${closest.why}`;
       if (askDirector) {
         const chatInput = document.getElementById('ns-input');
         if (chatInput) {
