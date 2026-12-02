@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildMusicBrief, extractTrendingSounds} from '../creator-studio/music-advisor.js';
+
+test('buildMusicBrief matches BPM and volume to pacing and voiceover status', () => {
+  const voiceFast = buildMusicBrief({niche: 'Developer education', pacingStyle: 'fast', cutsPer10Seconds: 5.2, audioStatus: 'audible'});
+  assert.equal(voiceFast.bpmRange, '125–145 BPM');
+  assert.equal(voiceFast.recommendedMusicVolume, 0.18);
+  assert.match(voiceFast.role, /12–20%/);
+
+  const silentSlow = buildMusicBrief({niche: 'Travel aesthetic', pacingStyle: 'slow', cutsPer10Seconds: 1.0, audioStatus: 'no-track'});
+  assert.equal(silentSlow.bpmRange, '75–98 BPM');
+  assert.equal(silentSlow.recommendedMusicVolume, 0.75);
+});
+
+test('extractTrendingSounds ranks extracted Reel audio by views', () => {
+  const sounds = extractTrendingSounds([
+    {url: 'https://www.instagram.com/reel/A/', views: 1000, audio: {title: 'Track A', artist: 'Artist 1'}},
+    {url: 'https://www.instagram.com/reel/B/', views: 50000, audio: {title: 'Track B', artist: 'Artist 2'}},
+    {url: 'https://www.instagram.com/reel/C/', views: 2000, audio: null},
+  ]);
+  assert.equal(sounds.length, 2);
+  assert.equal(sounds[0].title, 'Track B');
+});

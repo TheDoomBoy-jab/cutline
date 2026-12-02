@@ -29,6 +29,10 @@ export default async function handler(req, res) {
     for (const item of payload.data.items.slice(0,12)) {
       const code = instagramCode(item?.url);
       if (item?.type !== 'reel' || !code || reels.has(code)) continue;
+      const rawAudio = item.audio || item.music || item.sound || null;
+      const audioTitle = typeof rawAudio?.title === 'string' ? rawAudio.title.slice(0, 140) : '';
+      const audioArtist = typeof rawAudio?.artist === 'string' ? rawAudio.artist.slice(0, 80) : '';
+      const audioId = typeof rawAudio?.audio_id === 'string' && /^\d{4,32}$/.test(rawAudio.audio_id) ? rawAudio.audio_id : '';
       reels.set(code,{
         url:'https://www.instagram.com/reel/' + code + '/',
         caption:typeof item.caption === 'string' ? item.caption.slice(0,500) : '',
@@ -36,6 +40,7 @@ export default async function handler(req, res) {
         views:metricNumber(item.views), duration:metricNumber(item.duration) || null,
         timestamp:Number.isSafeInteger(item.timestamp) && item.timestamp > 0 && item.timestamp <= Date.now()/1000
           ? item.timestamp : null,
+        audio: audioTitle ? {title: audioTitle, artist: audioArtist, audioId, isOriginal: Boolean(rawAudio?.is_original)} : null,
       });
     }
     return respond(res, 200, {reels:[...reels.values()]});

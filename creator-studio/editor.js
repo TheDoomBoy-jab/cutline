@@ -5,6 +5,9 @@ import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
 import {patterns} from './catalog.js';
 import {REEL_MUSIC_PRESETS, synthesizePresetFile} from './music-presets.js';
+import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
+import {readAccountKeys} from './account-cache.js';
+import {vault} from './reel-vault.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -39,8 +42,11 @@ export function setupEditor(state, video) {
     </div>
     <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
     <button class="button manual-cut">Trim at playhead</button>
-    <details class="studio-disclosure music-panel"><summary>Background music &amp; audio mix</summary>
-      <p class="small muted">Pick a built-in Reel-trend vibe or upload your own MP3/WAV/M4A track (Instagram’s API does not expose IG’s licensed song catalog to third-party editors).</p>
+    <details class="studio-disclosure music-panel"><summary>Background music &amp; trending IG audio</summary>
+      <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
+      <div class="edit-actions"><button class="button primary find-ig-music" type="button">Find trending IG sounds for this video</button></div>
+      <div class="music-trending-list"></div>
+      <p class="small muted">Quick synth beds (optional) or upload a real MP3/WAV/M4A track below:</p>
       <div class="edit-actions music-presets"></div>
       <p class="small music-active" role="status">No background track selected.</p>
       <label>Or upload your own track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
@@ -355,6 +361,19 @@ export function setupEditor(state, video) {
     const badge = $('.edited-duration-badge');
     if (badge) badge.textContent = state.duration ? `Output: ${duration.toFixed(2)}s${Math.abs(duration - state.duration) > .01 ? ` (was ${state.duration.toFixed(2)}s)` : ''}` : '';
     updatePlayerBar(segments, duration, speed);
+    const briefEl = $('.music-brief');
+    if (briefEl) {
+      const telemetry = summarizeTelemetry(state);
+      const brief = buildMusicBrief({
+        niche: document.getElementById('niche')?.value || '',
+        goal: document.getElementById('goal')?.value || '',
+        pacingStyle: state.frames?.cuts?.length ? (telemetry.cutsPer10Seconds >= 4 ? 'fast' : telemetry.cutsPer10Seconds < 2 ? 'slow' : 'moderate') : 'unknown',
+        cutsPer10Seconds: telemetry.cutsPer10Seconds,
+        audioStatus: state.audioStatus || 'unknown',
+        duration: state.duration,
+      });
+      briefEl.textContent = state.duration ? `Matched audio brief: ${brief.summary}` : 'Analyze a video to get a pacing-matched Instagram audio brief.';
+    }
     document.dispatchEvent(new CustomEvent('cutline-edit-plan-updated', {detail: {originalDuration: state.duration, editedDuration: duration, speed}}));
     $('.scrub').disabled=!real();
     const hasCuts = state.duration - rawDuration > .001 || speed !== 1;
@@ -547,6 +566,67 @@ export function setupEditor(state, video) {
       presetsHost.append(btn);
     }
   }
+  $('.find-ig-music')?.addEventListener('click', async () => {
+    const list = $('.music-trending-list');
+    const btn = $('.find-ig-music');
+    const owner = vault?.owner || 'local';
+    const searchKey = document.querySelector('#reel-benchmark-form [name="searchKey"]')?.value.trim() || readAccountKeys(owner).socialkitKey || '';
+    if (!searchKey || !vault) {
+      list.textContent = 'Sign in and enter your SocialKit access key once under Live Reel insights → Find public Reels to pull live trending IG audio.';
+      return;
+    }
+    const telemetry = summarizeTelemetry(state);
+    const brief = buildMusicBrief({
+      niche: document.getElementById('niche')?.value || '',
+      goal: document.getElementById('goal')?.value || '',
+      cutsPer10Seconds: telemetry.cutsPer10Seconds,
+      audioStatus: state.audioStatus || 'unknown',
+      duration: state.duration,
+    });
+    btn.disabled = true;
+    list.textContent = `Searching trending Instagram Reels for “${brief.searchTopic}”…`;
+    try {
+      const auth = await vault.auth();
+      const res = await fetch('/api/instagram/public-reels', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Authorization: auth},
+        body: JSON.stringify({query: brief.searchTopic, searchKey}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error || 'Could not load trending Reels.');
+      const sounds = extractTrendingSounds(data.reels);
+      list.replaceChildren();
+      if (sounds.length) {
+        for (const s of sounds.slice(0, 6)) {
+          const row = document.createElement('p');
+          row.className = 'small';
+          const link = document.createElement('a');
+          link.href = s.reelUrl; link.target = '_blank'; link.rel = 'noopener';
+          link.textContent = `${s.title}${s.artist ? ' — ' + s.artist : ''}`;
+          row.append(link, document.createTextNode(` · ${(s.views ?? 0).toLocaleString()} views (@${s.username || 'creator'})`));
+          list.append(row);
+        }
+      } else if (data.reels?.length) {
+        const note = document.createElement('p');
+        note.className = 'small';
+        note.textContent = `Found ${data.reels.length} trending Reels for “${brief.searchTopic}” (tap to open & save their audio in IG): `;
+        list.append(note);
+        for (const r of data.reels.slice(0, 4)) {
+          const link = document.createElement('a');
+          link.href = r.url; link.target = '_blank'; link.rel = 'noopener';
+          link.className = 'button';
+          link.textContent = `@${r.username || 'reel'} (${(r.views ?? 0).toLocaleString()} views)`;
+          list.append(link);
+        }
+      } else {
+        list.textContent = `No public Reels matched “${brief.searchTopic}”. Try refining your Creator niche.`;
+      }
+    } catch (error) {
+      list.textContent = error.message || 'Could not search trending IG sounds.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $('.test-music')?.addEventListener('click', () => {
     if (!musicAudio) return;
     syncMusicState();

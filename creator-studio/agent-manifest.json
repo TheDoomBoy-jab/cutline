@@ -74,6 +74,7 @@
     "agentTools": [
       "get_timeline_findings",
       "get_recent_reel_performance",
+      "get_music_brief",
       "get_editorial_state"
     ]
   }
