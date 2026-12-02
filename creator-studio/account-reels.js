@@ -72,7 +72,46 @@ function render() {
     if($('account').value && reel.accountId!==$('account').value)continue;
     if($('only-tracked').checked&&!tracked.has(reel.mediaId))continue;
     const card=element('article','');
-    card.className='account-reel-card';
+    card.className='account-reel-card reel-file-card';
+
+    const tile=document.createElement('button');
+    tile.type='button';
+    tile.className='reel-file-tile';
+    tile.setAttribute('aria-label',`Open full insights for ${reel.caption || 'Reel ' + reel.mediaId}`);
+    tile.onclick=()=>{
+      showReport(reel,tile);
+      document.getElementById('live-insights-result')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+    };
+
+    const tab=element('span',format(reel.metrics?.media_views)+' views');
+    tab.className='reel-file-tab';
+    tile.append(tab);
+
+    if (typeof reel.thumbnailUrl === 'string' && /^https:\/\/.+/.test(reel.thumbnailUrl)) {
+      const img=document.createElement('img');
+      img.className='reel-file-thumb';
+      img.src=reel.thumbnailUrl;
+      img.alt=reel.caption || 'Reel cover';
+      img.loading='lazy';
+      img.referrerPolicy='no-referrer';
+      img.onerror=()=>{ img.hidden=true; };
+      tile.append(img);
+    } else {
+      const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      icon.setAttribute('viewBox','0 0 64 64');
+      icon.setAttribute('class','reel-file-fallback');
+      icon.setAttribute('aria-hidden','true');
+      icon.innerHTML='<path d="M14 10h24l12 12v32a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="#fffaf0" stroke="#32230c" stroke-width="3"/><path d="M38 10v12h12" fill="none" stroke="#32230c" stroke-width="3"/><polygon points="27,28 27,44 41,36" fill="#32230c"/>';
+      tile.append(icon);
+    }
+
+    const title=element('h3',reel.caption || 'Untitled Reel');
+    title.className='reel-file-title';
+    const meta=element('p',(reel.publishedDate || '') + (reel.uploadedByCutline ? ' · Cutline' : ''));
+    meta.className='reel-file-meta';
+
+    const foot=element('div','');
+    foot.className='reel-file-foot';
     const label=element('label','');
     const check=document.createElement('input');check.type='checkbox';check.checked=tracked.has(reel.mediaId);
     check.setAttribute('aria-label','Track ' + (reel.caption || reel.publishedDate));
@@ -81,33 +120,15 @@ function render() {
       try {localStorage.setItem(owner+'-tracked',JSON.stringify([...tracked]));} catch {}
       render();
     };
-    label.append(check,document.createTextNode(' Track this Reel'));
-    card.append(label,element('h3',reel.caption || 'Untitled Reel'),element('p',(reel.username ? '@'+reel.username+' · ' : '')+reel.publishedDate));
-    const stats=element('dl','');stats.className='account-reel-stats';
-    for(const [key,name] of [['media_views','Views'],['media_reach','Reached'],['media_saved','Saves'],['media_shares','Shares']]) {
-      const pair=element('div','');pair.append(element('dt',name),element('dd',format(reel.metrics?.[key])));stats.append(pair);
+    label.append(check,document.createTextNode(' Track'));
+    foot.append(label);
+    if(/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(reel.permalink)) {
+      const link=element('a','IG ↗');
+      link.href=reel.permalink;link.target='_blank';link.rel='noopener';
+      foot.append(link);
     }
-    const numbers=element('details','');
-    numbers.append(element('summary','See performance details'),stats);
-    card.append(numbers);
-    const history=(reel.history || []).filter(item=>Number.isFinite(item.metrics?.media_views));
-    if(history.length>=2) {
-      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 300 90');svg.setAttribute('role','img');svg.setAttribute('aria-label','Views over time. Exact observations in trend history below.');
-      const values=history.map(item=>item.metrics.media_views),max=Math.max(...values,1),start=Date.parse(history[0].fetchedAt),span=Date.parse(history.at(-1).fetchedAt)-start || 1;
-      const line=document.createElementNS(svg.namespaceURI,'polyline');line.setAttribute('points',history.map((item,i)=>`${5+(Date.parse(item.fetchedAt)-start)/span*290},${85-values[i]/max*75}`).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','3');svg.append(line);numbers.append(svg);
-      const detail=element('details','');detail.append(element('summary','Trend history'));
-      const list=element('ul','');for(const point of history.slice(-20)) list.append(element('li',new Date(point.fetchedAt).toLocaleString()+': '+format(point.metrics.media_views)+' views'));detail.append(list);numbers.append(detail);
-    } else numbers.append(element('p','A trend appears after a second observation, at least 15 minutes later.'));
-    card.append(element('p',reel.error || (reel.fetchedAt ? (reel.source === 'instagram' ? 'Instagram data from ' : 'Saved data from ') + new Date(reel.fetchedAt).toLocaleString() : 'Waiting for insights')));
-    if(/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(reel.permalink)) {const link=element('a','View on Instagram ↗');link.href=reel.permalink;link.target='_blank';link.rel='noopener';card.append(link);}
-    if (reel.uploadedByCutline) card.append(element('p','Uploaded through Cutline'));
-    if (reel.metrics || tickets.has(reel.mediaId)) {
-      const report = element('button','View insights');
-      report.type = 'button';
-      report.className = 'button';
-      report.onclick = () => showReport(reel,report);
-      card.append(report);
-    }
+
+    card.append(tile,title,meta,foot);
     const group = folder(reel.accountId || '',reel.username ? '@' + reel.username : reel.accountId ? 'Account ' + reel.accountId : 'Saved Reels');
     group.body.append(card);
     group.n++;

@@ -1,7 +1,7 @@
 import {respond} from './instagram.js';
 import {getWindsorKey,VaultError} from './vault.js';
 const metrics=['media_views','media_reach','media_saved','media_shares'];
-export const discoveryFields=['account_id','user_name','media_id','media_caption','media_permalink','media_type','media_product_type','timestamp','data_fetched_at',...metrics];
+export const discoveryFields=['account_id','user_name','media_id','media_caption','media_permalink','media_thumbnail_url','media_type','media_product_type','timestamp','data_fetched_at',...metrics];
 function utc(value) {
   if(typeof value!=='string')return null;
   const normalized=/[zZ]$|[+-]\d{2}:?\d{2}$/.test(value)?value:value+'Z';
@@ -15,7 +15,8 @@ export function normalizeReels(rows) {
     const permalink=typeof row.media_permalink==='string'&&/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(row.media_permalink)?row.media_permalink:'';
     if(!['REEL','REELS'].includes(String(row.media_type).toUpperCase())&&String(row.media_product_type).toUpperCase()!=='REELS'&&!permalink.includes('/reel/'))continue;
     const fetchedAt=utc(row.data_fetched_at),published=utc(row.timestamp);
-    const reel={mediaId,accountId:String(row.account_id||''),username:String(row.user_name||''),caption:String(row.media_caption||'').slice(0,2200),permalink,publishedDate:published?.slice(0,10)||'',
+    const thumbnailUrl=typeof row.media_thumbnail_url==='string'&&/^https:\/\/.+/.test(row.media_thumbnail_url)?row.media_thumbnail_url.slice(0,1000):'';
+    const reel={mediaId,accountId:String(row.account_id||''),username:String(row.user_name||''),caption:String(row.media_caption||'').slice(0,2200),permalink,thumbnailUrl,publishedDate:published?.slice(0,10)||'',
       fetchedAt,metrics:Object.fromEntries(metrics.map(field=>[field,Number.isFinite(row[field])&&row[field]>=0?row[field]:null])),source:'windsor'};
     const key=reel.accountId+':'+mediaId,previous=records.get(key);
     if(!previous||(fetchedAt||'')>=(previous.fetchedAt||''))records.set(key,reel);
