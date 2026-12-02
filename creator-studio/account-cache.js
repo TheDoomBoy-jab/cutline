@@ -1,6 +1,7 @@
 const CONFIG_KEY = 'cutline-vault-config';
 const PROFILE_PREFIX = 'cutline-vault-profile:';
 const PREFS_PREFIX = 'cutline-account-prefs:';
+const KEYS_PREFIX = 'cutline-account-keys:';
 
 export function readVaultConfigCache(storage = globalThis.localStorage) {
   try {
@@ -64,5 +65,23 @@ export function writeAccountPrefs(owner, prefs, storage = globalThis.localStorag
   if (!owner || !prefs || typeof prefs !== 'object') return;
   try {
     storage?.setItem(PREFS_PREFIX + owner, JSON.stringify(prefs));
+  } catch {}
+}
+
+export function readAccountKeys(owner = 'local', storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem(KEYS_PREFIX + (owner || 'local'));
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeAccountKeys(owner = 'local', patch = {}, storage = globalThis.localStorage) {
+  if (!patch || typeof patch !== 'object') return;
+  try {
+    const key = KEYS_PREFIX + (owner || 'local');
+    const current = readAccountKeys(owner, storage);
+    storage?.setItem(key, JSON.stringify({...current, ...patch}));
   } catch {}
 }

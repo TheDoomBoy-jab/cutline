@@ -8,6 +8,8 @@ import {
   clearVaultProfileCache,
   readAccountPrefs,
   writeAccountPrefs,
+  readAccountKeys,
+  writeAccountKeys,
 } from '../creator-studio/account-cache.js';
 
 function memoryStorage() {
@@ -31,4 +33,11 @@ test('account-cache persists vault config, profile fallback, and account prefs s
 
   writeAccountPrefs('user-1', {niche: 'DevEd', goal: 'Hook in 3s', speed: '1.25'}, storage);
   assert.equal(readAccountPrefs('user-1', storage).speed, '1.25');
+
+  writeAccountKeys('user-1', {socialkitKey: 'sk_test_123'}, storage);
+  writeAccountKeys('user-1', {windsorKey: 'wk_test_456'}, storage);
+  assert.deepEqual(readAccountKeys('user-1', storage), {
+    socialkitKey: 'sk_test_123',
+    windsorKey: 'wk_test_456',
+  });
 });

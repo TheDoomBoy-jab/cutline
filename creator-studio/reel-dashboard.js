@@ -1,4 +1,5 @@
 import {compareReels, engagement, metricNumber, topicSuggestion, trendMetrics} from './reel-metrics.js';
+import {readAccountKeys,writeAccountKeys} from './account-cache.js';
 
 const byId = id => document.getElementById(id);
 const advice = byId('reel-next-actions');
@@ -33,6 +34,12 @@ function node(tag, text) {
 for (const [field,label] of trendMetrics) historySelect.add(new Option(label,field));
 
 let selectedId;
+let activeOwner = 'local';
+document.addEventListener('cutline-vault-change', ({detail}) => {
+  activeOwner = detail?.owner || 'local';
+  const cachedKey = readAccountKeys(activeOwner).socialkitKey || '';
+  if (!benchmark.elements.searchKey.value && cachedKey) benchmark.elements.searchKey.value = cachedKey;
+});
 let latest;
 let history = [];
 let lookup;
@@ -95,8 +102,9 @@ export function resetDashboard() {
   history = [];
   lookup?.abort();
   lookup = undefined;
+  const savedSearchKey = benchmark.elements.searchKey.value;
   benchmark.reset();
-  benchmark.elements.searchKey.value = '';
+  benchmark.elements.searchKey.value = savedSearchKey || readAccountKeys(activeOwner).socialkitKey || '';
   benchmark.querySelector('button').disabled = false;
   benchmarkStatus.textContent = '';
   benchmarkResults.replaceChildren();
@@ -157,6 +165,7 @@ export function bindBenchmark(getAuth) {
     const {query,searchKey} = benchmark.elements;
     const topic = query.value.trim();
     const credential = searchKey.value.trim();
+    if (credential) writeAccountKeys(activeOwner, {socialkitKey: credential});
     button.disabled = true;
     benchmarkResults.replaceChildren();
     benchmarkStatus.textContent = 'Searching public Reels…';

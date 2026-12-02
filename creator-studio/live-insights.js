@@ -2,6 +2,7 @@ import {listPublishedReels, savePublishedReel, clearPublishedReels} from './publ
 import {vault, startVault, showSignInError} from './reel-vault.js';
 import {bindBenchmark, renderDashboard, resetDashboard} from './reel-dashboard.js';
 import {accumulateHistory} from './reel-metrics.js';
+import {readAccountKeys, writeAccountKeys} from './account-cache.js';
 
 bindBenchmark(() => {
   if (!vault) throw Error('Sign in to find public Reels.');
@@ -154,10 +155,13 @@ function track(reel, key) {
 function rememberKey(key) {
   if (typeof key !== 'string') return;
   sessionKey = key;
+  writeAccountKeys(vault?.owner || 'local', {windsorKey: key});
   apiKey.value = '';
   apiKey.required = false;
-  apiKey.placeholder = 'Using key for this tab';
+  apiKey.placeholder = 'Using cached key';
 }
+const cachedLocalWindsor = readAccountKeys('local').windsorKey;
+if (cachedLocalWindsor) rememberKey(cachedLocalWindsor);
 
 form.addEventListener('submit', event => {
   event.preventDefault();
