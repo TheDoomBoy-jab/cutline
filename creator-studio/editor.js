@@ -10,6 +10,7 @@ import {searchAudius, downloadAudius} from './audius.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
+import {createEditHistory} from './edit-history.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -72,7 +73,7 @@ export function setupEditor(state, video) {
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
-      <div class="edit-actions"><button class="button transcribe">Generate live captions (Any language)</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
+      <div class="edit-actions"><button class="button transcribe">Generate live captions (Any language)</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
       <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
@@ -85,8 +86,8 @@ export function setupEditor(state, video) {
       <button class="button primary pack">Download posting pack</button><p><a href="review.html" target="_blank" rel="noopener">Review an exported MP4 with someone</a></p>
     </details>
     <div class="cuts"></div><p class="summary"></p>
-    <div class="edit-actions"><button class="button preview">Preview selected cuts</button>
-    <button class="button stop">Stop preview</button><button class="button reset">Undo all cuts</button>
+    <div class="edit-actions"><button class="button undo-edit" type="button" disabled>Undo</button><button class="button redo-edit" type="button" disabled>Redo</button><button class="button preview">Preview selected cuts</button>
+    <button class="button stop">Stop preview</button><button class="button reset">Undo all cuts</button><button class="button reset-all-edits" type="button">Reset all edits</button>
     <button class="button primary encode">Export edited MP4</button><button class="button cancel" disabled>Cancel export</button></div>
     <p class="editor-status" role="status">Analyze a video to begin.</p>`;
   document.querySelector('#metrics').after(root);
@@ -95,8 +96,105 @@ export function setupEditor(state, video) {
   const message = text => $('.editor-status').textContent = text;
   const real = () => Boolean(state.file && state.frames && !state.sample && !state.analyzing);
   let cues = [], draftFile = null, cameraAngles = [];
+  const history = createEditHistory(40);
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
   let worker, transcribing=false, logo=null;
+  let musicLabel = '';
+  function updateHistoryButtons() {
+    const undoBtn = $('.undo-edit');
+    const redoBtn = $('.redo-edit');
+    if (undoBtn) {
+      undoBtn.disabled = !history.canUndo();
+      undoBtn.textContent = history.canUndo() ? `Undo (${history.lastLabel()})` : 'Undo';
+    }
+    if (redoBtn) redoBtn.disabled = !history.canRedo();
+    document.dispatchEvent(new CustomEvent('cutline-history-updated', {detail: {canUndo: history.canUndo(), lastLabel: history.lastLabel()}}));
+  }
+  function captureSnapshot() {
+    return {
+      cuts,
+      speed: $('.speed')?.value || '1',
+      cameraAngles,
+      cues,
+      captionColor: $('.caption-color')?.value || '#ffffff',
+      burn: $('.burn')?.checked !== false,
+      postCopy: $('.post-copy')?.value || '',
+      voiceVolume: $('.voice-volume')?.value ?? '1',
+      musicVolume: $('.music-volume')?.value ?? '0.35',
+      musicFile,
+      musicLabel,
+      musicCredit,
+    };
+  }
+  function recordHistory(label) {
+    history.push(captureSnapshot(), label);
+    updateHistoryButtons();
+  }
+  function applyHistorySnapshot(snap) {
+    if (!snap) return;
+    stop();
+    cuts = snap.cuts.map(c => ({...c}));
+    if ($('.speed')) { $('.speed').value = snap.speed; video.playbackRate = playbackSpeed(); }
+    cameraAngles = snap.cameraAngles.map(a => ({...a}));
+    renderCameraAngles();
+    applyCameraPreview();
+    cues = snap.cues.map(c => ({...c}));
+    if ($('.caption-color')) $('.caption-color').value = snap.captionColor;
+    if ($('.burn')) $('.burn').checked = snap.burn;
+    if ($('.post-copy')) $('.post-copy').value = snap.postCopy;
+    if ($('.voice-volume')) { $('.voice-volume').value = snap.voiceVolume; if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(Number(snap.voiceVolume) * 100)}%`; }
+    if ($('.music-volume')) { $('.music-volume').value = snap.musicVolume; if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(Number(snap.musicVolume) * 100)}%`; }
+    if (snap.musicFile) {
+      setMusicFile(snap.musicFile, snap.musicLabel, null, snap.musicCredit, true);
+    } else {
+      musicAudio?.pause();
+      if (musicUrl) URL.revokeObjectURL(musicUrl);
+      musicFile = null; musicUrl = null; musicAudio = null; musicLabel = '';
+      showMusicCredit('');
+      for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.remove('primary');
+      if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
+      if ($('.test-music')) $('.test-music').disabled = true;
+      if ($('.clear-music')) $('.clear-music').disabled = true;
+    }
+    renderCaptions();
+    previewOverlay();
+    render();
+    updateHistoryButtons();
+  }
+  function performUndo() {
+    const entry = history.undo(captureSnapshot());
+    if (!entry) return false;
+    applyHistorySnapshot(entry.snapshot);
+    message(`Undid: ${entry.label}`);
+    return true;
+  }
+  function performRedo() {
+    const entry = history.redo(captureSnapshot());
+    if (!entry) return false;
+    applyHistorySnapshot(entry.snapshot);
+    message(`Redid: ${entry.label}`);
+    return true;
+  }
+  $('.undo-edit')?.addEventListener('click', performUndo);
+  $('.redo-edit')?.addEventListener('click', performRedo);
+  $('.reset-all-edits')?.addEventListener('click', () => {
+    recordHistory('Reset all edits');
+    applyHistorySnapshot({
+      cuts: cuts.map(c => ({...c, enabled: false})),
+      speed: '1',
+      cameraAngles: [],
+      cues: [],
+      captionColor: '#ffffff',
+      burn: true,
+      postCopy: '',
+      voiceVolume: '1',
+      musicVolume: '0.35',
+      musicFile: null,
+      musicLabel: '',
+      musicCredit: '',
+    });
+    message('All cuts, camera angles, music, and captions reset. Click Undo to restore.');
+  });
   const overlay=document.createElement('canvas');
   overlay.className='caption-preview';overlay.setAttribute('aria-hidden','true');
   video.parentElement.append(overlay);
@@ -121,7 +219,7 @@ export function setupEditor(state, video) {
     }
     host.textContent=cameraAngles.map(a=>`${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`).join(' · ');
   }
-  $('.clear-angles').onclick=()=>{cameraAngles=[];applyCameraPreview();renderCameraAngles();message('Camera angles reset to 1× framing.');};
+  $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];applyCameraPreview();renderCameraAngles();message('Camera angles reset to 1× framing.');};
   function previewOverlay(){
     applyCameraPreview();
     const cue=cues.find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
@@ -176,8 +274,10 @@ export function setupEditor(state, video) {
         sttProvider = 'Open-source Whisper Base (multilingual)';
       }
       if(source!==state.file)return null;
+      recordHistory('Generate captions');
       const reelCues = splitIntoReelCues(rawCues, 5);
-      const verified = await verifyCaptionsWithGemini({
+      recordHistory('Verify captions');
+    const verified = await verifyCaptionsWithGemini({
         cues: reelCues,
         niche: document.getElementById('niche')?.value || '',
         goal: document.getElementById('goal')?.value || '',
@@ -199,6 +299,7 @@ export function setupEditor(state, video) {
       if ($('.caption-verify-status')) $('.caption-verify-status').textContent = 'Add or generate captions first to verify them.';
       return;
     }
+    recordHistory('Verify captions');
     const verified = await verifyCaptionsWithGemini({
       cues,
       niche: document.getElementById('niche')?.value || '',
@@ -223,20 +324,31 @@ export function setupEditor(state, video) {
         const input = document.createElement('input');
         input.type = field === 'text' ? 'text' : 'number';
         input.step = '0.01'; input.maxLength = 240; input.value = cue[field];
+        input.onchange = () => {recordHistory('Edit caption');};
         input.oninput = () => {cue[field] = field === 'text' ? input.value : input.valueAsNumber;};
         label.append(input); row.append(label);
       }
       const remove = document.createElement('button');
       remove.className = 'button'; remove.textContent = 'Remove caption';
-      remove.onclick = () => { cues = cues.filter(item => item !== cue); renderCaptions(); };
+      remove.onclick = () => { recordHistory('Remove caption'); cues = cues.filter(item => item !== cue); renderCaptions(); previewOverlay(); };
       row.append(remove); list.append(row);
     }
   }
+  $('.clear-captions').onclick = () => {
+    if (!cues.length) return;
+    recordHistory('Clear captions');
+    cues = [];
+    renderCaptions();
+    previewOverlay();
+    message('Captions cleared. Click Undo to restore.');
+  };
   $('.add-caption').onclick = () => {
+    recordHistory('Add caption');
     const start = Math.max(0,Math.min(video.currentTime,state.duration-.1));
     cues.push({start,end:Math.min(start+2,state.duration),text:''}); renderCaptions();
   };
   $('.manual-cut').onclick = () => {
+    recordHistory('Trim at playhead');
     const start = Math.max(0,Math.min(video.currentTime,state.duration-.1));
     cuts.push({start,end:Math.min(start+1,state.duration),enabled:false,manual:true}); render();
   };
@@ -416,6 +528,7 @@ export function setupEditor(state, video) {
       btn.className = 'button';
       btn.textContent = real() ? 'Apply & preview hook' : 'Apply hook plan';
       btn.onclick = () => {
+        recordHistory(variant.label);
         stop();
         cuts = variant.cuts.map(c => ({...c}));
         render();
@@ -484,19 +597,19 @@ export function setupEditor(state, video) {
       const row=document.createElement('div');row.className='cut-row';
       const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=cut.enabled;
       toggle.setAttribute('aria-label',`Enable quiet-interval cut ${index+1}`);
-      toggle.onchange=()=>{stop();cut.enabled=toggle.checked;summary()};
+      toggle.onchange=()=>{recordHistory(`Toggle cut ${index+1}`);stop();cut.enabled=toggle.checked;summary()};
       row.append(toggle);
       for(const edge of ['start','end']) {
         const label=document.createElement('label');label.textContent=edge+' (s)';
         const input=document.createElement('input');input.type='number';input.min='0';input.max=String(state.duration);input.step='.05';input.value=cut[edge].toFixed(2);
-        input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}stop();cut[edge]=value;summary()};
+        input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}recordHistory(`Adjust cut ${index+1}`);stop();cut[edge]=value;summary()};
         label.append(input);row.append(label);
       }
       const reason=document.createElement('span');reason.textContent=cut.manual?'Manual trim':(cut.reason||'Suggested cut');row.append(reason);
       const watch=document.createElement('button');watch.className='button';watch.textContent='Watch original';
       watch.onclick=()=>{stop();video.currentTime=Math.max(0,cut.start-.75);video.scrollIntoView({block:'center'});video.play().catch(()=>message('Press play to review this moment.'));};
       const apply=document.createElement('button');apply.className='button';apply.textContent='Apply & preview';
-      apply.onclick=()=>{cut.enabled=true;render();preview('Previewing the cut.',Math.max(0,cut.start-.75));};
+      apply.onclick=()=>{recordHistory(`Apply cut ${index+1}`);cut.enabled=true;render();preview('Previewing the cut.',Math.max(0,cut.start-.75));};
       row.append(watch,apply);$('.cuts').append(row);
     });
     summary();
@@ -516,11 +629,11 @@ export function setupEditor(state, video) {
     render();
   }
   $('.suggest').onclick=refresh;
-  $('.reset').onclick=()=>{stop();cuts.forEach(c=>c.enabled=false);render()};
+  $('.reset').onclick=()=>{if(!cuts.some(c=>c.enabled))return;recordHistory('Undo all cuts');stop();cuts.forEach(c=>c.enabled=false);render()};
   $('.stop').onclick=stop;
   $('.watch-original').onclick=()=>{if(!real())return;stop();video.playbackRate=playbackSpeed();video.currentTime=0;video.play().catch(()=>message('Press play to watch original.'));message(`Watching original clip at ${playbackSpeed()}× from 0.00s.`);};
   $('.preview-edit').onclick=()=>preview(`Previewing edited cut at ${playbackSpeed()}× from 0.00s.`,0);
-  $('.speed').onchange=()=>{video.playbackRate=playbackSpeed();summary();};
+  $('.speed').onchange=()=>{recordHistory(`Speed ${$('.speed').value}×`);video.playbackRate=playbackSpeed();summary();};
   document.getElementById('format-select')?.addEventListener('change', renderHeatmapAndBeats);
   async function preview(text = 'Previewing enabled cuts on the original video.', startAt = 0) {
     const segments = retainedSegments(state.duration, cuts);
@@ -546,6 +659,7 @@ export function setupEditor(state, video) {
   }
   $('.preview').onclick = () => preview();
   $('.apply-all-cuts').onclick = () => {
+    recordHistory('Apply all suggested cuts');
     const count = applyCutSuggestions(cuts, state.duration, 0.35);
     render();
     if (!count) { message('No additional suggested cuts fit within the 35% safety budget.'); return; }
@@ -616,13 +730,15 @@ export function setupEditor(state, video) {
     musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
-  function setMusicFile(file, label, activeBtn = null, credit = '') {
+  function setMusicFile(file, label, activeBtn = null, credit = '', skipHistory = false) {
     if (!file) return;
+    if (!skipHistory) recordHistory(`Music: ${label || file.name}`);
     musicRevision++;
     showMusicCredit(credit);
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = file;
+    musicLabel = label || file.name;
     musicUrl = URL.createObjectURL(file);
     musicAudio = new Audio(musicUrl);
     musicAudio.loop = true;
@@ -844,9 +960,11 @@ export function setupEditor(state, video) {
     syncMusicState();
   });
   $('.clear-music')?.addEventListener('click', () => {
+    if (!musicFile) return;
+    recordHistory('Remove music');
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
-    musicFile = null; musicAudio = null; musicUrl = null;
+    musicFile = null; musicAudio = null; musicUrl = null; musicLabel = '';
     musicRevision++;
     showMusicCredit('');
     for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.remove('primary');
@@ -975,6 +1093,7 @@ export function setupEditor(state, video) {
     finally {if(version===generation){ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;summary()}}
   };
   async function applyStressTestEdit(directives = {}) {
+    recordHistory('Automate full edit');
     const niche = document.getElementById('niche')?.value || '';
     const goal = document.getElementById('goal')?.value || '';
     const seriesNotes = document.getElementById('canon-input')?.value || '';
@@ -1012,7 +1131,7 @@ export function setupEditor(state, video) {
       const wavBytes = await synthesizePresetFile(presetMeta.id, Math.max(8, Math.min(24, dur)));
       const musicWav = new File([wavBytes], `${presetMeta.id}.wav`, {type: 'audio/wav'});
       const matchingBtn = root.querySelector(`.music-presets button[data-preset="${presetMeta.id}"]`) || null;
-      setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`);
+      setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`, true);
     } catch {
       // Offline/headless AudioContext fallback
     }
@@ -1068,6 +1187,9 @@ export function setupEditor(state, video) {
     encodePack:()=>encode(true,true),
     getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)}),
     applyStressTestEdit,
+    undoLastEdit: performUndo,
+    redoLastEdit: performRedo,
+    canUndo: () => history.canUndo(),
     getEditorSnapshot:()=>({
       captionCount: cues.length,
       hasMusic: Boolean(musicFile),

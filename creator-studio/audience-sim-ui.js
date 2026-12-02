@@ -11,6 +11,7 @@ export function getAudienceSimReport() {
 export function setupAudienceSim(state, editor = null) {
   const runBtn = document.getElementById('sim-run');
   const autoEditBtn = document.getElementById('sim-auto-edit');
+  const undoEditBtn = document.getElementById('sim-undo-edit');
   const autoStatusEl = document.getElementById('sim-auto-status');
   const countSelect = document.getElementById('sim-count');
   const statusEl = document.getElementById('sim-status');
@@ -169,10 +170,23 @@ export function setupAudienceSim(state, editor = null) {
         if (autoStatusEl) {
           autoStatusEl.textContent = `Automated edit complete: ${result.appliedCuts} cuts · ${result.speed}× · ${result.cameraAnglesCount} camera angles · ${result.musicLabel} · ${result.captionCount} verified captions (${result.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}). 3s hold: ${beforeHold}% → ${after.holdPct}%.`;
         }
+        if (undoEditBtn) undoEditBtn.disabled = !editor?.canUndo?.();
       } catch (err) {
         if (autoStatusEl) autoStatusEl.textContent = `Auto-edit failed: ${err?.message || 'Unexpected error'}`;
       } finally {
         autoEditBtn.disabled = false;
+      }
+    };
+  }
+  if (undoEditBtn) {
+    document.addEventListener('cutline-history-updated', ({detail}) => {
+      undoEditBtn.disabled = !detail?.canUndo;
+      undoEditBtn.textContent = detail?.canUndo ? `Undo (${detail.lastLabel})` : 'Undo edit';
+    });
+    undoEditBtn.onclick = () => {
+      if (editor?.undoLastEdit?.()) {
+        runSimulation();
+        if (autoStatusEl) autoStatusEl.textContent = 'Undid last edit and re-evaluated persona stress test.';
       }
     };
   }
