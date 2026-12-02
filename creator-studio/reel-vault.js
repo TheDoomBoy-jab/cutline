@@ -114,6 +114,16 @@ async function update(session) {
       if (result.error || result.data.session?.user.id !== owner) throw Error('Sign in to open your vault.');
       return 'Vault ' + result.data.session.access_token;
     };
+function compactSnapshot(reel) {
+  const snap = {...reel};
+  if (typeof snap.caption === 'string' && snap.caption.length > 1000) snap.caption = snap.caption.slice(0, 1000);
+  if (Array.isArray(snap.history) && snap.history.length > 20) snap.history = snap.history.slice(-20);
+  while (JSON.stringify(snap).length > 7600 && Array.isArray(snap.history) && snap.history.length > 1) {
+    snap.history = snap.history.slice(Math.ceil(snap.history.length / 2));
+  }
+  if (JSON.stringify(snap).length > 7600) delete snap.history;
+  return snap;
+}
     notify({
       owner, connected:settings.connected, auth,
       async list() {
@@ -124,7 +134,7 @@ async function update(session) {
       async save(reel) {
         await auth();
         const response = await client.from('cutline_reels').upsert({
-          owner, media_id:reel.mediaId, published_date:reel.publishedDate, snapshot:reel,
+          owner, media_id:reel.mediaId, published_date:reel.publishedDate, snapshot:compactSnapshot(reel),
         }, {onConflict:'owner,media_id'});
         if (response.error) throw response.error;
       },

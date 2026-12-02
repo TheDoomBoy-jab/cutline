@@ -271,7 +271,7 @@ async function activate(session){
  $('grid').replaceChildren();$('more').hidden=true;$('direct').hidden=true;$('connect').hidden=true;
  for(const id of ['load','refresh','pause']) $(id).hidden=true;
  $('pause').textContent='Pause updates';
- if(!session){$('status').textContent='Sign in to open your Reel library.';return;}
+ if(!session){$('status').textContent=document.getElementById('sign-in')?.hidden?'Checking your connected accounts…':'Sign in to open your Reel library.';return;}
  owner=session.owner;
  try{tracked=new Set(JSON.parse(localStorage.getItem(owner+'-tracked')||'[]'));}catch{}
  const connectionCheck = new AbortController();
