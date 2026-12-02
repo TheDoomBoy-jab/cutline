@@ -13,7 +13,7 @@ export function setupEditor(state, video) {
       <div class="risk-heatmap-head"><strong>Retention-risk heatmap &amp; story beats</strong><span class="small muted">Green: active · Amber: static &gt;2.5s · Red: quiet drop · Click to seek</span></div>
       <div class="risk-heatmap" role="img" aria-label="Retention risk heatmap"></div>
       <div class="beat-snap-bar" aria-label="Story pattern beat timestamps"></div>
-      <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button></div>
+      <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>1× (Normal)</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label></div>
     </div>
     <div class="hook-variants-wrap">
       <h3>3-second Hook A/B variants</h3>
@@ -331,12 +331,18 @@ export function setupEditor(state, video) {
     paintCadence(telemetry);
     renderTelemetry(telemetry);
   }
+  function playbackSpeed() {
+    const value = Number($('.speed')?.value || 1);
+    return Number.isFinite(value) && value >= 0.5 && value <= 2 ? value : 1;
+  }
   function summary() {
     const segments=retainedSegments(state.duration,cuts);
-    const duration=segments.reduce((sum,s)=>sum+s.end-s.start,0);
-    $('.summary').textContent=state.duration ? `${state.duration.toFixed(2)}s original · ${duration.toFixed(2)}s edited · ${(state.duration-duration).toFixed(2)}s removed` : 'No video analyzed.';
+    const speed=playbackSpeed();
+    const rawDuration=segments.reduce((sum,s)=>sum+s.end-s.start,0);
+    const duration=rawDuration/speed;
+    $('.summary').textContent=state.duration ? `${state.duration.toFixed(2)}s original · ${duration.toFixed(2)}s edited${speed===1?'':` (${speed}×)`} · ${(state.duration-rawDuration).toFixed(2)}s cut` : 'No video analyzed.';
     $('.scrub').disabled=!real();
-    const hasCuts = state.duration - duration > .001;
+    const hasCuts = state.duration - rawDuration > .001 || speed !== 1;
     for (const button of root.querySelectorAll('.manual-cut,.finish button')) button.disabled = exporting || !real();
     $('.transcribe').disabled=transcribing||exporting||!real()||state.audioStatus!=='audible';
     $('.encode').disabled=exporting||!real()||duration<.1;
@@ -388,8 +394,9 @@ export function setupEditor(state, video) {
   $('.suggest').onclick=refresh;
   $('.reset').onclick=()=>{stop();cuts.forEach(c=>c.enabled=false);render()};
   $('.stop').onclick=stop;
-  $('.watch-original').onclick=()=>{if(!real())return;stop();video.currentTime=0;video.play().catch(()=>message('Press play to watch original.'));message('Watching original unedited clip from 0.00s.');};
-  $('.preview-edit').onclick=()=>preview('Previewing edited cut from 0.00s.',0);
+  $('.watch-original').onclick=()=>{if(!real())return;stop();video.playbackRate=playbackSpeed();video.currentTime=0;video.play().catch(()=>message('Press play to watch original.'));message(`Watching original clip at ${playbackSpeed()}× from 0.00s.`);};
+  $('.preview-edit').onclick=()=>preview(`Previewing edited cut at ${playbackSpeed()}× from 0.00s.`,0);
+  $('.speed').onchange=()=>{video.playbackRate=playbackSpeed();summary();};
   document.getElementById('format-select')?.addEventListener('change', renderHeatmapAndBeats);
   async function preview(text = 'Previewing enabled cuts on the original video.', startAt = 0) {
     const segments = retainedSegments(state.duration, cuts);
@@ -397,6 +404,7 @@ export function setupEditor(state, video) {
     stop();
     const source = state.file;
     const request = previewRequest;
+    video.playbackRate = playbackSpeed();
     video.currentTime = Math.max(startAt,segments[0].start);
     previewing = true;
     try {
@@ -468,10 +476,12 @@ export function setupEditor(state, video) {
         ]);
       } finally {clearTimeout(startupTimer)}
       await encoder.writeFile('input',new Uint8Array(await file.arrayBuffer()));
-      const audio=segments.map((s,i)=>`[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[outa]`;
-      const subtitles=editedCaptions(ordered,segments);
+      const speed=playbackSpeed();
+      const tempo=speed===1?'':`,atempo=${speed}`;
+      const audio=segments.map((s,i)=>`[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS${tempo}[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[outa]`;
+      const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed});
       const base=['-i','input'];
-      let filter=exportFilter(segments), output='outv';
+      let filter=exportFilter(segments,speed), output='outv';
       if(burn){
         for(const [i,cue] of subtitles.entries()){
           const name='caption-'+i+'.png';

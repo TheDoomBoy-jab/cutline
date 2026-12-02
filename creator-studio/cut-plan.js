@@ -22,10 +22,12 @@ export function suggestCuts(silent, duration, minimum = 1, padding = .15) {
     .filter(cut => cut.end > cut.start);
 }
 
-export function exportFilter(segments) {
+export function exportFilter(segments, speed = 1) {
   // One decode and encode pass. Audio is handled separately when present.
+  const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
+  const pts = safeSpeed === 1 ? '' : `,setpts=PTS/${safeSpeed}`;
   return segments.map(({start,end}, i) =>
-    `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`).join(';') +
+    `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`).join(';') +
     ';' + segments.map((_,i) => `[v${i}]`).join('') +
     `concat=n=${segments.length}:v=1:a=0[outv]`;
 }
