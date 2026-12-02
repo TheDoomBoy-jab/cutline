@@ -51,3 +51,7 @@
 #rain-experience .sign-in { margin: 3rem auto; }
 #rain-experience #page2 .right-part img { border-radius: 12px; border: 2px solid #32230c; box-shadow: 0 12px 30px rgba(50,35,12,.14); }
 #sign-in [hidden], #reel-vault [hidden], #vault-mfa[hidden], #vault-login[hidden] { display:none!important; }
+
+.reel-account-folder { grid-column:1/-1; padding:1rem; border:1px solid currentColor; border-radius:1rem; }
+.reel-account-folder > summary { cursor:pointer; font-weight:700; }
+.reel-account-folder > .instagram-actions { margin-block-start:.75rem; }

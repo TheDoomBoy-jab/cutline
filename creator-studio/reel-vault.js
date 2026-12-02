@@ -136,7 +136,7 @@ async function update(session) {
     $('vault-enroll').hidden = level.data.nextLevel === 'aal2';
     $('vault-content').hidden = false;
     showStudio(true);
-    message(settings.connected ? 'Vault unlocked. Windsor is connected.' : 'Vault unlocked. Save your Windsor key once to enable live tracking.');
+    message(settings.connected ? 'Vault unlocked. Windsor is connected.' : 'Vault unlocked. Connect an Instagram account to see your Reels.');
   } catch (error) {
     if (attempt === generation) showSignInError(error);
   }
@@ -145,7 +145,7 @@ async function update(session) {
 export async function startVault() {
   $('sign-in-retry').onclick = () => location.reload();
   $('instagram-sign-in').hidden = true;
-  $('instagram-sign-in-note').textContent = 'Your Instagram insights connect through Windsor after sign-in.';
+  $('instagram-sign-in-note').textContent = 'Connect your Instagram Professional account after sign-in to see Reel Insights.';
   const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
   let config = {};
   try {

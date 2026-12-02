@@ -125,7 +125,8 @@ async function refresh() {
     if (data.status === 'ready') {
       renderReport({...data, mediaId:active.mediaId});
       status.textContent = 'Fetched at ' + new Date(data.fetchedAt).toLocaleTimeString() + ' · Refreshes every minute while this tab is visible.';
-      await remember({mediaId:active.mediaId, publishedDate:active.publishedDate, ...data})
+      const {key,...snapshot} = active;
+      await remember({...snapshot,...data})
         .catch(() => { if (selection === active) status.textContent += ' Could not save this snapshot.'; });
     } else {
       status.textContent = data.status === 'pending' ? 'Windsor is preparing the report. Checking again in a minute.'
@@ -178,6 +179,10 @@ function showSavedReel() {
   if (!reel) return;
   mediaId.value = reel.mediaId;
   publishedDate.value = reel.publishedDate;
+  if(reel.source === 'instagram'){
+    showDirectReport(reel);
+    return;
+  }
   if (currentAuth()) {
     track(reel, currentAuth());
     if (reel.metrics) renderReport(reel);
@@ -192,6 +197,27 @@ function showSavedReel() {
     }
   }
 }
+function showDirectReport(reel) {
+  selection = undefined;
+  pause();
+  resetDashboard();
+  stop.hidden = true;
+  refreshButton.disabled = true;
+  mediaId.value = reel.mediaId;
+  publishedDate.value = reel.publishedDate;
+  result.hidden = !reel.metrics;
+  const source = reel.source === 'instagram' ? 'Instagram' : 'Saved';
+  status.textContent = reel.fetchedAt ? source + ' snapshot from ' + new Date(reel.fetchedAt).toLocaleString() + '. Refresh it from your account folder.' :
+    'Metrics are unavailable for this Reel.';
+  if (reel.metrics) renderReport(reel);
+}
+
+document.addEventListener('cutline-view-reel',({detail:reel})=>{
+  if (!vault) return;
+  showDirectReport(reel);
+  document.querySelector('#live-insights-heading').scrollIntoView();
+  loadLibrary(reel.mediaId).catch(()=>{});
+});
 library.addEventListener('change', showSavedReel);
 stop.addEventListener('click', () => {
   selection = undefined;
@@ -297,12 +323,14 @@ publish.addEventListener('submit', async event => {
     selection = undefined;
     pause();
     let savedMessage = '';
-    await remember(reel).catch(() => { savedMessage = ' This browser could not save the Reel.'; });
+    const uploaded = {...reel,accountId:draft.account,uploadedByCutline:true,source:'windsor'};
+    await remember(uploaded).catch(() => { savedMessage = ' This browser could not save the Reel.'; });
+    document.dispatchEvent(new CustomEvent('cutline-reel-published',{detail:uploaded}));
     publishStatus.textContent = 'Published Reel ' + reel.mediaId + '. Tracking insights below.' + savedMessage;
     videoUrl.value = '';
     caption.value = '';
     shareToFeed.checked = false;
-    track(reel, key);
+    track(uploaded, key);
   } catch (error) {
     publishStatus.textContent = error.message + ' Check Instagram before retrying a submission.';
   } finally {

@@ -42,6 +42,7 @@ export async function openVault(req) {
   }
   const owner = 'owner=eq.' + encodeURIComponent(user.id);
   return {
+    owner:user.id,
     async getKey() {
       const [row] = await db('select=ciphertext&limit=1&' + owner);
       const credential = unseal(row?.ciphertext, config.encryptionKey);

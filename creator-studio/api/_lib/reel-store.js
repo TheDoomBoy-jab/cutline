@@ -43,7 +43,23 @@ export function reelStore(env = process.env) {
     return reply.result;
   }
   const decode = raw => raw ? {raw, job: JSON.parse(raw)} : null;
+  const instagramKey = owner => PREFIX + 'instagram-accounts:' + owner;
   return {
+    async listInstagram(owner) {
+      return run('HVALS', instagramKey(owner));
+    },
+    async getInstagram(owner, accountId) {
+      return run('HGET', instagramKey(owner), accountId);
+    },
+    async saveInstagram(owner, accountId, encrypted) {
+      return run('EVAL', `if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0
+        and redis.call('HLEN', KEYS[1]) >= 12 then return 0 end
+        redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+        return 1`, 1, instagramKey(owner), accountId, encrypted);
+    },
+    async removeInstagram(owner, accountId) {
+      return run('HDEL', instagramKey(owner), accountId);
+    },
     async insert(job, encryptedGrant, now, previous = null) {
       return run('EVAL', INSERT, 4, jobKey(job.id), DUE, accountKey(job.owner), grantKey(job.grantId),
         JSON.stringify(job), RETENTION, job.dueAt, job.id, now, encryptedGrant, GRANT_LIFETIME, previous?.raw ?? '');

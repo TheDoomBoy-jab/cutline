@@ -44,7 +44,9 @@ export async function savePublishedReel(reel, owner) {
       const previous = request.result;
       const latest = (previous?.fetchedAt || '') > (reel.fetchedAt || '') ? previous : reel;
       const history = accumulateHistory(previous?.history, previous);
-      store.put({...latest, history:accumulateHistory(history,reel)});
+      store.put({...latest,
+        ...(previous?.uploadedByCutline || reel.uploadedByCutline ? {uploadedByCutline:true} : {}),
+        history:accumulateHistory(history,reel)});
     };
     transaction.oncomplete = resolve;
     transaction.onabort = () => reject(transaction.error);

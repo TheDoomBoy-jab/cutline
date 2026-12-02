@@ -144,10 +144,10 @@
     </section>
     <section id="account-reels" class="panel" aria-labelledby="account-reels-heading">
       <h2 id="account-reels-heading">Your Reels, together</h2>
-      <p>Your saved Windsor connection finds your Reels automatically. Select the ones you want to keep an eye on.</p>
+      <p>Connect your Instagram Professional accounts to find their published Reels and see Insights.</p>
       <p id="account-reels-status" role="status">Checking Instagram…</p>
-      <div class="instagram-actions"><a id="account-reels-connect" class="button primary" href="#reel-vault" hidden>Set up Windsor connection</a><button class="button" id="account-reels-load" hidden>Find new Reels</button><button class="button" id="account-reels-refresh" hidden>Refresh tracked Reels</button><button class="button" id="account-reels-pause" hidden>Pause updates</button><button class="button" id="account-reels-disconnect" hidden>Disconnect Instagram</button></div>
-      <p class="small">Checks Windsor every two minutes while this page is visible. Freshness depends on Windsor’s cache and your plan; checking again does not force new Instagram data. Trend history stays on this device, separately for each Cutline login.</p>
+      <div class="instagram-actions"><button class="button primary" type="button" id="account-reels-direct" hidden>Connect Instagram</button><a id="account-reels-connect" class="button primary" href="#reel-vault" hidden>Use Windsor instead</a><button class="button" id="account-reels-load" hidden>Find new Reels</button><button class="button" id="account-reels-refresh" hidden>Refresh tracked Reels</button><button class="button" id="account-reels-pause" hidden>Pause updates</button></div>
+      <p class="small">Cutline checks for updates while this page is visible. Each connected account has its own folder. Trend history stays on this device.</p>
       <div class="instagram-actions"><label>Published within <select id="account-reels-range"><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></select></label><label>Account <select id="account-reels-account"><option value="">All connected accounts</option></select></label><label><input type="checkbox" id="account-reels-only-tracked"> Only tracked Reels</label></div>
       <div id="account-reels-grid" class="account-reels-grid"></div>
       <button class="button" id="account-reels-more" hidden>Load more Reels</button>
@@ -206,7 +206,7 @@
     <section id="live-insights" class="instagram-connect live-insights" aria-labelledby="live-insights-heading">
       <div>
         <h2 id="live-insights-heading">Live Reel insights</h2>
-        <p>Track a Reel from an Instagram account linked to Windsor.ai. Windsor may cache the numbers between refreshes.</p>
+        <p>Open a Reel from your account folder to see its latest metrics or choose one of your saved reports.</p>
         <label for="saved-published-reels">Saved Reels on this device</label>
         <select id="saved-published-reels"><option value="">Choose a Reel</option></select>
       </div>
@@ -229,7 +229,7 @@
       <form id="live-insights-form" class="ig-card">
         <label id="vault-key-label">Windsor API key <input name="apiKey" type="password" required autocomplete="off" minlength="8" maxlength="256"></label>
         <button class="button" id="vault-connect" type="button" hidden>Save Windsor connection</button>
-        <p class="small">Save your Windsor connection once—all your posted Reels load automatically above. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
+        <p class="small">Windsor is an optional connection for tracking and publishing. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
         <details class="manual-reel-lookup">
           <summary>Track a specific Reel ID manually</summary>
           <div class="manual-reel-fields">

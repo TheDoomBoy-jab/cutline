@@ -12,3 +12,15 @@ Use the Instagram API with Facebook Login. A Creator or Business Instagram accou
 Meta applies the audio during Reel publication. Its Audio API does not provide a combined video preview. Track selection depends on the catalog available to the connected account.
 
 [Meta's Instagram Audio API guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing/audio-api)
+
+## Direct Instagram Insights and account folders
+
+Direct Insights uses Instagram Login as a connected account inside the existing Cutline vault. It does not need Windsor or a linked Facebook Page. Meta gives this access to Instagram Professional accounts.
+
+- Add **Instagram API with Instagram Login** in your Meta app and enable `instagram_business_basic` and `instagram_business_manage_insights`. Add the same exact OAuth redirect URI from step 2 to Instagram Login.
+- Set `CUTLINE_DIRECT_INSTAGRAM_APP_ID` and `CUTLINE_DIRECT_INSTAGRAM_APP_SECRET` using the Instagram App credentials. If the deployment only uses Instagram Login, it can reuse its existing `CUTLINE_INSTAGRAM_APP_ID` and `CUTLINE_INSTAGRAM_APP_SECRET` instead. The direct Insights connection works alongside a Facebook Login configuration for native publishing.
+- Configure the existing Cutline vault, session encryption key and Redis connection. The Insights path does not require the publishing scheduler. Each Cutline user can link up to 12 Instagram accounts. A connection lives in the vault until disconnected or its access expires.
+- In **Your Reels, together**, select **Connect Instagram** and authorize Insights. Repeat with another Instagram account to add its folder. Search and results are scoped to the active vault.
+- Confirm that the account folder lists the expected Reels and **View insights** opens a report without a Windsor key. Use **Load more Reels** to browse older pages within the selected date range.
+
+[Meta's Instagram Login overview](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login) · [Meta's Media Insights reference](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights)
