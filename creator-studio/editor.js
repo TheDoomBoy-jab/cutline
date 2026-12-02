@@ -4,6 +4,7 @@ import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
 import {patterns} from './catalog.js';
+import {REEL_MUSIC_PRESETS, synthesizePresetFile} from './music-presets.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -39,8 +40,9 @@ export function setupEditor(state, video) {
     <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
     <button class="button manual-cut">Trim at playhead</button>
     <details class="studio-disclosure music-panel"><summary>Background music &amp; audio mix</summary>
-      <p class="small muted">Instagram’s API does not expose Instagram’s licensed music catalog to third-party editors. Add a local MP3/WAV/M4A track here to mix it into your MP4, or export voice-only to pair with a trending sound inside the Instagram app.</p>
-      <label>Background track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
+      <p class="small muted">Pick a built-in Reel-trend vibe or upload your own MP3/WAV/M4A track (Instagram’s API does not expose IG’s licensed song catalog to third-party editors).</p>
+      <div class="edit-actions music-presets"></div>
+      <label>Or upload your own track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.25"><output class="music-volume-out">25%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
       <button class="button clear-music" type="button">Remove music</button>
@@ -503,8 +505,7 @@ export function setupEditor(state, video) {
     musicAudio.volume = Number($('.music-volume')?.value ?? 0.25);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
-  $('.music-file')?.addEventListener('change', event => {
-    const file = event.currentTarget.files?.[0];
+  function setMusicFile(file, label) {
     if (!file) return;
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = file;
@@ -512,7 +513,32 @@ export function setupEditor(state, video) {
     musicAudio = new Audio(musicUrl);
     musicAudio.loop = true;
     syncMusicState();
-    message(`Added background track: ${file.name}`);
+    message(`Added background track: ${label || file.name}`);
+  }
+  const presetsHost = $('.music-presets');
+  if (presetsHost) {
+    for (const preset of REEL_MUSIC_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'button';
+      btn.textContent = preset.label;
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const file = await synthesizePresetFile(preset.id);
+          setMusicFile(file, preset.label);
+        } catch {
+          message('Could not generate preset track in this browser.');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      presetsHost.append(btn);
+    }
+  }
+  $('.music-file')?.addEventListener('change', event => {
+    const file = event.currentTarget.files?.[0];
+    setMusicFile(file);
   });
   $('.music-volume')?.addEventListener('input', event => {
     $('.music-volume-out').textContent = Math.round(Number(event.currentTarget.value) * 100) + '%';
