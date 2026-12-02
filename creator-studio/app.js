@@ -1,3 +1,4 @@
+import {getAccountReelsSnapshot} from './account-reels.js';
 import {setupBatchReview} from './batch-ui.js';
 import {videoFileAllowed} from './batch-review.js';
 import {setupEditor} from './editor.js';
@@ -98,10 +99,10 @@ $('#history').before(historyDetails);
 historyDetails.append($('#history'));
 $('#export').addEventListener('click',event=>{event.stopImmediatePropagation();const createdAt=new Date().toISOString();const editPlan=editor.getPlan();const opening=assessOpening(state);const report={schema:'cutline-preflight/v0.5',editPlan,createdAt,opening,telemetry:summarizeTelemetry(state),pacingStyle:classifyPacingStyle(state),provenance:state.provenance,learningRecord:state.file&&opening?createOutcomeRecord({sourceId:state.file.name+':'+state.file.size,analyzedAt:createdAt,editPlan,opening}):null,editorial:getEditorialState(),timeline:getAgentTimelineState(),pattern:patterns.find(p=>p.id===$('#format-select').value),privacy:{receipts:getReceipts(),videoUploaded:false,peerRequestsApproved:getReceipts().filter(r=>r.decision==='allow').length}};const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='cutline-preflight.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},true);
 function collectLlmExportMarkdown(){
-  const accountReels=[...document.querySelectorAll('#account-reels-grid .account-reel-card, #account-reels-grid > article')].map(card=>({
-    title:card.querySelector('h3,h4')?.textContent||'',
-    meta:card.querySelector('.account-reel-meta, p')?.textContent||'',
-    metrics:[...card.querySelectorAll('dl div')].map(d=>`${d.querySelector('dt')?.textContent||''}: ${d.querySelector('dd')?.textContent||''}`).join(', '),
+  const accountReels=getAccountReelsSnapshot().map(reel=>({
+    title:reel.caption || '',
+    meta:[reel.username ? '@'+reel.username : '', reel.publishedDate || ''].filter(Boolean).join(' · '),
+    metrics:Object.entries(reel.metrics || {}).map(([key,value])=>`${key}: ${value ?? '—'}`).join(', '),
   }));
   const liveResult=$('#live-insights-result');
   const liveInsight=liveResult&&!liveResult.hidden?{

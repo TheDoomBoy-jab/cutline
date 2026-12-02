@@ -203,7 +203,7 @@ export function exportFilter(segments, speed = 1, cameraAngles = [], size = null
     const scaleExpr = target916
       ? `scale=${target916.width}:${target916.height}:flags=bicubic`
       : `scale=ceil(iw*${z}/2)*2:ceil(ih*${z}/2)*2:flags=bicubic`;
-    const angleFilter = `,crop=${cropW}:${cropH}:(iw-ow)*${cx}:(ih-oh)*${cy},${scaleExpr}`;
+    const angleFilter = `,crop='${cropW}':'${cropH}':(iw-ow)*${cx}:(ih-oh)*${cy},${scaleExpr}`;
     return `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts}${angleFilter},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`;
   }).join(';') +
     ';' + pieces.map((_, i) => `[v${i}]`).join('') +

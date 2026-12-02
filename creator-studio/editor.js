@@ -99,6 +99,8 @@ export function setupEditor(state, video) {
   const real = () => Boolean(state.file && state.frames && !state.sample && !state.analyzing);
   let cues = [], draftFile = null, cameraAngles = [];
   const history = createEditHistory(40);
+  let editRevision = 0;
+  let previousSpeed = '1';
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
   let worker, transcribing=false, logo=null;
   let musicLabel = '';
@@ -149,6 +151,7 @@ export function setupEditor(state, video) {
     };
   }
   function recordHistory(label) {
+    editRevision++;
     history.push(captureSnapshot(), label);
     updateHistoryButtons();
   }
@@ -156,7 +159,7 @@ export function setupEditor(state, video) {
     if (!snap) return;
     stop();
     cuts = snap.cuts.map(c => ({...c}));
-    if ($('.speed')) { $('.speed').value = snap.speed; video.playbackRate = playbackSpeed(); }
+    if ($('.speed')) { $('.speed').value = snap.speed; previousSpeed = snap.speed; video.playbackRate = playbackSpeed(); }
     cameraAngles = snap.cameraAngles.map(a => ({...a}));
     renderCameraAngles();
     applyCameraPreview();
@@ -186,6 +189,7 @@ export function setupEditor(state, video) {
   function performUndo() {
     const entry = history.undo(captureSnapshot());
     if (!entry) return false;
+    editRevision++;
     applyHistorySnapshot(entry.snapshot);
     message(`Undid: ${entry.label}`);
     return true;
@@ -193,6 +197,7 @@ export function setupEditor(state, video) {
   function performRedo() {
     const entry = history.redo(captureSnapshot());
     if (!entry) return false;
+    editRevision++;
     applyHistorySnapshot(entry.snapshot);
     message(`Redid: ${entry.label}`);
     return true;
@@ -268,12 +273,12 @@ export function setupEditor(state, video) {
   async function runTranscribeAndVerify(skipConfirm = false){
     if(transcribing||!real())return null;
     if(!skipConfirm && cues.length&&!confirm('Replace these captions with generated captions?'))return null;
-    const source=state.file;
+    const source=state.file, initialRevision=editRevision;
     transcribing=true;summary();message('Transcribing audio (trying Google Gemini STT, then multilingual Whisper)…');
     const context=new AudioContext({sampleRate:16000});
     try{
       const buffer=await context.decodeAudioData(await source.arrayBuffer());
-      if(source!==state.file)return null;
+      if(source!==state.file || initialRevision!==editRevision)return null;
       const samples=buffer.getChannelData(0).slice();
       let rawCues = null;
       let sttProvider = 'whisper-base';
@@ -292,21 +297,23 @@ export function setupEditor(state, video) {
           worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('Caption model unavailable.'));
           worker.postMessage({samples,duration:buffer.duration},[samples.buffer]);
         });
-        if(source!==state.file)return null;
+        if(source!==state.file || initialRevision!==editRevision)return null;
         if(response.error)throw Error(response.error);
         rawCues = response.cues;
         sttProvider = 'Open-source Whisper Base (multilingual)';
       }
-      if(source!==state.file)return null;
+      if(source!==state.file || initialRevision!==editRevision)return null;
       recordHistory('Generate captions');
       const reelCues = splitIntoReelCues(rawCues, 5);
       recordHistory('Verify captions');
-    const verified = await verifyCaptionsWithGemini({
+      const revision = editRevision;
+      const verified = await verifyCaptionsWithGemini({
         cues: reelCues,
         niche: document.getElementById('niche')?.value || '',
         goal: document.getElementById('goal')?.value || '',
         seriesNotes: document.getElementById('canon-input')?.value || '',
       });
+      if (source !== state.file || revision !== editRevision) return null;
       cues = verified.cues;
       if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
       renderCaptions();previewOverlay();
@@ -324,12 +331,14 @@ export function setupEditor(state, video) {
       return;
     }
     recordHistory('Verify captions');
+    const source = state.file, revision = editRevision;
     const verified = await verifyCaptionsWithGemini({
       cues,
       niche: document.getElementById('niche')?.value || '',
       goal: document.getElementById('goal')?.value || '',
       seriesNotes: document.getElementById('canon-input')?.value || '',
     });
+    if (source !== state.file || revision !== editRevision) return;
     cues = verified.cues;
     if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
     renderCaptions();previewOverlay();
@@ -348,8 +357,9 @@ export function setupEditor(state, video) {
         const input = document.createElement('input');
         input.type = field === 'text' ? 'text' : 'number';
         input.step = '0.01'; input.maxLength = 240; input.value = cue[field];
-        input.onchange = () => {recordHistory('Edit caption');};
-        input.oninput = () => {cue[field] = field === 'text' ? input.value : input.valueAsNumber;};
+        let editing = false;
+        input.onchange = () => { editing = false; };
+        input.oninput = () => { if (!editing) { recordHistory('Edit caption'); editing = true; } else editRevision++; cue[field] = field === 'text' ? input.value : input.valueAsNumber; };
         label.append(input); row.append(label);
       }
       const remove = document.createElement('button');
@@ -642,7 +652,7 @@ export function setupEditor(state, video) {
     summary();
   }
   function refresh() {
-    if (draftFile !== state.file) { draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
+    if (draftFile !== state.file) { editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}
@@ -660,7 +670,7 @@ export function setupEditor(state, video) {
   $('.stop').onclick=stop;
   $('.watch-original').onclick=()=>{if(!real())return;stop();video.playbackRate=playbackSpeed();video.currentTime=0;video.play().catch(()=>message('Press play to watch original.'));message(`Watching original clip at ${playbackSpeed()}× from 0.00s.`);};
   $('.preview-edit').onclick=()=>preview(`Previewing edited cut at ${playbackSpeed()}× from 0.00s.`,0);
-  $('.speed').onchange=()=>{recordHistory(`Speed ${$('.speed').value}×`);video.playbackRate=playbackSpeed();summary();};
+  $('.speed').onchange=()=>{const selected=$('.speed').value; $('.speed').value=previousSpeed; recordHistory(`Speed ${selected}×`); $('.speed').value=selected; previousSpeed=selected; video.playbackRate=playbackSpeed();summary();};
   document.getElementById('format-select')?.addEventListener('change', renderHeatmapAndBeats);
   async function preview(text = 'Previewing enabled cuts on the original video.', startAt = 0) {
     const segments = retainedSegments(state.duration, cuts);
@@ -1125,6 +1135,8 @@ export function setupEditor(state, video) {
   };
   async function applyStressTestEdit(directives = {}) {
     recordHistory('Automate full edit');
+    const source = state.file;
+    let revision = editRevision;
     const niche = document.getElementById('niche')?.value || '';
     const goal = document.getElementById('goal')?.value || '';
     const seriesNotes = document.getElementById('canon-input')?.value || '';
@@ -1134,19 +1146,12 @@ export function setupEditor(state, video) {
     let verified = null;
     if (real() && state.audioStatus === 'audible' && !cues.length) {
       verified = await runTranscribeAndVerify(true);
+      if (source !== state.file || !verified) return null;
+      revision = editRevision;
     }
-    if (!cues.length) {
-      const hookText = goal ? goal.split(/\s+/).slice(0, 6).join(' ') : 'Watch this workflow fix';
-      const midTime = Number(Math.min(dur * 0.45, 4).toFixed(2));
-      const endTime = Number(Math.min(dur, midTime + 3.2).toFixed(2));
-      const seedCues = [
-        {start: 0.1, end: Math.min(2.8, dur), text: hookText},
-        ...(endTime > midTime + 0.5 ? [{start: midTime, end: endTime, text: 'Here is the key change'}] : []),
-      ];
-      verified = await verifyCaptionsWithGemini({cues: seedCues, niche, goal, seriesNotes});
-      cues = verified.cues;
-    } else if (!verified) {
+    if (cues.length && !verified) {
       verified = await verifyCaptionsWithGemini({cues, niche, goal, seriesNotes});
+      if (source !== state.file || revision !== editRevision) return null;
       cues = verified.cues;
     }
     if ($('.caption-color') && directives.captionColor) $('.caption-color').value = directives.captionColor;
@@ -1162,6 +1167,7 @@ export function setupEditor(state, video) {
     }
     if ($('.speed') && directives.speed) {
       $('.speed').value = String(directives.speed);
+      previousSpeed = $('.speed').value;
       video.playbackRate = playbackSpeed();
     }
 
@@ -1185,6 +1191,7 @@ export function setupEditor(state, video) {
     }
     try {
       const wavBytes = await synthesizePresetFile(presetMeta.id, Math.max(8, Math.min(24, dur)));
+      if (source !== state.file || revision !== editRevision) return null;
       const musicWav = new File([wavBytes], `${presetMeta.id}.wav`, {type: 'audio/wav'});
       const matchingBtn = root.querySelector(`.music-presets button[data-preset="${presetMeta.id}"]`) || null;
       setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`, true);
@@ -1196,7 +1203,7 @@ export function setupEditor(state, video) {
     render();
     if (real()) $('.save-draft')?.click();
 
-    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${presetMeta.label} · ${cues.length} verified captions (${verified?.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${presetMeta.label} · ${cues.length} captions (${verified?.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
     if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
     message(statusText);
 
