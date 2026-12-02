@@ -38,6 +38,13 @@ export function setupEditor(state, video) {
     </div>
     <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
     <button class="button manual-cut">Trim at playhead</button>
+    <details class="studio-disclosure music-panel"><summary>Background music &amp; audio mix</summary>
+      <p class="small muted">Instagram’s API does not expose Instagram’s licensed music catalog to third-party editors. Add a local MP3/WAV/M4A track here to mix it into your MP4, or export voice-only to pair with a trending sound inside the Instagram app.</p>
+      <label>Background track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
+      <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.25"><output class="music-volume-out">25%</output></label>
+      <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
+      <button class="button clear-music" type="button">Remove music</button>
+    </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
       <button class="button transcribe">Generate English captions</button><p class="small">Downloads a speech model on first use. Audio is processed on this device.</p><button class="button add-caption">Add caption at playhead</button>
@@ -488,9 +495,51 @@ export function setupEditor(state, video) {
     video.currentTime = sourceTimeFromEdited(Number(event.currentTarget.value), segments, playbackSpeed());
     updatePlayerBar(segments);
   });
-  video.addEventListener('play', () => updatePlayerBar());
-  video.addEventListener('pause', () => updatePlayerBar());
-  video.addEventListener('ended', () => updatePlayerBar());
+  let musicFile = null;
+  let musicAudio = null;
+  let musicUrl = null;
+  function syncMusicState() {
+    if (!musicAudio) return;
+    musicAudio.volume = Number($('.music-volume')?.value ?? 0.25);
+    video.volume = Number($('.voice-volume')?.value ?? 1);
+  }
+  $('.music-file')?.addEventListener('change', event => {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    if (musicUrl) URL.revokeObjectURL(musicUrl);
+    musicFile = file;
+    musicUrl = URL.createObjectURL(file);
+    musicAudio = new Audio(musicUrl);
+    musicAudio.loop = true;
+    syncMusicState();
+    message(`Added background track: ${file.name}`);
+  });
+  $('.music-volume')?.addEventListener('input', event => {
+    $('.music-volume-out').textContent = Math.round(Number(event.currentTarget.value) * 100) + '%';
+    syncMusicState();
+  });
+  $('.voice-volume')?.addEventListener('input', event => {
+    $('.voice-volume-out').textContent = Math.round(Number(event.currentTarget.value) * 100) + '%';
+    syncMusicState();
+  });
+  $('.clear-music')?.addEventListener('click', () => {
+    musicAudio?.pause();
+    if (musicUrl) URL.revokeObjectURL(musicUrl);
+    musicFile = null; musicAudio = null; musicUrl = null;
+    if ($('.music-file')) $('.music-file').value = '';
+    video.volume = Number($('.voice-volume')?.value ?? 1);
+    message('Background music removed.');
+  });
+  video.addEventListener('play', () => {
+    updatePlayerBar();
+    if (musicAudio) {
+      syncMusicState();
+      musicAudio.currentTime = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
+      musicAudio.play().catch(() => {});
+    }
+  });
+  video.addEventListener('pause', () => { musicAudio?.pause(); updatePlayerBar(); });
+  video.addEventListener('ended', () => { musicAudio?.pause(); updatePlayerBar(); });
   video.addEventListener('timeupdate',()=>{
     updatePlayerBar();
     $('.scrub').value=String(video.currentTime);$('.position').textContent=video.currentTime.toFixed(2)+'s';charts();
@@ -529,12 +578,13 @@ export function setupEditor(state, video) {
       const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed});
       const base=['-i','input'];
       let filter=exportFilter(segments,speed), output='outv';
+      let nextInputIndex = 1;
       if(burn){
         for(const [i,cue] of subtitles.entries()){
           const name='caption-'+i+'.png';
           await encoder.writeFile(name,await png(captionImage(cue.text,video.videoWidth,video.videoHeight,color)));
           base.push('-i',name);
-          filter+=';['+output+']['+(i+1)+":v]overlay=enable='gte(t,"+cue.start+")*lt(t,"+cue.end+")'[caption"+i+']';
+          filter+=';['+output+']['+(nextInputIndex++)+":v]overlay=enable='gte(t,"+cue.start+")*lt(t,"+cue.end+")'[caption"+i+']';
           output='caption'+i;
         }
       }
@@ -543,10 +593,28 @@ export function setupEditor(state, video) {
         stamp.height=Math.max(1,Math.round(stamp.width*logo.height/logo.width));
         stamp.getContext('2d').drawImage(logo,0,0,stamp.width,stamp.height);
         await encoder.writeFile('logo.png',await png(stamp));base.push('-i','logo.png');
-        filter+=';['+output+']['+((burn?subtitles.length:0)+1)+':v]overlay=x=main_w*0.05:y=main_h*0.05[branded]';output='branded';
+        filter+=';['+output+']['+(nextInputIndex++)+':v]overlay=x=main_w*0.05:y=main_h*0.05[branded]';output='branded';
       }
-      base.push('-filter_complex',filter+(state.audio?';'+audio:''),'-map','['+output+']');
-      if(state.audio)base.push('-map','[outa]','-c:a','aac');
+      const voiceVol = Number($('.voice-volume')?.value ?? 1);
+      const musicVol = Number($('.music-volume')?.value ?? 0.25);
+      let hasAudioOut = Boolean(state.audio);
+      if (musicFile) {
+        await encoder.writeFile('music', new Uint8Array(await musicFile.arrayBuffer()));
+        base.push('-stream_loop', '-1', '-i', 'music');
+        const musicIdx = nextInputIndex++;
+        if (state.audio && voiceVol > 0) {
+          filter += `;${audio};[outa]volume=${voiceVol}[va];[${musicIdx}:a]volume=${musicVol}[ma];[va][ma]amix=inputs=2:duration=first:dropout_transition=2[mixeda]`;
+          hasAudioOut = true;
+          base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
+        } else {
+          filter += `;[${musicIdx}:a]volume=${musicVol}[mixeda]`;
+          hasAudioOut = true;
+          base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac', '-shortest');
+        }
+      } else {
+        base.push('-filter_complex',filter+(state.audio?';'+audio:''),'-map','['+output+']');
+        if(state.audio)base.push('-map','[outa]','-c:a','aac');
+      }
       const result=await encoder.exec([...base,'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
       if(result!==0)throw Error('The encoder could not export this file.');
       const data=await encoder.readFile('output.mp4');if(version!==generation)return;
