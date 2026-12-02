@@ -23,6 +23,7 @@ export function buildLlmExportMarkdown({
   historySummary = '',
   accountReels = [],
   liveInsight = null,
+  audienceSim = null,
 } = {}) {
   const lines = [
     `# Cutline Pre-Flight Findings (${studioName || 'Creator pre-flight studio'})`,
@@ -108,6 +109,15 @@ export function buildLlmExportMarkdown({
     for (const reel of accountReels.slice(0, 15)) {
       lines.push(`- **${cleanText(reel.title)}** (${cleanText(reel.meta)}): ${cleanText(reel.metrics)}`);
     }
+  }
+
+  if (audienceSim) {
+    lines.push(
+      '',
+      '## 8b. Audience Simulator (Heuristic Stress-Test)',
+      `- **Classification:** ${cleanText(audienceSim.classification)} — ${cleanText(audienceSim.verdictDetail)}`,
+      `- **Simulated 3s hold:** ${audienceSim.holdPct}% · **Full watch:** ${audienceSim.watchPct}% · **Share trigger:** ${audienceSim.sharePct}% · **2nd-ring reach:** +${audienceSim.reachedSecondRing}`,
+    );
   }
 
   lines.push(

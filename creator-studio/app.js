@@ -14,6 +14,7 @@ import {readEditorialState} from './editorial-state.js';
 import {getReceipts} from './receipts.js';
 import {buildLlmExportMarkdown} from './llm-export.js';
 import {readAccountPrefs, writeAccountPrefs} from './account-cache.js';
+import {setupAudienceSim, getAudienceSimReport} from './audience-sim-ui.js';
 const $=s=>document.querySelector(s);
 const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
 export function getEditorialState(){return readEditorialState({niche:$('#niche').value,goal:$('#goal').value,canon:$('#canon-input').value,shareCanon:$('#share-canon').checked,title:$('#cover-title').value,cover:state.cover?{width:state.cover.width,height:state.cover.height}:null,safeInset:Number($('#inset').value)})}
@@ -23,6 +24,7 @@ setupHistory(state,$);
 setupLearning();
 setupProject($);
 const editor=setupEditor(state,video);
+setupAudienceSim(state);
 setupBatchReview(file => {
   if (state.analyzing || $('#video-file').disabled) return false;
   loadVideo(file);
@@ -116,6 +118,7 @@ function collectLlmExportMarkdown(){
     historySummary:$('#history-result')?.textContent||'',
     accountReels,
     liveInsight,
+    audienceSim:getAudienceSimReport(),
   });
 }
 $('#export-llm-copy')?.addEventListener('click',async()=>{
