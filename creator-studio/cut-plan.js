@@ -97,6 +97,34 @@ export function applyCutSuggestions(cuts, duration, maxFraction = 0.35) {
   return applied;
 }
 
+/** Maps a source-video timestamp to the edited & speed-adjusted timeline time. */
+export function editedTimeFromSource(sourceTime, segments, speed = 1) {
+  if (!Array.isArray(segments) || !segments.length || !Number.isFinite(sourceTime)) return 0;
+  const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
+  let elapsed = 0;
+  for (const seg of segments) {
+    if (sourceTime <= seg.start) break;
+    if (sourceTime >= seg.end) elapsed += seg.end - seg.start;
+    else { elapsed += sourceTime - seg.start; break; }
+  }
+  return elapsed / safeSpeed;
+}
+
+/** Maps an edited & speed-adjusted timeline timestamp back to the source video time. */
+export function sourceTimeFromEdited(editedTime, segments, speed = 1) {
+  if (!Array.isArray(segments) || !segments.length || !Number.isFinite(editedTime) || editedTime <= 0) {
+    return segments?.[0]?.start ?? 0;
+  }
+  const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
+  let remaining = editedTime * safeSpeed;
+  for (const seg of segments) {
+    const len = seg.end - seg.start;
+    if (remaining <= len) return seg.start + remaining;
+    remaining -= len;
+  }
+  return segments[segments.length - 1].end;
+}
+
 export function exportFilter(segments, speed = 1) {
   // One decode and encode pass. Audio is handled separately when present.
   const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;

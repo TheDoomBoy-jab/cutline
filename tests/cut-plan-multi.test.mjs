@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {suggestAllCuts, applyCutSuggestions} from '../creator-studio/cut-plan.js';
+import {suggestAllCuts, applyCutSuggestions, editedTimeFromSource, sourceTimeFromEdited} from '../creator-studio/cut-plan.js';
 
 test('suggestAllCuts combines quiet, opening, and static suggestions and merges overlaps', () => {
   const cuts = suggestAllCuts({
@@ -32,4 +32,11 @@ test('suggestAllCuts combines quiet, opening, and static suggestions and merges 
   const applied = applyCutSuggestions(cuts, 20, 0.35);
   assert.equal(applied, 2);
   assert.ok(cuts.every(c => c.enabled));
+});
+
+test('editedTimeFromSource and sourceTimeFromEdited map across cuts and speed', () => {
+  const segments = [{start: 2, end: 10}, {start: 14, end: 24}]; // 18s retained
+  assert.equal(editedTimeFromSource(6, segments, 1), 4);
+  assert.equal(editedTimeFromSource(16, segments, 2), 5); // (8 + 2) / 2
+  assert.equal(sourceTimeFromEdited(5, segments, 2), 16);
 });

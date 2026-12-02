@@ -1,5 +1,5 @@
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
-import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter} from './cut-plan.js';
+import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, editedTimeFromSource, sourceTimeFromEdited} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
@@ -344,6 +344,7 @@ export function setupEditor(state, video) {
     $('.summary').textContent = summaryText;
     const badge = $('.edited-duration-badge');
     if (badge) badge.textContent = state.duration ? `Output: ${duration.toFixed(2)}s${Math.abs(duration - state.duration) > .01 ? ` (was ${state.duration.toFixed(2)}s)` : ''}` : '';
+    updatePlayerBar(segments, duration, speed);
     document.dispatchEvent(new CustomEvent('cutline-edit-plan-updated', {detail: {originalDuration: state.duration, editedDuration: duration, speed}}));
     $('.scrub').disabled=!real();
     const hasCuts = state.duration - rawDuration > .001 || speed !== 1;
@@ -457,7 +458,41 @@ export function setupEditor(state, video) {
     $(selector).onmousemove=event=>{if(!state.duration)return;const rect=event.currentTarget.getBoundingClientRect();hoverAt=Math.max(0,Math.min(state.duration,(event.clientX-rect.left)/rect.width*state.duration));charts()};
     $(selector).onmouseleave=()=>{if(hoverAt!==null){hoverAt=null;charts()}};
   }
+  function fmtPlayerTime(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function updatePlayerBar(segments = retainedSegments(state.duration, cuts), editedDuration = null, speed = playbackSpeed()) {
+    const toggle = document.getElementById('player-toggle');
+    const seek = document.getElementById('player-seek');
+    const timeEl = document.getElementById('player-time');
+    if (!toggle || !seek || !timeEl) return;
+    const total = editedDuration ?? (segments.reduce((sum, s) => sum + s.end - s.start, 0) / speed);
+    const hasVideo = real() && total > 0.05;
+    toggle.disabled = !hasVideo;
+    seek.disabled = !hasVideo;
+    toggle.textContent = video.paused ? 'Play' : 'Pause';
+    seek.max = String(total || 0);
+    const currentEdited = editedTimeFromSource(video.currentTime || 0, segments, speed);
+    if (!seek.matches(':active')) seek.value = String(Math.min(total, currentEdited));
+    timeEl.textContent = `${fmtPlayerTime(currentEdited)} / ${fmtPlayerTime(total)}`;
+  }
+  document.getElementById('player-toggle')?.addEventListener('click', () => {
+    if (!real()) return;
+    if (!video.paused) { stop(); updatePlayerBar(); return; }
+    preview('Playing edited timeline.', video.currentTime || 0);
+  });
+  document.getElementById('player-seek')?.addEventListener('input', event => {
+    if (!real()) return;
+    const segments = retainedSegments(state.duration, cuts);
+    video.currentTime = sourceTimeFromEdited(Number(event.currentTarget.value), segments, playbackSpeed());
+    updatePlayerBar(segments);
+  });
+  video.addEventListener('play', () => updatePlayerBar());
+  video.addEventListener('pause', () => updatePlayerBar());
+  video.addEventListener('ended', () => updatePlayerBar());
   video.addEventListener('timeupdate',()=>{
+    updatePlayerBar();
     $('.scrub').value=String(video.currentTime);$('.position').textContent=video.currentTime.toFixed(2)+'s';charts();
   });
   $('.cancel').onclick=()=>{generation++;ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;message('Export cancelled.');summary()};
