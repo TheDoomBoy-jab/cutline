@@ -42,10 +42,11 @@ export function setupEditor(state, video) {
     <details class="studio-disclosure music-panel"><summary>Background music &amp; audio mix</summary>
       <p class="small muted">Pick a built-in Reel-trend vibe or upload your own MP3/WAV/M4A track (Instagram’s API does not expose IG’s licensed song catalog to third-party editors).</p>
       <div class="edit-actions music-presets"></div>
+      <p class="small music-active" role="status">No background track selected.</p>
       <label>Or upload your own track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
-      <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.25"><output class="music-volume-out">25%</output></label>
+      <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
-      <button class="button clear-music" type="button">Remove music</button>
+      <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button></div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
@@ -502,17 +503,27 @@ export function setupEditor(state, video) {
   let musicUrl = null;
   function syncMusicState() {
     if (!musicAudio) return;
-    musicAudio.volume = Number($('.music-volume')?.value ?? 0.25);
+    musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
-  function setMusicFile(file, label) {
+  function setMusicFile(file, label, activeBtn = null) {
     if (!file) return;
+    musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = file;
     musicUrl = URL.createObjectURL(file);
     musicAudio = new Audio(musicUrl);
     musicAudio.loop = true;
     syncMusicState();
+    for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.toggle('primary', btn === activeBtn);
+    if ($('.music-active')) $('.music-active').textContent = `Active track: ${label || file.name}`;
+    if ($('.test-music')) $('.test-music').disabled = false;
+    if ($('.clear-music')) $('.clear-music').disabled = false;
+    if (!video.paused) {
+      const t = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
+      musicAudio.currentTime = t % (musicAudio.duration || 12);
+      musicAudio.play().catch(() => {});
+    }
     message(`Added background track: ${label || file.name}`);
   }
   const presetsHost = $('.music-presets');
@@ -526,7 +537,7 @@ export function setupEditor(state, video) {
         btn.disabled = true;
         try {
           const file = await synthesizePresetFile(preset.id);
-          setMusicFile(file, preset.label);
+          setMusicFile(file, preset.label, btn);
         } catch {
           message('Could not generate preset track in this browser.');
         } finally {
@@ -536,6 +547,12 @@ export function setupEditor(state, video) {
       presetsHost.append(btn);
     }
   }
+  $('.test-music')?.addEventListener('click', () => {
+    if (!musicAudio) return;
+    syncMusicState();
+    if (!musicAudio.paused) { musicAudio.pause(); $('.test-music').textContent = 'Test music'; }
+    else { musicAudio.currentTime = 0; musicAudio.play().catch(() => {}); $('.test-music').textContent = 'Stop music test'; }
+  });
   $('.music-file')?.addEventListener('change', event => {
     const file = event.currentTarget.files?.[0];
     setMusicFile(file);
@@ -552,7 +569,11 @@ export function setupEditor(state, video) {
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = null; musicAudio = null; musicUrl = null;
+    for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.remove('primary');
     if ($('.music-file')) $('.music-file').value = '';
+    if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
+    if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Test music'; }
+    if ($('.clear-music')) $('.clear-music').disabled = true;
     video.volume = Number($('.voice-volume')?.value ?? 1);
     message('Background music removed.');
   });
@@ -622,20 +643,20 @@ export function setupEditor(state, video) {
         filter+=';['+output+']['+(nextInputIndex++)+':v]overlay=x=main_w*0.05:y=main_h*0.05[branded]';output='branded';
       }
       const voiceVol = Number($('.voice-volume')?.value ?? 1);
-      const musicVol = Number($('.music-volume')?.value ?? 0.25);
-      let hasAudioOut = Boolean(state.audio);
+      const musicVol = Number($('.music-volume')?.value ?? 0.35);
+      const editedDuration = Math.max(0.1, segments.reduce((sum, s) => sum + s.end - s.start, 0) / speed);
       if (musicFile) {
-        await encoder.writeFile('music', new Uint8Array(await musicFile.arrayBuffer()));
-        base.push('-stream_loop', '-1', '-i', 'music');
+        const musicExt = (musicFile.name.split('.').pop() || 'wav').toLowerCase().replace(/[^a-z0-9]/g, '') || 'wav';
+        const musicFileName = `music.${musicExt}`;
+        await encoder.writeFile(musicFileName, new Uint8Array(await musicFile.arrayBuffer()));
+        base.push('-i', musicFileName);
         const musicIdx = nextInputIndex++;
         if (state.audio && voiceVol > 0) {
-          filter += `;${audio};[outa]volume=${voiceVol}[va];[${musicIdx}:a]volume=${musicVol}[ma];[va][ma]amix=inputs=2:duration=first:dropout_transition=2[mixeda]`;
-          hasAudioOut = true;
+          filter += `;${audio};[outa]volume=${(voiceVol * 1.4).toFixed(2)}[va];[${musicIdx}:a]aloop=loop=-1:size=2000000000,atrim=0:${editedDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${(musicVol * 1.4).toFixed(2)}[ma];[va][ma]amix=inputs=2:duration=first:dropout_transition=2[mixeda]`;
           base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         } else {
-          filter += `;[${musicIdx}:a]volume=${musicVol}[mixeda]`;
-          hasAudioOut = true;
-          base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac', '-shortest');
+          filter += `;[${musicIdx}:a]aloop=loop=-1:size=2000000000,atrim=0:${editedDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${musicVol.toFixed(2)}[mixeda]`;
+          base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         }
       } else {
         base.push('-filter_complex',filter+(state.audio?';'+audio:''),'-map','['+output+']');
