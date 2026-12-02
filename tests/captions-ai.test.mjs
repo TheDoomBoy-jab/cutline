@@ -112,7 +112,7 @@ test('exportFilter with cameraAngles splits segments and applies crop+scale zoom
   assert.equal(pieces[1].zoom, 1);
 
   const filter = exportFilter(segments, 1, angles, {width: 1080, height: 1920});
-  assert.match(filter, /crop=iw\/1\.12:ih\/1\.12/);
+  assert.match(filter, /crop=min\(iw,ih\*9\/16\)\/1\.12:min\(ih,iw\*16\/9\)\/1\.12/);
   assert.match(filter, /scale=1080:1920/);
   assert.match(filter, /concat=n=2:v=1:a=0\[outv\]/);
 });

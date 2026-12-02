@@ -170,30 +170,40 @@ export function splitSegmentsByAngles(segments, cameraAngles = []) {
   return out.length ? out : segments.map(s => ({...s, zoom: 1, panX: 0, panY: 0}));
 }
 
+export function vertical916Target(size) {
+  const w = Number(size?.width);
+  const h = Number(size?.height);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  const evenH = Math.ceil(h / 2) * 2;
+  const evenW = Math.abs(w / h - 9 / 16) < 0.02
+    ? Math.ceil(w / 2) * 2
+    : Math.max(2, Math.floor((evenH * 9) / 16 / 2) * 2);
+  return {width: evenW, height: evenH};
+}
+
 export function exportFilter(segments, speed = 1, cameraAngles = [], size = null) {
   // One decode and encode pass. Audio is handled separately when present.
   const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
   const pts = safeSpeed === 1 ? '' : `,setpts=PTS/${safeSpeed}`;
+  const target916 = vertical916Target(size);
   const hasAngles = Array.isArray(cameraAngles) && cameraAngles.some(a => a && a.zoom > 1);
-  if (!hasAngles) {
+  if (!hasAngles && !target916) {
     return segments.map(({start,end}, i) =>
       `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`).join(';') +
       ';' + segments.map((_,i) => `[v${i}]`).join('') +
       `concat=n=${segments.length}:v=1:a=0[outv]`;
   }
   const pieces = splitSegmentsByAngles(segments, cameraAngles);
-  const evenW = size?.width ? Math.ceil(size.width / 2) * 2 : null;
-  const evenH = size?.height ? Math.ceil(size.height / 2) * 2 : null;
   return pieces.map(({start, end, zoom, panX, panY}, i) => {
-    let angleFilter = '';
-    if (zoom > 1.01) {
-      const cx = Math.min(0.95, Math.max(0.05, 0.5 + panX));
-      const cy = Math.min(0.95, Math.max(0.05, 0.5 + panY));
-      const scaleExpr = evenW && evenH
-        ? `scale=${evenW}:${evenH}:flags=bicubic`
-        : `scale=ceil(iw*${zoom}/2)*2:ceil(ih*${zoom}/2)*2:flags=bicubic`;
-      angleFilter = `,crop=iw/${zoom}:ih/${zoom}:(iw-ow)*${cx}:(ih-oh)*${cy},${scaleExpr}`;
-    }
+    const z = zoom > 1.01 ? zoom : 1;
+    const cx = Math.min(0.95, Math.max(0.05, 0.5 + panX));
+    const cy = Math.min(0.95, Math.max(0.05, 0.5 + panY));
+    const cropW = `min(iw,ih*9/16)/${z}`;
+    const cropH = `min(ih,iw*16/9)/${z}`;
+    const scaleExpr = target916
+      ? `scale=${target916.width}:${target916.height}:flags=bicubic`
+      : `scale=ceil(iw*${z}/2)*2:ceil(ih*${z}/2)*2:flags=bicubic`;
+    const angleFilter = `,crop=${cropW}:${cropH}:(iw-ow)*${cx}:(ih-oh)*${cy},${scaleExpr}`;
     return `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts}${angleFilter},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`;
   }).join(';') +
     ';' + pieces.map((_, i) => `[v${i}]`).join('') +
