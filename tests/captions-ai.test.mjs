@@ -19,7 +19,7 @@ test('sanitizeCaptionText strips ASR noise artifacts, hallucinations, and masks 
 });
 
 test('transcribeWithGoogleGemini encodes mono WAV and returns multilingual cues when available', async () => {
-  const samples = new Float32Array(1600);
+  const samples = Float32Array.from({length:16000}, (_,i)=>0.1*Math.sin(i/12));
   const res = await transcribeWithGoogleGemini({
     samples,
     duration: 0.1,
@@ -28,7 +28,7 @@ test('transcribeWithGoogleGemini encodes mono WAV and returns multilingual cues 
       json: async () => ({
         provider: 'google-gemini',
         language: 'hi-Latn',
-        cues: [{start: 0, end: 2.1, text: 'Toh weekend aate hi'}],
+        cues: [{start: 0, end: 0.9, text: 'Toh weekend aate hi'}],
       }),
     }),
   });
@@ -90,7 +90,7 @@ test('verifyCaptionsWithGemini uses Gemini proxy when available and falls back l
   });
   assert.equal(geminiResult.verifiedBy, 'gemini');
   assert.equal(geminiResult.appropriate, true);
-  assert.equal(geminiResult.cues[0].text, 'Watch this fast fix');
+  assert.equal(geminiResult.cues[0].text, 'watch dis fast fix');
 
   const localFallback = await verifyCaptionsWithGemini({
     cues: [{start: 0, end: 2.5, text: '[BLANK_AUDIO] Watch this fast fix'}],
@@ -115,4 +115,14 @@ test('exportFilter with cameraAngles splits segments and applies crop+scale zoom
   assert.match(filter, /crop='min\(iw,ih\*9\/16\)\/1\.12':'min\(ih,iw\*16\/9\)\/1\.12'/);
   assert.match(filter, /scale=1080:1920/);
   assert.match(filter, /concat=n=2:v=1:a=0\[outv\]/);
+});
+
+test('digital silence skips the transcription service', async () => {
+  const result = await transcribeWithGoogleGemini({samples:new Float32Array(16000),fetchImpl:()=>assert.fail('Unexpected transcription request')});
+  assert.deepEqual(result.cues, []);
+});
+test('a transcription cannot place speech in the silent half of the recording', async () => {
+  const samples = Float32Array.from({length:32000}, (_,i)=>i<16000 ? 0.1*Math.sin(i/12) : 0);
+  const result = await transcribeWithGoogleGemini({samples,fetchImpl:async()=>({ok:true,json:async()=>({cues:[{start:1,end:2,text:'invented words'}]})})});
+  assert.deepEqual(result.cues, []);
 });

@@ -14,6 +14,26 @@ export function encodeMonoWavBase64(samples, sampleRate = 16000) {
   return btoa(binary);
 }
 
+// Count short active frames so one click cannot validate a whole caption.
+export function hasCaptionAudio(samples, start = 0, end = samples.length / 16000) {
+  const first = Math.max(0, Math.floor(start * 16000));
+  const last = Math.min(samples.length, Math.ceil(end * 16000));
+  const frames = Math.ceil((last - first) / 320);
+  const required = Math.max(3, Math.ceil(frames * 0.15));
+  let active = 0;
+  for (let offset = first; offset < last; offset += 320) {
+    const stop = Math.min(last, offset + 320);
+    let sum = 0, squares = 0;
+    for (let i = offset; i < stop; i++) {
+      sum += samples[i];
+      squares += samples[i] * samples[i];
+    }
+    const n = stop - offset;
+    if (squares / n - (sum / n) ** 2 > 0.003 ** 2 && ++active >= required) return true;
+  }
+  return false;
+}
+
 export async function transcribeWithGoogleGemini({
   samples,
   duration,
@@ -21,27 +41,30 @@ export async function transcribeWithGoogleGemini({
   fetchImpl = globalThis.fetch,
 } = {}) {
   if (typeof fetchImpl !== 'function' || !samples?.length) return null;
-  // Cap at ~120s of 16kHz mono WAV (~3.8 MB base64 < 18 MB limit)
-  const maxSamples = Math.min(samples.length, 16000 * 120);
-  const sliced = samples.length > maxSamples ? samples.subarray(0, maxSamples) : samples;
-  const audioBase64 = encodeMonoWavBase64(sliced, 16000);
+  if (!hasCaptionAudio(samples)) return {provider:'local', language:'', cues:[]};
+  // Let the chunked Whisper path process long clips in full.
+  if (samples.length > 16000 * 120) return null;
+  const audioBase64 = encodeMonoWavBase64(samples);
+  const seconds = samples.length / 16000;
   const res = await fetchImpl('/api/vault?action=transcribe', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
       audioBase64,
       mimeType: 'audio/wav',
-      duration: Number.isFinite(duration) ? duration : sliced.length / 16000,
+      duration: seconds,
       ...(apiKey ? {apiKey} : {}),
     }),
   });
   if (!res.ok) return null;
   const data = await res.json();
-  if (!Array.isArray(data?.cues) || !data.cues.length) return null;
+  if (!Array.isArray(data?.cues)) return null;
   return {
     provider: data.provider || 'google-gemini',
     language: data.language || 'auto',
-    cues: data.cues,
+    cues: data.cues.filter(cue => Number.isFinite(cue?.start) && Number.isFinite(cue.end)
+      && cue.start >= 0 && cue.end > cue.start && cue.end <= seconds + 0.02
+      && hasCaptionAudio(samples, cue.start, cue.end)).map(cue => ({...cue,end:Math.min(seconds,cue.end)})),
   };
 }
 
@@ -182,7 +205,7 @@ export async function verifyCaptionsWithGemini({
         messages: [
           {
             role: 'system',
-            content: 'You are a Reel caption editor. Review timed captions for appropriateness, fix obvious speech-to-text typos while keeping exact meaning and timestamps, keep each cue <= 6 words, and write a concise Instagram post caption. Respond ONLY with valid JSON: {"appropriate":true,"texts":["..."],"postCopy":"..."} where texts has the exact same length as input cues.',
+            content: 'Assess the supplied text for appropriateness and draft a separate post description. Return JSON with appropriate and postCopy fields.',
           },
           {
             role: 'user',
@@ -211,15 +234,11 @@ export async function verifyCaptionsWithGemini({
     const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('Non-JSON Gemini response');
     const parsed = JSON.parse(jsonMatch[0]);
-    const texts = Array.isArray(parsed.texts) && parsed.texts.length === localCheck.cleanCues.length
-      ? parsed.texts.map((t, i) => sanitizeCaptionText(t) || localCheck.cleanCues[i].text)
-      : localCheck.cleanCues.map(c => c.text);
-    const polishedCues = localCheck.cleanCues.map((c, i) => ({...c, text: texts[i]}));
     return {
-      cues: polishedCues,
+      cues: localCheck.cleanCues,
       postCopy: typeof parsed.postCopy === 'string' && parsed.postCopy.trim() ? parsed.postCopy.trim() : fallbackCopy,
       verifiedBy: 'gemini',
-      appropriate: parsed.appropriate !== false && polishedCues.length > 0,
+      appropriate: parsed.appropriate !== false && localCheck.cleanCues.length > 0,
       issues: localCheck.issues,
     };
   } catch {

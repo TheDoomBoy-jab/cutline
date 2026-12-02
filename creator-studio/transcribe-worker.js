@@ -1,3 +1,4 @@
+import {hasCaptionAudio} from './captions-ai.js';
 const HALLUCINATION_RE = /^(the|a|an|you|thank you|thanks for watching|thank you for watching|bye|subtitles by|amara\.org|mbc|pandemic|\.+|\s)+$/i;
 
 function computeRms(samples, startIdx, endIdx) {
@@ -40,7 +41,7 @@ self.onmessage = async ({data}) => {
       const end = Math.min(data.duration, Number(chunk.timestamp?.[1] ?? data.duration));
       const rms = computeRms(data.samples, Math.floor(start * sampleRate), Math.min(data.samples.length, Math.ceil(end * sampleRate)));
       return {start, end, text: (chunk.text || '').trim(), rms};
-    }).filter(c => c.end > c.start && !isLikelyHallucination(c.text, c.rms))
+    }).filter(c => c.end > c.start && !isLikelyHallucination(c.text, c.rms) && hasCaptionAudio(data.samples,c.start,c.end))
       .map(({start, end, text}) => ({start, end, text}));
     self.postMessage({cues, provider: 'whisper-base-multilingual'});
   } catch {

@@ -285,7 +285,7 @@ export function setupEditor(state, video) {
       try {
         const geminiKey = localStorage.getItem('cutline-gemini-key') || localStorage.getItem('gemini-api-key') || '';
         const geminiStt = await transcribeWithGoogleGemini({samples, duration: buffer.duration, apiKey: geminiKey});
-        if (geminiStt?.cues?.length) {
+        if (geminiStt) {
           rawCues = geminiStt.cues;
           sttProvider = `Google Gemini STT (${geminiStt.language})`;
         }
@@ -303,6 +303,10 @@ export function setupEditor(state, video) {
         sttProvider = 'Open-source Whisper Base (multilingual)';
       }
       if(source!==state.file || initialRevision!==editRevision)return null;
+      if (!rawCues?.length) {
+        message('No clear speech found. Listen to the clip or enter captions by hand.');
+        return null;
+      }
       recordHistory('Generate captions');
       const reelCues = splitIntoReelCues(rawCues, 5);
       recordHistory('Verify captions');
