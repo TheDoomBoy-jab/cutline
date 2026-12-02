@@ -22,6 +22,81 @@ export function suggestCuts(silent, duration, minimum = 1, padding = .15) {
     .filter(cut => cut.end > cut.start);
 }
 
+/**
+ * Generates merged, non-overlapping cut suggestions from all analyzed signals:
+ * quiet audio intervals, static/low-motion video stretches, and opening lead-ins.
+ */
+export function suggestAllCuts({silent = [], frames = null, duration = 0, minimum = 1, padding = .15, staticMinimum = 2.5, motionLimit = 8} = {}) {
+  if (!Number.isFinite(duration) || duration <= 0.5) return [];
+  const raw = [];
+  for (const cut of suggestCuts(Array.isArray(silent) ? silent : [], duration, minimum, padding)) {
+    raw.push({...cut, reason: 'Quiet pause'});
+  }
+  const firstSilent = Array.isArray(silent) ? silent[0] : null;
+  if (firstSilent && Number.isFinite(firstSilent.start) && Number.isFinite(firstSilent.end) && firstSilent.start <= 0.25 && firstSilent.end >= 0.35) {
+    const end = Math.min(duration - 0.5, firstSilent.end);
+    if (end >= 0.3) raw.push({start: 0, end, enabled: false, reason: 'Opening lead-in'});
+  }
+  const motion = Array.isArray(frames?.motion) ? [...frames.motion].sort((a, b) => a.at - b.at) : [];
+  const interval = frames?.sampleInterval;
+  if (motion.length && Number.isFinite(interval) && interval > 0) {
+    let runStart = null;
+    let runEnd = null;
+    for (const point of motion) {
+      if (Number.isFinite(point.difference) && point.difference < motionLimit) {
+        if (runStart === null) runStart = Math.max(0, point.at - interval);
+        runEnd = Math.min(duration, point.at);
+      } else {
+        if (runStart !== null && runEnd - runStart >= staticMinimum) {
+          const s = Math.min(duration, runStart + padding);
+          const e = Math.min(duration, runEnd - padding);
+          if (e - s >= 0.3) raw.push({start: s, end: e, enabled: false, reason: 'Static shot'});
+        }
+        runStart = null;
+        runEnd = null;
+      }
+    }
+    if (runStart !== null && runEnd - runStart >= staticMinimum) {
+      const s = Math.min(duration, runStart + padding);
+      const e = Math.min(duration, runEnd - padding);
+      if (e - s >= 0.3) raw.push({start: s, end: e, enabled: false, reason: 'Static shot'});
+    }
+  }
+  const sorted = raw
+    .map(c => ({...c, start: Math.round(Math.max(0, c.start) * 100) / 100, end: Math.round(Math.min(duration, c.end) * 100) / 100}))
+    .filter(c => c.end - c.start >= 0.2)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [];
+  for (const item of sorted) {
+    const prev = merged[merged.length - 1];
+    if (prev && item.start <= prev.end + 0.05) {
+      prev.end = Math.max(prev.end, item.end);
+      if (item.reason && !prev.reason.includes(item.reason)) prev.reason += ' + ' + item.reason;
+    } else {
+      merged.push({...item});
+    }
+  }
+  return merged;
+}
+
+/** Robustly enables multiple suggested cuts up to a safe maximum fraction of duration. */
+export function applyCutSuggestions(cuts, duration, maxFraction = 0.35) {
+  if (!Array.isArray(cuts) || !Number.isFinite(duration) || duration <= 0) return 0;
+  const budget = duration * Math.min(0.8, Math.max(0.05, maxFraction));
+  let removed = retainedSegments(duration, cuts).reduce((sum, s) => sum + s.end - s.start, 0);
+  removed = duration - removed;
+  let applied = 0;
+  for (const cut of cuts) {
+    if (cut.enabled) continue;
+    const len = Math.max(0, cut.end - cut.start);
+    if (len < 0.1 || removed + len > budget + 0.001) continue;
+    cut.enabled = true;
+    removed += len;
+    applied++;
+  }
+  return applied;
+}
+
 export function exportFilter(segments, speed = 1) {
   // One decode and encode pass. Audio is handled separately when present.
   const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;

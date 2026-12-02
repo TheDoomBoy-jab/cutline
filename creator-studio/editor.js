@@ -1,5 +1,5 @@
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
-import {suggestCuts, selectQuietCuts, retainedSegments, exportFilter} from './cut-plan.js';
+import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
@@ -34,7 +34,7 @@ export function setupEditor(state, video) {
     <button class="button suggest">Refresh suggestions</button>
       <label>Maximum video to remove (%) <input class="cut-budget" type="number" min="1" max="50" step="1" value="15"></label>
     </details>
-    <div class="edit-actions"><button class="button auto-cut">Select quiet cuts and preview</button>
+    <div class="edit-actions"><button class="button auto-cut">Select quiet cuts and preview</button><button class="button primary apply-all-cuts" type="button">Apply all suggested cuts</button>
     </div>
     <p class="small">Auto select checks for quiet audio and low sampled motion. It may still miss a meaningful pause or an on-screen detail.</p>
     <button class="button manual-cut">Trim at playhead</button>
@@ -352,6 +352,7 @@ export function setupEditor(state, video) {
     $('.preview-edit').disabled=exporting||!real()||duration<.1;
     $('.watch-original').disabled=exporting||!real()||duration<.1;
     $('.auto-cut').disabled=exporting||!real()||!cuts.some(cut=>!cut.enabled);
+    $('.apply-all-cuts').disabled=exporting||!cuts.some(cut=>!cut.enabled);
     charts();
   }
   function render() {
@@ -368,7 +369,7 @@ export function setupEditor(state, video) {
         input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}stop();cut[edge]=value;summary()};
         label.append(input);row.append(label);
       }
-      const reason=document.createElement('span');reason.textContent=cut.manual?'Manual trim':'Quiet interval';row.append(reason);
+      const reason=document.createElement('span');reason.textContent=cut.manual?'Manual trim':(cut.reason||'Suggested cut');row.append(reason);
       const watch=document.createElement('button');watch.className='button';watch.textContent='Watch original';
       watch.onclick=()=>{stop();video.currentTime=Math.max(0,cut.start-.75);video.scrollIntoView({block:'center'});video.play().catch(()=>message('Press play to review this moment.'));};
       const apply=document.createElement('button');apply.className='button';apply.textContent='Apply & preview';
@@ -385,7 +386,7 @@ export function setupEditor(state, video) {
     cuts=[];render();
     const minimum=Number($('.minimum').value),padding=Number($('.padding').value);
     if(!Number.isFinite(minimum)||minimum<.3||minimum>30||!Number.isFinite(padding)||padding<0||padding>2){message('Enter a minimum between 0.3 and 30 seconds and padding between 0 and 2 seconds.');return}
-    cuts=suggestCuts(state.audio?.silent||[],state.duration,minimum,padding);
+    cuts=suggestAllCuts({silent:state.audio?.silent||[],frames:state.frames,duration:state.duration,minimum,padding});
     $('.scrub').max=String(state.duration||0);$('.scrub').disabled=!real();
     $('.measurement-note').textContent=state.sample?'Illustrative fixture data. Export requires your own analyzed video.':`Frame sampling interval: ${state.frames?.sampleInterval?.toFixed(2)??'—'}s. Visual changes include camera movement. Audio energy is not a speech detector.`;
     message(real()?'Select and preview cuts before exporting.':'Analyze a video to enable playback and export.');
@@ -421,6 +422,13 @@ export function setupEditor(state, video) {
     }
   }
   $('.preview').onclick = () => preview();
+  $('.apply-all-cuts').onclick = () => {
+    const count = applyCutSuggestions(cuts, state.duration, 0.35);
+    render();
+    if (!count) { message('No additional suggested cuts fit within the 35% safety budget.'); return; }
+    if (real()) preview(`Applied ${count} suggested cut${count === 1 ? '' : 's'}. Previewing combined edit.`, 0);
+    else message(`Applied ${count} suggested cut${count === 1 ? '' : 's'}. Load a real video to preview playback.`);
+  };
   $('.auto-cut').onclick = () => {
     const percent = Number($('.cut-budget').value);
     if (!Number.isInteger(percent) || percent < 1 || percent > 50) {
