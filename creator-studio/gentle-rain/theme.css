@@ -553,11 +553,11 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
 #cover { --stage-art:none; }
 .stage > .section-title { border-radius:0; min-height:180px; }
 .stage > .section-title::after { background-size:contain; background-repeat:no-repeat; border-radius:0; }
-.library-art { background:#88b7bd url("img/3.png") right center / auto 100% no-repeat; justify-items:start; border-radius:0; padding:1rem; }
+.library-art { background:#88b7bd; justify-items:start; border-radius:0; padding:1rem; }
 .library-art h2 { background:#88b7bd; color:#32230c; border:0; border-radius:0; font-size:clamp(2.8rem,6vw,5rem); }
 .sign-in { background:#fd7024; border:0; }
 .sign-in-card h1 { font-family:Gabarito,sans-serif; }
-.sign-in-art { background:#88b7bd url("img/1.png") center / contain no-repeat; }
+.sign-in-art { background:#575593 url("../art/dreamscape.webp") center / cover no-repeat; }
 .sign-in-card .eyebrow { background:none; }
 :focus-visible { outline:3px solid #32230c; outline-offset:4px; }
 .topbar :focus-visible { outline-color:#fff0b3; }
@@ -594,7 +594,7 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
   #rain-experience * { transition:none!important; animation:none!important; }
 }
 
-#rain-experience #hero #svg { background:url("img/4.png") center / contain no-repeat; }
+#rain-experience #hero #svg { background:none; }
 
 #studio .poster .hero-copy { width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; background:none; text-align:left; }
 #studio .poster .hero-copy > p { max-width:none; }

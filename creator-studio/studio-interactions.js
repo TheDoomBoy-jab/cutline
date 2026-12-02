@@ -23,7 +23,7 @@ document.addEventListener('click', event => {
   }
   if (event.target.closest('#load-sample')) {
     const verdict = document.querySelector('.verdict-panel');
-    verdict.scrollIntoView({block:'center'});
+    verdict?.scrollIntoView({block:'center'});
     reveal(verdict, 26);
   }
 });

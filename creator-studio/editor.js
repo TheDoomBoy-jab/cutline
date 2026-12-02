@@ -364,11 +364,12 @@ export function setupEditor(state, video) {
     const briefEl = $('.music-brief');
     if (briefEl) {
       const telemetry = summarizeTelemetry(state);
+      const cutsPer10 = telemetry?.cutsPer10Seconds ?? null;
       const brief = buildMusicBrief({
         niche: document.getElementById('niche')?.value || '',
         goal: document.getElementById('goal')?.value || '',
-        pacingStyle: state.frames?.cuts?.length ? (telemetry.cutsPer10Seconds >= 4 ? 'fast' : telemetry.cutsPer10Seconds < 2 ? 'slow' : 'moderate') : 'unknown',
-        cutsPer10Seconds: telemetry.cutsPer10Seconds,
+        pacingStyle: cutsPer10 !== null ? (cutsPer10 >= 4 ? 'fast' : cutsPer10 < 2 ? 'slow' : 'moderate') : 'unknown',
+        cutsPer10Seconds: cutsPer10,
         audioStatus: state.audioStatus || 'unknown',
         duration: state.duration,
       });
@@ -579,7 +580,7 @@ export function setupEditor(state, video) {
     const brief = buildMusicBrief({
       niche: document.getElementById('niche')?.value || '',
       goal: document.getElementById('goal')?.value || '',
-      cutsPer10Seconds: telemetry.cutsPer10Seconds,
+      cutsPer10Seconds: telemetry?.cutsPer10Seconds ?? null,
       audioStatus: state.audioStatus || 'unknown',
       duration: state.duration,
     });

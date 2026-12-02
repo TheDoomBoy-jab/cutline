@@ -87,7 +87,7 @@ async function refresh(){
   records.clear();for(const [id,reel]of next)records.set(id,reel);
   try{localStorage.setItem(owner+'-tracked',JSON.stringify([...tracked]));}catch{cacheFailed=true;}
   accounts();render();
-  $('status').textContent=data.reels.length+' Reels found in the last '+data.days+' days. Checked '+new Date(data.checkedAt).toLocaleTimeString()+'.'+(data.truncated?' Showing the newest 500. Choose a smaller date range for a complete list.':'')+(cacheFailed?' Device storage unavailable; this session still works.':'');
+  $('status').textContent=data.reels.length+(data.reels.length===1?' Reel':' Reels')+' found in the last '+data.days+' days. Checked '+new Date(data.checkedAt).toLocaleTimeString()+'.'+(data.truncated?' Showing the newest 500. Choose a smaller date range for a complete list.':'')+(cacheFailed?' Device storage unavailable; this session still works.':'');
  }catch(error){if(run===epoch&&!abort.signal.aborted)$('status').textContent=error.message;}
  finally{if(run===epoch){busy=false;schedule();}}
 }
