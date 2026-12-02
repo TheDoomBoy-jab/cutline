@@ -2,7 +2,8 @@
 .instagram-connect.live-insights { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
 .live-insights > *, #vault-content { width:100%; min-width:0; }
 .instagram-actions { align-items:end; }
-.instagram-actions label:has(input[type="checkbox"]) { display:inline-flex; align-items:center; gap:6px; margin:0; padding-bottom:8px; }
+.instagram-actions label:has(input[type="checkbox"]) { display:inline-flex; align-items:center; gap:6px; margin:0; padding-bottom:8px; white-space:nowrap; flex:0 0 auto; }
+.instagram-actions input[type="checkbox"] { width:auto; flex:0 0 auto; margin:0; }
 .live-insights form { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
 .live-insights form p,.live-insights form .instagram-actions { grid-column:1/-1; margin:0; }
 .live-insights [hidden],#live-insights-status:empty { display:none; }

@@ -483,7 +483,9 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       const disclosure = settingsSlot.closest("details");
       if (disclosure && root.contains(disclosure)) {
         disclosure.classList.add("ns-settings");
-        if (needsByok) disclosure.open = true;
+        if (disclosure && !disclosure.hasAttribute("open")) {
+          // Keep "Behind the scenes" collapsed by default for creators.
+        }
         settingsSlot.innerHTML = trustedHtml(settingsBodyHtml);
       } else {
         settingsSlot.innerHTML = trustedHtml(settingsHtml);
