@@ -547,10 +547,6 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
 .steps [data-stage=format], .steps [data-stage=cover] { --ticket:#fd7024; }
 #timeline, #lore { --ticket:#88b7bd; }
 #format, #cover { --ticket:#fd7024; }
-#timeline { --stage-art:none; }
-#format { --stage-art:none; }
-#lore { --stage-art:none; }
-#cover { --stage-art:none; }
 .stage > .section-title { border-radius:0; min-height:180px; }
 .stage > .section-title::after { background-size:contain; background-repeat:no-repeat; border-radius:0; }
 .library-art { background:#88b7bd; justify-items:start; border-radius:0; padding:1rem; }
@@ -605,4 +601,32 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
  #rain-experience #page2 .main-part .text-container .left-part { width:100%; height:auto; padding:3rem 0 0; gap:.6rem; }
  #rain-experience #page2 .main-part .text-container .right-part { width:100%; height:55%; }
  #rain-experience #page2 .main-part .text-container .right-part img { width:100%; height:100%; object-fit:contain; }
+}
+
+#studio #poster-title { position:relative; width:fit-content; font-style:italic; color:var(--white); line-height:1.18; }
+#studio-water { position:absolute; inset:0; width:100%!important; height:100%!important; opacity:0; }
+.stage > .section-title::after { background-size:cover; border-radius:45% 0 0 12%; }
+:where(.button,.rain-pill,.rain-chapter-link,.steps button) {
+  min-block-size:44px; max-inline-size:100%; overflow-wrap:anywhere;
+}
+.button:focus-within, .upload-trigger:focus-within { outline:3px solid currentColor; outline-offset:3px; }
+#rain-experience .rain-pill, #rain-experience .rain-chapter-link { align-content:center; }
+#rain-experience #page2 .right-part img { display:block; border-radius:8px; }
+@media (prefers-reduced-motion:no-preference) {
+  :is(.button,.rain-pill,.rain-chapter-link,.steps button) {
+    transition:translate .18s ease-out, box-shadow .18s ease-out, background-color .18s, color .18s;
+  }
+  @media (hover:hover) {
+    :is(.button,.rain-pill,.rain-chapter-link,.steps button):not(:disabled):hover {
+      translate:0 -2px; box-shadow:0 3px 0 var(--black);
+    }
+  }
+  :is(.button,.rain-pill,.rain-chapter-link,.steps button):not(:disabled):active { translate:0 1px; box-shadow:none; }
+}
+@media (prefers-reduced-motion:reduce) { #studio-water { display:none; } }
+@media (max-width:700px) {
+  #rain-experience nav #nav-links a { display:inline-flex; align-items:center; min-height:44px; }
+  #rain-experience nav #btn-right { margin-left:auto; }
+  #rain-experience #hero #bottom #buttons { flex-wrap:wrap; gap:.6rem 1rem; }
+  .instagram-actions > .button { white-space:normal; text-align:center; }
 }

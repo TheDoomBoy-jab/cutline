@@ -1,4 +1,6 @@
-function rippleEffect() {
+function rippleEffect(surface) {
+  const host = surface.parentElement;
+  const studio = surface.id === "studio-water";
   document.fonts.ready.then(() => {
     if (!window.THREE || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     try {
@@ -7,20 +9,20 @@ function rippleEffect() {
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
     const renderer = new THREE.WebGLRenderer({
-      canvas: document.getElementById("threeCanvas"),
+      canvas: surface,
       antialias: true,
       alpha: true,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(document.getElementById("big-txt").clientWidth, document.getElementById("big-txt").clientHeight);
+    renderer.setSize(host.clientWidth, host.clientHeight);
 
     const mouse = new THREE.Vector2();
     let frame = 0;
 
-    const width = Math.min(window.innerWidth * window.devicePixelRatio, 1600);
-    const height = Math.round(width * 0.4);
+    const width = Math.max(1, Math.min(host.clientWidth * devicePixelRatio, 1600));
+    const height = Math.max(1, Math.round(width * (studio ? host.clientHeight / host.clientWidth : 0.4)));
     const options = {
       format: THREE.RGBAFormat,
       type: THREE.FloatType,
@@ -136,15 +138,17 @@ function rippleEffect() {
     canvas.height = height;
     const ctx = canvas.getContext("2d", { alpha: true });
 
-    ctx.fillStyle = "#fd7024";
-    ctx.fillRect(0, 0, width, height);
-
-    const fontSize = Math.round(width * .26);
-    ctx.fillStyle = "#FFF0B3";
-    ctx.font = `bold italic ${fontSize}px Gabarito`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("cutline", width / 2, height / 2);
+    function drawWordmark() {
+      ctx.fillStyle = "#fd7024";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#FFF0B3";
+      const fontSize = studio ? canvas.height * .77 : canvas.width * .26;
+      ctx.font = `italic bold ${fontSize}px Gabarito`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(studio ? "Cutline" : "cutline", canvas.width / 2, canvas.height / 2, canvas.width * .94);
+    }
+    drawWordmark();
 
     const textTexture = new THREE.CanvasTexture(canvas);
     textTexture.minFilter = THREE.LinearFilter;
@@ -152,45 +156,39 @@ function rippleEffect() {
     textTexture.format = THREE.RGBAFormat;
 
     new ResizeObserver(() => {
-      const newWidth = Math.min(window.innerWidth * window.devicePixelRatio, 1600);
-      const newHeight = Math.round(newWidth * .4);
-
-      renderer.setSize(document.getElementById("big-txt").clientWidth, document.getElementById("big-txt").clientHeight);
+      if (!host.clientWidth || !host.clientHeight) return;
+      const newWidth = Math.max(1, Math.round(Math.min(host.clientWidth * devicePixelRatio, 1600)));
+      const newHeight = Math.max(1, Math.round(newWidth * (studio ? host.clientHeight / host.clientWidth : .4)));
+      renderer.setSize(host.clientWidth, host.clientHeight, false);
       rtA.setSize(newWidth, newHeight);
       rtB.setSize(newWidth, newHeight);
       simMaterial.uniforms.resolution.value.set(newWidth, newHeight);
-
+      frame = 0;
       canvas.width = newWidth;
       canvas.height = newHeight;
-      ctx.fillStyle = "#fd7024";
-      ctx.fillRect(0, 0, newWidth, newHeight);
-
-      const newFontSize = Math.round(width * .26);
-      ctx.fillStyle = "#FFF0B3";
-      ctx.font = `bold italic ${Math.round(newWidth * .26)}px Gabarito`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("cutline", newWidth / 2, newHeight / 2);
-
+      drawWordmark();
       textTexture.needsUpdate = true;
-    }).observe(document.getElementById("big-txt"));
+    }).observe(host);
 
-    renderer.domElement.addEventListener("mousemove", (e) => {
+    renderer.domElement.addEventListener("pointermove", (e) => {
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.x = (e.clientX - rect.left) / rect.width * rtA.width;
       mouse.y = (1 - (e.clientY - rect.top) / rect.height) * rtA.height;
     });
 
-    renderer.domElement.addEventListener("mouseleave", () => {
+    renderer.domElement.addEventListener("pointerleave", () => {
       mouse.set(-1, -1);
     });
 
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let visible = false;
-    new IntersectionObserver(entries => { visible = entries[0].isIntersecting; }).observe(renderer.domElement);
-    renderer.domElement.style.opacity = '1';
-    const animate = () => {
-      if (document.hidden || !visible || reduced.matches) { requestAnimationFrame(animate); return; }
+    let pendingFrame = 0;
+    function schedule() {
+      if (visible && !document.hidden && !reduced.matches && !pendingFrame) pendingFrame = requestAnimationFrame(animate);
+    }
+    function animate() {
+      pendingFrame = 0;
+      if (!visible || document.hidden || reduced.matches) return;
       simMaterial.uniforms.frame.value = frame++;
       simMaterial.uniforms.time.value = performance.now() / 1000;
 
@@ -207,15 +205,28 @@ function rippleEffect() {
       rtA = rtB;
       rtB = temp;
 
-      requestAnimationFrame(animate);
+      surface.style.opacity = "1";
+      schedule();
     };
 
-    animate();
-    } catch { document.getElementById("threeCanvas").style.opacity = "0"; }
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      schedule();
+    }).observe(surface);
+    document.addEventListener("visibilitychange", schedule);
+    reduced.addEventListener("change", schedule);
+    } catch { surface.style.opacity = "0"; }
   });
 }
 
-rippleEffect();
+const waterObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    waterObserver.unobserve(entry.target);
+    rippleEffect(entry.target);
+  }
+});
+document.querySelectorAll("#threeCanvas, #studio-water").forEach(surface => waterObserver.observe(surface));
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 document.querySelectorAll('[data-rain-target]').forEach(link => {
