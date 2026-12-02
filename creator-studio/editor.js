@@ -13,7 +13,7 @@ export function setupEditor(state, video) {
       <div class="risk-heatmap-head"><strong>Retention-risk heatmap &amp; story beats</strong><span class="small muted">Green: active · Amber: static &gt;2.5s · Red: quiet drop · Click to seek</span></div>
       <div class="risk-heatmap" role="img" aria-label="Retention risk heatmap"></div>
       <div class="beat-snap-bar" aria-label="Story pattern beat timestamps"></div>
-      <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>1× (Normal)</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label></div>
+      <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>1× (Normal)</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><strong class="edited-duration-badge" aria-live="polite"></strong></div>
     </div>
     <div class="hook-variants-wrap">
       <h3>3-second Hook A/B variants</h3>
@@ -340,7 +340,11 @@ export function setupEditor(state, video) {
     const speed=playbackSpeed();
     const rawDuration=segments.reduce((sum,s)=>sum+s.end-s.start,0);
     const duration=rawDuration/speed;
-    $('.summary').textContent=state.duration ? `${state.duration.toFixed(2)}s original · ${duration.toFixed(2)}s edited${speed===1?'':` (${speed}×)`} · ${(state.duration-rawDuration).toFixed(2)}s cut` : 'No video analyzed.';
+    const summaryText = state.duration ? `${state.duration.toFixed(2)}s original · ${duration.toFixed(2)}s edited${speed===1?'':` (${speed}×)`} · ${(state.duration-rawDuration).toFixed(2)}s cut` : 'No video analyzed.';
+    $('.summary').textContent = summaryText;
+    const badge = $('.edited-duration-badge');
+    if (badge) badge.textContent = state.duration ? `Output: ${duration.toFixed(2)}s${Math.abs(duration - state.duration) > .01 ? ` (was ${state.duration.toFixed(2)}s)` : ''}` : '';
+    document.dispatchEvent(new CustomEvent('cutline-edit-plan-updated', {detail: {originalDuration: state.duration, editedDuration: duration, speed}}));
     $('.scrub').disabled=!real();
     const hasCuts = state.duration - rawDuration > .001 || speed !== 1;
     for (const button of root.querySelectorAll('.manual-cut,.finish button')) button.disabled = exporting || !real();
