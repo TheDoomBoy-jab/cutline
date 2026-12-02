@@ -18,11 +18,11 @@ export function setupAudienceSim(state) {
   if (!runBtn || !canvas) return;
 
   const ctx = canvas.getContext('2d');
-  let animFrame = 0;
-  let revealed = 0;
+  let animTimer = 0;
+  let currentRound = 4;
   let hoveredId = null;
 
-  function drawNetwork(report) {
+  function drawNetwork(report, maxRound = 4) {
     if (!report) return;
     const w = canvas.width;
     const h = canvas.height;
@@ -30,32 +30,31 @@ export function setupAudienceSim(state) {
     ctx.fillStyle = '#fffaf0';
     ctx.fillRect(0, 0, w, h);
 
-    const visible = report.personas.slice(0, revealed);
-    const sharers = visible.filter(p => p.shared);
-    ctx.strokeStyle = 'rgba(46, 125, 50, 0.25)';
-    ctx.lineWidth = 1.2;
-    for (const sharer of sharers) {
-      const sx = sharer.x * w;
-      const sy = sharer.y * h;
-      for (const peer of visible) {
-        if (peer.id === sharer.id) continue;
-        const dist = Math.hypot(peer.x - sharer.x, peer.y - sharer.y);
-        if (dist < 0.19) {
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(peer.x * w, peer.y * h);
-          ctx.stroke();
-        }
-      }
+    // Draw social graph edges; highlight active propagation links
+    for (const edge of report.edges || []) {
+      const a = report.personas[edge.from];
+      const b = report.personas[edge.to];
+      const active = a?.shared && a.reachedRound <= maxRound && b?.reachedRound <= maxRound;
+      ctx.strokeStyle = active ? 'rgba(46, 125, 50, 0.45)' : 'rgba(50, 35, 12, 0.08)';
+      ctx.lineWidth = active ? 1.5 : 0.8;
+      ctx.beginPath();
+      ctx.moveTo(a.x * w, a.y * h);
+      ctx.lineTo(b.x * w, b.y * h);
+      ctx.stroke();
     }
 
-    for (const p of visible) {
+    for (const p of report.personas) {
+      const reached = p.reachedRound !== null && p.reachedRound <= maxRound;
       const px = p.x * w;
       const py = p.y * h;
       const isHovered = p.id === hoveredId;
       ctx.beginPath();
-      ctx.arc(px, py, isHovered ? 8 : (p.shared ? 6 : 4.5), 0, Math.PI * 2);
-      ctx.fillStyle = p.shared || p.saved ? '#2e7d32' : p.held3s ? '#ef6c00' : '#c62828';
+      ctx.arc(px, py, isHovered ? 8.5 : (reached && p.shared ? 6 : 4.2), 0, Math.PI * 2);
+      if (!reached) {
+        ctx.fillStyle = 'rgba(50, 35, 12, 0.16)';
+      } else {
+        ctx.fillStyle = p.shared || p.saved ? '#2e7d32' : p.held3s ? '#ef6c00' : '#c62828';
+      }
       ctx.fill();
       if (isHovered) {
         ctx.lineWidth = 2.5;
@@ -90,14 +89,22 @@ export function setupAudienceSim(state) {
       metrics.append(box);
     }
 
+    const roundsList = document.createElement('ul');
+    roundsList.className = 'small';
+    for (const r of report.rounds || []) {
+      const li = document.createElement('li');
+      li.textContent = `Round ${r.round}: ${r.reached} reached · ${r.held} held 3s · ${r.shared} shared`;
+      roundsList.append(li);
+    }
+
     const note = document.createElement('p');
     note.className = 'small muted';
     note.textContent = report.disclaimer;
-    reportHost.append(title, detail, metrics, note);
+    reportHost.append(title, detail, metrics, roundsList, note);
   }
 
   function runSimulation() {
-    cancelAnimationFrame(animFrame);
+    clearTimeout(animTimer);
     const report = simulateAudiencePropagation({
       duration: state.duration,
       opening: assessOpening(state),
@@ -108,43 +115,53 @@ export function setupAudienceSim(state) {
       count: Number(countSelect?.value || 100),
     });
     latestReport = report;
-    revealed = 0;
+    currentRound = 1;
     hoveredId = null;
-    statusEl.textContent = `Seeding persona population (0 of ${report.population})…`;
     renderReport(report);
 
-    function step() {
-      revealed = Math.min(report.population, revealed + 4);
-      drawNetwork(report);
-      if (revealed < report.population) {
-        statusEl.textContent = `Seeding persona population (${revealed} of ${report.population})…`;
-        animFrame = requestAnimationFrame(step);
+    function stepRound() {
+      drawNetwork(report, currentRound);
+      if (currentRound < 4) {
+        statusEl.textContent = `Round ${currentRound}/4: Propagating across ${report.population}-persona graph…`;
+        currentRound++;
+        animTimer = setTimeout(stepRound, 280);
       } else {
-        statusEl.textContent = `Simulated ${report.population} personas · Hover or click any node to inspect.`;
+        statusEl.textContent = `Simulated 4 rounds across ${report.reachedCount}/${report.population} reached personas · Hover or click any node to interview.`;
       }
     }
-    step();
+    stepRound();
   }
 
-  function inspectAt(clientX, clientY) {
+  function inspectAt(clientX, clientY, askDirector = false) {
     if (!latestReport) return;
     const rect = canvas.getBoundingClientRect();
     const nx = (clientX - rect.left) / rect.width;
     const ny = (clientY - rect.top) / rect.height;
     let closest = null;
     let minDist = 0.045;
-    for (const p of latestReport.personas.slice(0, revealed)) {
+    for (const p of latestReport.personas) {
       const d = Math.hypot(p.x - nx, p.y - ny);
       if (d < minDist) { minDist = d; closest = p; }
     }
     hoveredId = closest ? closest.id : null;
-    inspector.textContent = closest
-      ? `${closest.name} (${closest.role}) — ${closest.reaction}`
-      : 'Hover or click any persona node to inspect their reaction.';
-    drawNetwork(latestReport);
+    if (closest) {
+      const roundTag = closest.reachedRound ? `Round ${closest.reachedRound}` : 'Unreached';
+      const via = closest.referredBy ? ` via ${closest.referredBy}` : '';
+      inspector.textContent = `${closest.name} (${closest.role}, ${roundTag}${via}) — ${closest.reaction}. ${closest.why}`;
+      if (askDirector) {
+        const chatInput = document.getElementById('ns-input');
+        if (chatInput) {
+          chatInput.value = `Persona "${closest.name}" (${closest.role}) reacted: "${closest.reaction}" (${closest.why}). How should I edit the video to win them over?`;
+          chatInput.focus();
+        }
+      }
+    } else {
+      inspector.textContent = 'Hover or click any persona node to inspect or interview.';
+    }
+    drawNetwork(latestReport, currentRound);
   }
 
-  canvas.addEventListener('pointermove', e => inspectAt(e.clientX, e.clientY));
-  canvas.addEventListener('click', e => inspectAt(e.clientX, e.clientY));
+  canvas.addEventListener('pointermove', e => inspectAt(e.clientX, e.clientY, false));
+  canvas.addEventListener('click', e => inspectAt(e.clientX, e.clientY, true));
   runBtn.addEventListener('click', runSimulation);
 }

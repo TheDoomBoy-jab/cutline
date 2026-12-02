@@ -20,6 +20,8 @@ test('simulateAudiencePropagation models 100 personas grounded in measured signa
 
   assert.equal(tight.population, 100);
   assert.equal(tight.personas.length, 100);
+  assert.equal(tight.rounds.length, 4);
+  assert.ok(tight.edges.length > 0);
   assert.ok(tight.holdPct > slow.holdPct, 'tight opening should hold more simulated personas than slow opening');
   assert.match(tight.disclaimer, /not a live Instagram guarantee/i);
 });
