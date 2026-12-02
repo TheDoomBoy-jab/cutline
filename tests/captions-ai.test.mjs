@@ -5,12 +5,43 @@ import {
   splitIntoReelCues,
   validateCuesAppropriateness,
   verifyCaptionsWithGemini,
+  transcribeWithGoogleGemini,
 } from '../creator-studio/captions-ai.js';
 import {exportFilter, splitSegmentsByAngles} from '../creator-studio/cut-plan.js';
 
-test('sanitizeCaptionText strips ASR noise artifacts and masks profanity', () => {
+test('sanitizeCaptionText strips ASR noise artifacts, hallucinations, and masks profanity', () => {
   assert.equal(sanitizeCaptionText('[BLANK_AUDIO] Hello (laughter) world'), 'Hello world');
   assert.equal(sanitizeCaptionText('This is fucking awesome'), 'This is f****** awesome');
+  assert.equal(sanitizeCaptionText('the'), '');
+  assert.equal(sanitizeCaptionText('the the the'), '');
+  assert.equal(sanitizeCaptionText('pandemic'), '');
+  assert.equal(sanitizeCaptionText('Thank you for watching'), '');
+});
+
+test('transcribeWithGoogleGemini encodes mono WAV and returns multilingual cues when available', async () => {
+  const samples = new Float32Array(1600);
+  const res = await transcribeWithGoogleGemini({
+    samples,
+    duration: 0.1,
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        provider: 'google-gemini',
+        language: 'hi-Latn',
+        cues: [{start: 0, end: 2.1, text: 'Toh weekend aate hi'}],
+      }),
+    }),
+  });
+  assert.equal(res.provider, 'google-gemini');
+  assert.equal(res.language, 'hi-Latn');
+  assert.equal(res.cues[0].text, 'Toh weekend aate hi');
+
+  const fallback = await transcribeWithGoogleGemini({
+    samples,
+    duration: 0.1,
+    fetchImpl: async () => ({ok: false, status: 503}),
+  });
+  assert.equal(fallback, null);
 });
 
 test('splitIntoReelCues breaks long Whisper chunks into punchy non-overlapping cues', () => {

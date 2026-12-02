@@ -1,13 +1,61 @@
+import {encodeWavPcm16} from './music-presets.js';
+
 const NOISE_ARTIFACT_RE = /\[(?:blank_audio|music|applause|laughter|inaudible|silence|noise|sound)[^\]]*\]|\((?:music|laughter|sighs|applause|inaudible|noise)[^)]*\)/gi;
 const BLOCKED_WORDS_RE = /\b(fuck\w*|shit\w*|bitch\w*|asshole\w*|dick\w*|pussy\w*|cunt\w*)\b/gi;
+const REPEATED_HALLUCINATION_RE = /^(the|a|an|you|thank you|thanks for watching|thank you for watching|pandemic|mbc|\.+|\s)+$/i;
+
+export function encodeMonoWavBase64(samples, sampleRate = 16000) {
+  const wavBytes = encodeWavPcm16([samples], sampleRate);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < wavBytes.length; i += chunk) {
+    binary += String.fromCharCode(...wavBytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+export async function transcribeWithGoogleGemini({
+  samples,
+  duration,
+  apiKey = '',
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (typeof fetchImpl !== 'function' || !samples?.length) return null;
+  // Cap at ~120s of 16kHz mono WAV (~3.8 MB base64 < 18 MB limit)
+  const maxSamples = Math.min(samples.length, 16000 * 120);
+  const sliced = samples.length > maxSamples ? samples.subarray(0, maxSamples) : samples;
+  const audioBase64 = encodeMonoWavBase64(sliced, 16000);
+  const res = await fetchImpl('/api/vault?action=transcribe', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      audioBase64,
+      mimeType: 'audio/wav',
+      duration: Number.isFinite(duration) ? duration : sliced.length / 16000,
+      ...(apiKey ? {apiKey} : {}),
+    }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!Array.isArray(data?.cues) || !data.cues.length) return null;
+  return {
+    provider: data.provider || 'google-gemini',
+    language: data.language || 'auto',
+    cues: data.cues,
+  };
+}
 
 export function sanitizeCaptionText(text) {
   if (typeof text !== 'string') return '';
-  return text
+  const cleaned = text
     .replace(NOISE_ARTIFACT_RE, ' ')
     .replace(BLOCKED_WORDS_RE, (m) => m[0] + '*'.repeat(Math.max(2, m.length - 1)))
     .replace(/\s+/g, ' ')
     .trim();
+  if (!cleaned || REPEATED_HALLUCINATION_RE.test(cleaned)) return '';
+  const words = cleaned.toLowerCase().split(/\s+/);
+  if (words.length >= 3 && new Set(words).size === 1) return '';
+  return cleaned;
 }
 
 /**

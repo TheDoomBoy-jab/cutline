@@ -50,6 +50,59 @@ async function handleChat(req, res, body) {
   }
 }
 
+async function handleTranscribe(req, res, body) {
+  if (!sameOriginChat(req)) {
+    return respond(res, 403, {error: {message: 'Cross-origin transcription requests are not allowed.'}});
+  }
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || (typeof body?.apiKey === 'string' ? body.apiKey.trim() : '');
+  if (!geminiKey) {
+    return respond(res, 503, {
+      error: {message: 'Google Gemini STT is not configured yet. Falling back to open-source multilingual Whisper.'},
+    });
+  }
+  const audioBase64 = typeof body?.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+  const mimeType = typeof body?.mimeType === 'string' && body.mimeType.startsWith('audio/') ? body.mimeType : 'audio/wav';
+  if (!audioBase64 || audioBase64.length > 18_000_000) {
+    return respond(res, 400, {error: {message: 'Provide a valid audio payload under 13 MB.'}});
+  }
+  const model = process.env.CUTLINE_STT_MODEL?.trim() || 'gemini-2.5-flash';
+  const duration = Number.isFinite(Number(body?.duration)) ? Number(body.duration) : 60;
+  try {
+    const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'x-goog-api-key': geminiKey},
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            {
+              text: `Transcribe this ${duration.toFixed(1)}s audio verbatim with exact timestamps. Preserve the exact spoken language(s) (e.g. Hindi/Hinglish in natural Romanized script, English, Spanish, etc.) — never translate or invent words. Omit silent or music-only parts. Split into punchy 3-6 word caption cues. Respond ONLY with valid JSON: {"language":"detected","cues":[{"start":0.0,"end":2.4,"text":"..."}]}`,
+            },
+            {inlineData: {mimeType, data: audioBase64}},
+          ],
+        }],
+        generationConfig: {temperature: 0, responseMimeType: 'application/json'},
+      }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!upstream.ok) {
+      return respond(res, upstream.status, {error: {message: 'Google Gemini STT request failed.'}});
+    }
+    const data = await upstream.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return respond(res, 502, {error: {message: 'Invalid transcription format from Gemini.'}});
+    const parsed = JSON.parse(jsonMatch[0]);
+    return respond(res, 200, {
+      provider: 'google-gemini',
+      language: parsed.language || 'auto',
+      cues: Array.isArray(parsed.cues) ? parsed.cues : [],
+    });
+  } catch {
+    return respond(res, 502, {error: {message: 'Could not reach Google Gemini STT.'}});
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     const config = vaultConfig();
@@ -74,6 +127,7 @@ export default async function handler(req, res) {
   catch { return respond(res, 400, {error:'Invalid vault request.'}); }
   const action = new URL(req.url || '/', 'http://localhost').searchParams.get('action');
   if (action === 'chat') return handleChat(req, res, body);
+  if (action === 'transcribe') return handleTranscribe(req, res, body);
   try {
     const vault = await openVault(req);
     if (body?.action === 'status') return respond(res, 200, {connected:Boolean(await vault.getKey())});

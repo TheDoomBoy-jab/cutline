@@ -9,7 +9,7 @@ import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
 import {searchAudius, downloadAudius} from './audius.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
-import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy} from './captions-ai.js';
+import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -72,7 +72,7 @@ export function setupEditor(state, video) {
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
-      <div class="edit-actions"><button class="button transcribe">Generate English captions</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button></div><p class="small">Downloads a speech model on first use and verifies caption timing &amp; appropriateness.</p>
+      <div class="edit-actions"><button class="button transcribe">Generate live captions (Any language)</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
       <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
@@ -147,20 +147,36 @@ export function setupEditor(state, video) {
     if(transcribing||!real())return null;
     if(!skipConfirm && cues.length&&!confirm('Replace these captions with generated captions?'))return null;
     const source=state.file;
-    transcribing=true;summary();message('Preparing audio and loading the speech model…');
+    transcribing=true;summary();message('Transcribing audio (trying Google Gemini STT, then multilingual Whisper)…');
     const context=new AudioContext({sampleRate:16000});
     try{
       const buffer=await context.decodeAudioData(await source.arrayBuffer());
       if(source!==state.file)return null;
       const samples=buffer.getChannelData(0).slice();
-      worker=new Worker(new URL('./transcribe-worker.js',import.meta.url),{type:'module'});
-      const response=await new Promise((resolve,reject)=>{
-        worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('Caption model unavailable.'));
-        worker.postMessage({samples,duration:buffer.duration},[samples.buffer]);
-      });
+      let rawCues = null;
+      let sttProvider = 'whisper-base';
+      try {
+        const geminiKey = localStorage.getItem('cutline-gemini-key') || localStorage.getItem('gemini-api-key') || '';
+        const geminiStt = await transcribeWithGoogleGemini({samples, duration: buffer.duration, apiKey: geminiKey});
+        if (geminiStt?.cues?.length) {
+          rawCues = geminiStt.cues;
+          sttProvider = `Google Gemini STT (${geminiStt.language})`;
+        }
+      } catch {}
+      if (!rawCues) {
+        message('Loading open-source multilingual Whisper speech model (supports Hindi, Hinglish, English & 99+ languages)…');
+        worker=new Worker(new URL('./transcribe-worker.js',import.meta.url),{type:'module'});
+        const response=await new Promise((resolve,reject)=>{
+          worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('Caption model unavailable.'));
+          worker.postMessage({samples,duration:buffer.duration},[samples.buffer]);
+        });
+        if(source!==state.file)return null;
+        if(response.error)throw Error(response.error);
+        rawCues = response.cues;
+        sttProvider = 'Open-source Whisper Base (multilingual)';
+      }
       if(source!==state.file)return null;
-      if(response.error)throw Error(response.error);
-      const reelCues = splitIntoReelCues(response.cues, 5);
+      const reelCues = splitIntoReelCues(rawCues, 5);
       const verified = await verifyCaptionsWithGemini({
         cues: reelCues,
         niche: document.getElementById('niche')?.value || '',
@@ -170,7 +186,7 @@ export function setupEditor(state, video) {
       cues = verified.cues;
       if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
       renderCaptions();previewOverlay();
-      const statusText = `Generated ${cues.length} Reel captions · Verified ${verified.appropriate ? 'appropriate' : 'with edits'} (${verified.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+      const statusText = `Generated ${cues.length} live captions via ${sttProvider} · Verified ${verified.appropriate ? 'appropriate' : 'with edits'} (${verified.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
       if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
       message(statusText);
       return verified;
