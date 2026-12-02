@@ -79,7 +79,7 @@ export function setupEditor(state, video) {
       <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
-      <label><input class="burn" type="checkbox" checked> Show captions in exported video</label>
+      <label><input class="burn" type="checkbox" checked> Overlay Cutline captions on the video</label>
       <label>Brand logo <input class="brand-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="button clear-brand">Remove logo</button><button class="button save-brand">Remember this style</button>
       <label>Post caption <textarea class="post-copy" rows="3"></textarea></label>
       <button class="button save-draft">Save edit on this device</button>
@@ -1177,7 +1177,6 @@ export function setupEditor(state, video) {
       cues = verified.cues;
     }
     if ($('.caption-color') && directives.captionColor) $('.caption-color').value = directives.captionColor;
-    if ($('.burn')) $('.burn').checked = directives.burnCaptions !== false;
     if (!$('.post-copy').value.trim()) {
       $('.post-copy').value = verified?.postCopy || buildFallbackPostCopy({niche, goal, seriesNotes, cues});
     }

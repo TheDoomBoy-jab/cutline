@@ -301,7 +301,6 @@ export function simulateAudiencePropagation({
     musicVolume: audioStatus === 'audible' ? 0.25 : 0.55,
     cameraAngles,
     captionColor: holdPct < 60 ? '#ffe66d' : '#ffffff',
-    burnCaptions: true,
     contextSummary: [niche, goal, formatName].filter(Boolean).join(' · ') || 'General short-form Reel',
   };
 
