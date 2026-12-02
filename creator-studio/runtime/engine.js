@@ -41,6 +41,10 @@ function sameRouter(left, right) {
 export async function isPublishedMockRouter(router, fetchImpl = fetch) {
   try {
     const url = new URL(router);
+    if (typeof location === "object" && location?.origin && url.origin !== location.origin
+      && !["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname)) {
+      return false;
+    }
     const response = await fetchImpl(`${url.origin}/agent-manifest.json`, { cache: "no-store" });
     if (!response.ok) return false;
     const manifest = await response.json();

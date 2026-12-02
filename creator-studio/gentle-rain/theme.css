@@ -547,10 +547,10 @@ body { --paper:#fff0b3; --ink:#32230c; font-family:Gabarito, sans-serif; backgro
 .steps [data-stage=format], .steps [data-stage=cover] { --ticket:#fd7024; }
 #timeline, #lore { --ticket:#88b7bd; }
 #format, #cover { --ticket:#fd7024; }
-#timeline { --stage-art:url("/gentle-rain/img/1.png"); }
-#format { --stage-art:url("/gentle-rain/img/2.png"); }
-#lore { --stage-art:url("/gentle-rain/img/3.png"); }
-#cover { --stage-art:url("/gentle-rain/img/4.png"); }
+#timeline { --stage-art:none; }
+#format { --stage-art:none; }
+#lore { --stage-art:none; }
+#cover { --stage-art:none; }
 .stage > .section-title { border-radius:0; min-height:180px; }
 .stage > .section-title::after { background-size:contain; background-repeat:no-repeat; border-radius:0; }
 .library-art { background:#88b7bd url("img/3.png") right center / auto 100% no-repeat; justify-items:start; border-radius:0; padding:1rem; }

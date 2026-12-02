@@ -136,7 +136,7 @@ const BASE_CSS = PRESENTATION_CSS + `
   font-family:var(--ns-font,system-ui,sans-serif);color:var(--ns-fg,#1a1a1a);background:var(--ns-bg,#fff);box-sizing:border-box;padding:12px}
 .ns-composed-app{min-width:0;min-height:0;font-family:var(--ns-font,system-ui,sans-serif);color:var(--ns-fg,#1a1a1a)}
 .ns-composed-app [data-ns-slot]{box-sizing:border-box;min-width:0;min-height:0}
-.ns-composed-app [data-ns-slot="chat"]>.ns-chat{width:100%;height:100%;min-height:480px}
+.ns-composed-app [data-ns-slot="chat"]>.ns-chat{width:100%;height:100%;min-height:0}
 .ns-composed-app [data-ns-slot="agents"]>.ns-agents,
 .ns-composed-app [data-ns-slot="agents"]>.ns-dev{box-sizing:border-box;width:100%;height:100%;min-height:0}
 .ns-composed-app [data-ns-slot="activity"][hidden]{display:none!important}
