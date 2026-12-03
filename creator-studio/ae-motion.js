@@ -15,7 +15,7 @@ function buildComposition(plan) {
       var length = Math.min(comp.duration, plan.cues.length ? plan.cues[0].end : 2,
         plate.mainSource.isStill ? comp.duration : plate.duration);
       graphic.outPoint = length;
-      graphic.audioEnabled = false;
+      if (graphic.hasAudio) graphic.audioEnabled = false;
       var size = 100 * Math.max(comp.width / plate.width, comp.height / plate.height);
       graphic.transform.scale.setValueAtTime(0, [size, size]);
       graphic.transform.scale.setValueAtTime(length, [size * 1.04, size * 1.04]);
