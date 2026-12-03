@@ -74,8 +74,8 @@ export function setupEditor(state, video) {
       <div class="edit-actions"><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
-      <p>Add timed captions over the original footage. Export keeps their timing in sync with your cuts.</p>
-      <div class="edit-actions"><button class="button transcribe">Generate live captions (Any language)</button><button class="button verify-captions" type="button">Verify &amp; polish captions</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
+      <p>Automatic captions can mishear words, especially when a speaker switches languages. Play the original and edit any mistakes before exporting.</p>
+      <div class="edit-actions"><button class="button transcribe">Generate captions</button><button class="button verify-captions" type="button">Check caption text</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
       <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
@@ -321,7 +321,7 @@ export function setupEditor(state, video) {
       cues = verified.cues;
       if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
       renderCaptions();previewOverlay();
-      const statusText = `Generated ${cues.length} live captions via ${sttProvider} · Verified ${verified.appropriate ? 'appropriate' : 'with edits'} (${verified.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+      const statusText = `Generated ${cues.length} draft captions with ${sttProvider}. Listen back to check the words and timing.`;
       if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
       message(statusText);
       return verified;
@@ -331,7 +331,7 @@ export function setupEditor(state, video) {
   $('.transcribe').onclick=()=>runTranscribeAndVerify(false);
   $('.verify-captions').onclick=async()=>{
     if (!cues.length) {
-      if ($('.caption-verify-status')) $('.caption-verify-status').textContent = 'Add or generate captions first to verify them.';
+      if ($('.caption-verify-status')) $('.caption-verify-status').textContent = 'Add or generate captions first.';
       return;
     }
     recordHistory('Verify captions');
@@ -346,7 +346,7 @@ export function setupEditor(state, video) {
     cues = verified.cues;
     if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
     renderCaptions();previewOverlay();
-    const statusText = `Verified ${cues.length} captions (${verified.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}) — ${verified.appropriate ? 'appropriate & synced' : 'needs review'}.`;
+    const statusText = `Checked the text of ${cues.length} captions. ${verified.appropriate ? '' : 'Some wording needs review. '}Play the clip to check what was said.`;
     if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
     message(statusText);
   };
