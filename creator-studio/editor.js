@@ -75,7 +75,8 @@ export function setupEditor(state, video) {
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Automatic captions can mishear words, especially when a speaker switches languages. Play the original and edit any mistakes before exporting.</p>
-      <div class="edit-actions"><button class="button transcribe">Generate captions</button><button class="button verify-captions" type="button">Check caption text</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Uses Google Gemini STT when configured, or open-source multilingual Whisper (99+ languages) in your browser.</p>
+      <label>Caption engine <select class="caption-engine"><option value="meta">Meta multilingual</option><option value="classic">Gemini or lightweight Whisper</option></select></label>
+      <div class="edit-actions"><button class="button transcribe">Generate captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Check caption text</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Meta downloads about 313 MB on first use and processes the audio on your device. Captions appear as each section finishes.</p>
       <p class="small caption-verify-status" role="status"></p>
       <div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
@@ -102,6 +103,7 @@ export function setupEditor(state, video) {
   let editRevision = 0;
   let previousSpeed = '1';
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
+  let partialCaptions = null, stopCaptionWorker = null;
   let worker, transcribing=false, logo=null;
   let musicLabel = '';
   function getProtectedRanges() {
@@ -251,7 +253,7 @@ export function setupEditor(state, video) {
   $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];applyCameraPreview();renderCameraAngles();message('Camera angles reset to 1× framing.');};
   function previewOverlay(){
     applyCameraPreview();
-    const cue=cues.find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
+    const cue=(partialCaptions || cues).find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
     overlay.hidden=(!cue&&!logo)||!video.videoWidth;
     if(overlay.hidden)return;
     overlay.width=video.videoWidth;overlay.height=video.videoHeight;
@@ -274,50 +276,66 @@ export function setupEditor(state, video) {
     if(transcribing||!real())return null;
     if(!skipConfirm && cues.length&&!confirm('Replace these captions with generated captions?'))return null;
     const source=state.file, initialRevision=editRevision;
-    transcribing=true;summary();message('Transcribing audio (trying Google Gemini STT, then multilingual Whisper)…');
+    transcribing=true;summary();message('Preparing the audio for captions…');
     const context=new AudioContext({sampleRate:16000});
     try{
       const buffer=await context.decodeAudioData(await source.arrayBuffer());
       if(source!==state.file || initialRevision!==editRevision)return null;
-      const samples=buffer.getChannelData(0).slice();
-      let rawCues = null;
-      let sttProvider = 'whisper-base';
-      try {
-        const geminiKey = localStorage.getItem('cutline-gemini-key') || localStorage.getItem('gemini-api-key') || '';
-        const geminiStt = await transcribeWithGoogleGemini({samples, duration: buffer.duration, apiKey: geminiKey});
-        if (geminiStt) {
-          rawCues = geminiStt.cues;
-          sttProvider = `Google Gemini STT (${geminiStt.language})`;
-        }
-      } catch {}
+      const samples = new Float32Array(buffer.length);
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const data = buffer.getChannelData(channel);
+        for (let i = 0; i < samples.length; i++) samples[i] += data[i] / buffer.numberOfChannels;
+      }
+      const meta = $('.caption-engine').value === 'meta';
+      let rawCues, sttProvider;
+      if (!meta) {
+        try {
+          const apiKey = localStorage.getItem('cutline-gemini-key') || localStorage.getItem('gemini-api-key') || '';
+          const result = await transcribeWithGoogleGemini({samples, duration:buffer.duration, apiKey});
+          if (result) { rawCues = result.cues; sttProvider = 'Gemini'; }
+        } catch {}
+      }
       if (!rawCues) {
-        message('Loading open-source multilingual Whisper speech model (supports Hindi, Hinglish, English & 99+ languages)…');
-        worker=new Worker(new URL('./transcribe-worker.js',import.meta.url),{type:'module'});
-        const response=await new Promise((resolve,reject)=>{
-          worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('Caption model unavailable.'));
-          worker.postMessage({samples,duration:buffer.duration},[samples.buffer]);
+        message(meta ? 'Loading Meta’s multilingual model on your device…' : 'Loading multilingual Whisper…');
+        worker = new Worker(new URL(meta ? './omni-worker.js' : './transcribe-worker.js', import.meta.url), {type:'module'});
+        const response = await new Promise((resolve, reject) => {
+          stopCaptionWorker = () => reject(Error('Caption generation stopped.'));
+          $('.stop-captions').hidden = false;
+          worker.onerror = () => reject(Error('Caption model unavailable. Try another caption engine.'));
+          worker.onmessage = ({data}) => {
+            if (data.type !== 'partial') return resolve(data);
+            if (source !== state.file || initialRevision !== editRevision) return reject(Error('Caption generation stopped because the edit changed.'));
+            (partialCaptions ??= []).push(...data.lines);
+            previewOverlay();
+            const update = `Captioned ${Math.floor(data.seconds)} of ${Math.ceil(buffer.duration)} seconds. ${data.lines.at(-1)?.text || ''}`;
+            $('.caption-verify-status').textContent = update;
+            message(update);
+          };
+          worker.postMessage({samples,duration:buffer.duration}, [samples.buffer]);
         });
-        if(source!==state.file || initialRevision!==editRevision)return null;
-        if(response.error)throw Error(response.error);
+        stopCaptionWorker = null;
+        $('.stop-captions').hidden = true;
+        if (response.error) throw Error(response.error);
         rawCues = response.cues;
-        sttProvider = 'Open-source Whisper Base (multilingual)';
+        sttProvider = meta ? 'Meta Omnilingual ASR v2' : 'Whisper';
+        if (response.languages?.length) sttProvider += ` (likely languages: ${response.languages.join(', ')})`;
       }
       if(source!==state.file || initialRevision!==editRevision)return null;
       if (!rawCues?.length) {
         message('No clear speech found. Listen to the clip or enter captions by hand.');
         return null;
       }
-      recordHistory('Generate captions');
       const reelCues = splitIntoReelCues(rawCues, 5);
-      recordHistory('Verify captions');
       const revision = editRevision;
       const verified = await verifyCaptionsWithGemini({
         cues: reelCues,
+        ...(meta ? {fetchImpl:null} : {}),
         niche: document.getElementById('niche')?.value || '',
         goal: document.getElementById('goal')?.value || '',
         seriesNotes: document.getElementById('canon-input')?.value || '',
       });
       if (source !== state.file || revision !== editRevision) return null;
+      recordHistory('Generate captions');
       cues = verified.cues;
       if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
       renderCaptions();previewOverlay();
@@ -325,9 +343,13 @@ export function setupEditor(state, video) {
       if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
       message(statusText);
       return verified;
-    }catch(error){if(source===state.file)message(error.message);return null;}
-    finally{worker?.terminate();worker=null;transcribing=false;await context.close();summary();}
+    }catch(error){
+      if(source===state.file){message(error.message);$('.caption-verify-status').textContent=error.message;}
+      return null;
+    }
+    finally{stopCaptionWorker=null;$('.stop-captions').hidden=true;partialCaptions=null;previewOverlay();worker?.terminate();worker=null;transcribing=false;await context.close();summary();}
   }
+  $('.stop-captions').onclick=()=>stopCaptionWorker?.();
   $('.transcribe').onclick=()=>runTranscribeAndVerify(false);
   $('.verify-captions').onclick=async()=>{
     if (!cues.length) {
@@ -656,7 +678,7 @@ export function setupEditor(state, video) {
     summary();
   }
   function refresh() {
-    if (draftFile !== state.file) { editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
+    if (draftFile !== state.file) { stopCaptionWorker?.(); partialCaptions=null; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}
