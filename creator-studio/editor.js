@@ -1,3 +1,4 @@
+import {motionScript} from './ae-motion.js';
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
 import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
@@ -83,6 +84,7 @@ export function setupEditor(state, video) {
       <label><input class="burn" type="checkbox" checked> Overlay Cutline captions on the video</label>
       <label>Brand logo <input class="brand-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="button clear-brand">Remove logo</button><button class="button save-brand">Remember this style</button>
       <label>Post caption <textarea class="post-copy" rows="3"></textarea></label>
+      <button type="button" class="button export-motion">Export After Effects motion script</button><p class="small">Run the JSX in After Effects with your edited Reel. Choose an optional AI image or clip for the opening, then adjust the animated caption layers.</p>
       <button class="button save-draft">Save edit on this device</button>
       <button class="button restore-draft">Restore saved edit</button>
       <p>Reopen the same source video to restore a saved edit.</p>
@@ -411,6 +413,17 @@ export function setupEditor(state, video) {
     recordHistory('Trim at playhead');
     const start = Math.max(0,Math.min(video.currentTime,state.duration-.1));
     cuts.push({start,end:Math.min(start+1,state.duration),enabled:false,manual:true}); render();
+  };
+  $('.export-motion').onclick = () => {
+    if (!real()) return;
+    const speed = playbackSpeed();
+    const timed = editedCaptions(cues, retainedSegments(state.duration,cuts))
+      .map(c => ({...c,start:c.start/speed,end:c.end/speed}));
+    const url = URL.createObjectURL(new Blob([motionScript(state.file.name,timed)],{type:'text/plain'}));
+    const link = document.createElement('a');
+    link.href=url; link.download='cutline-motion.jsx'; link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    message('Export the edited MP4 with caption overlay off, then run the JSX in After Effects.');
   };
   $('.save-draft').onclick = () => {
     try {
