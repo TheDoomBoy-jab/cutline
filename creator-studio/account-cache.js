@@ -2,6 +2,28 @@ const CONFIG_KEY = 'cutline-vault-config';
 const PROFILE_PREFIX = 'cutline-vault-profile:';
 const PREFS_PREFIX = 'cutline-account-prefs:';
 const KEYS_PREFIX = 'cutline-account-keys:';
+const RECENT_SIGNINS = 'cutline-recent-signins';
+
+export function readRecentSignins(storage = globalThis.localStorage) {
+  try {
+    const accounts = JSON.parse(storage?.getItem(RECENT_SIGNINS) || '[]');
+    return Array.isArray(accounts) ? accounts.filter(account =>
+      ['google', 'github'].includes(account.provider) && typeof account.email === 'string'
+    ).slice(0, 5) : [];
+  } catch { return []; }
+}
+
+export function rememberSignin(user, storage = globalThis.localStorage) {
+  const provider = user?.app_metadata?.provider;
+  const email = user?.email;
+  if (!['google', 'github'].includes(provider) || !email) return;
+  try {
+    const accounts = readRecentSignins(storage).filter(account =>
+      account.provider !== provider || account.email !== email
+    );
+    storage?.setItem(RECENT_SIGNINS, JSON.stringify([{provider, email}, ...accounts].slice(0, 5)));
+  } catch {}
+}
 
 export function readVaultConfigCache(storage = globalThis.localStorage) {
   try {

@@ -5,6 +5,8 @@ import {
   readVaultProfileCache,
   writeVaultProfileCache,
   clearVaultProfileCache,
+  readRecentSignins,
+  rememberSignin,
 } from './account-cache.js';
 export let vault;
 let client;
@@ -145,6 +147,7 @@ function compactSnapshot(reel) {
     $('vault-disconnect').hidden = !settings.connected;
     $('vault-enroll').hidden = level.data.nextLevel === 'aal2';
     $('vault-content').hidden = false;
+    rememberSignin(session.user);
     showStudio(true);
     message(settings.connected ? 'Vault unlocked. Windsor is connected.' : 'Vault unlocked. Connect an Instagram account to see your Reels.');
   } catch (error) {
@@ -190,25 +193,43 @@ export async function startVault() {
     try {sessionStorage.removeItem('cutline-vault-reel');} catch {}
   }
   if (!config.providers?.length) throw Error('Sign-in is awaiting provider setup.');
+  async function signIn(provider, email) {
+    const buttons=[...$('vault-login').querySelectorAll('button'), ...$('recent-signins').querySelectorAll('button')];
+    buttons.forEach(item=>item.disabled=true);
+    callbackError=null;
+    message('Opening '+(provider==='github'?'GitHub':'Google')+'…');
+    try {
+      localStorage.setItem('cutline-auth-check','1');localStorage.removeItem('cutline-auth-check');
+      const query=new URLSearchParams(location.search);
+      try {sessionStorage.setItem('cutline-vault-reel',new URLSearchParams({reel:query.get('reel')||'',published:query.get('published')||''}).toString());} catch {}
+      const options={redirectTo:location.origin+'/#live-insights'};
+      if (provider==='google' && email) options.queryParams={login_hint:email};
+      const {error}=await client.auth.signInWithOAuth({provider,options});
+      if(error)throw error;
+    } catch(error) {
+      message(error?.name==='SecurityError'?'Allow site storage in this browser to sign in securely.':authError(error));
+      buttons.forEach(item=>item.disabled=false);
+    }
+  }
+  function renderRecentSignins() {
+    const container=$('recent-signins');
+    container.replaceChildren();
+    const accounts=readRecentSignins().filter(account=>config.providers.includes(account.provider));
+    container.hidden=!accounts.length;
+    if(accounts.length){const title=document.createElement('p');title.className='small';title.textContent='Used on this device';container.append(title);}
+    for (const account of accounts) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='button';
+      button.textContent=`Continue with ${account.provider==='github'?'GitHub':'Google'} · ${account.email}`;
+      button.onclick=()=>signIn(account.provider,account.email);
+      container.append(button);
+    }
+  }
+  renderRecentSignins();
   for (const button of $('vault-login').querySelectorAll('[data-provider]')) {
     button.hidden = !config.providers?.includes(button.dataset.provider);
-    button.onclick = async () => {
-      const buttons=[...$('vault-login').querySelectorAll('button')];
-      buttons.forEach(item=>item.disabled=true);
-      callbackError=null;
-      message('Opening '+(button.dataset.provider==='github'?'GitHub':'Google')+'…');
-      try {
-        // Test persistent storage before starting PKCE; otherwise callback cannot succeed.
-        localStorage.setItem('cutline-auth-check','1');localStorage.removeItem('cutline-auth-check');
-        const query=new URLSearchParams(location.search);
-        try {sessionStorage.setItem('cutline-vault-reel',new URLSearchParams({reel:query.get('reel')||'',published:query.get('published')||''}).toString());} catch {}
-        const {error}=await client.auth.signInWithOAuth({provider:button.dataset.provider,options:{redirectTo:location.origin+'/#live-insights'}});
-        if(error)throw error;
-      } catch(error) {
-        message(error?.name==='SecurityError'?'Allow site storage in this browser to sign in securely.':authError(error));
-        buttons.forEach(item=>item.disabled=false);
-      }
-    };
+    button.onclick = () => signIn(button.dataset.provider);
   }
   allowSignup=config.allowSignup!==false;
   $('auth-mode').hidden=!allowSignup;
@@ -220,20 +241,24 @@ export async function startVault() {
     for(const button of $('vault-login').querySelectorAll('[data-provider]'))button.textContent=(authMode==='signup'?'Sign up with ':'Sign in with ')+(button.dataset.provider==='github'?'GitHub':'Google');
   };
   $('auth-provider-note').textContent=config.providers.includes('google')?'':'Google sign-in is not available yet. GitHub is ready to use.';
-  $('auth-cancel').onclick=async()=>{
-    clearVaultProfileCache(vault?.owner);
-    const {error}=await client.auth.signOut({scope:'local'});
-    if(error)message(authError(error));
-  };
-  $('vault-signout').onclick = async () => {
-    $('vault-signout').disabled=true;
-    clearVaultProfileCache(vault?.owner);
+  async function signOut() {
+    const buttons=[$('vault-signout'),$('header-logout'),$('auth-cancel')];
+    buttons.forEach(button=>button.disabled=true);
+    const owner=vault?.owner;
     try {
       const {error}=await client.auth.signOut({scope:'local'});
-      if(error)throw error;
-    }catch(error){message('Could not sign out. Please retry.');}
-    finally{$('vault-signout').disabled=false;}
-  };
+      clearVaultProfileCache(owner);
+      history.replaceState(null,'',location.pathname+'#page1');
+      showStudio(false);
+      renderRecentSignins();
+      window.scrollTo(0,0);
+      message(error?'Signed out on this device. Server confirmation is unavailable.':'You are logged out. Choose an account to continue.');
+    }catch(error){message('Could not log out. Please retry.');}
+    finally{buttons.forEach(button=>button.disabled=false);}
+  }
+  $('auth-cancel').onclick=signOut;
+  $('vault-signout').onclick=signOut;
+  $('header-logout').onclick=signOut;
   $('vault-enroll').onclick = async () => {
     const button = $('vault-enroll');
     button.disabled = true;

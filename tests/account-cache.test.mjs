@@ -10,6 +10,8 @@ import {
   writeAccountPrefs,
   readAccountKeys,
   writeAccountKeys,
+  readRecentSignins,
+  rememberSignin,
 } from '../creator-studio/account-cache.js';
 
 function memoryStorage() {
@@ -40,4 +42,16 @@ test('account-cache persists vault config, profile fallback, and account prefs s
     socialkitKey: 'sk_test_123',
     windsorKey: 'wk_test_456',
   });
+});
+
+test('recent account choices remember provider and email without credentials', () => {
+  const storage = memoryStorage();
+  rememberSignin({email:'one@example.com', app_metadata:{provider:'github'}, access_token:'never-store'},storage);
+  rememberSignin({email:'two@example.com', app_metadata:{provider:'google'}},storage);
+  rememberSignin({email:'one@example.com', app_metadata:{provider:'github'}},storage);
+  assert.deepEqual(readRecentSignins(storage),[
+    {provider:'github',email:'one@example.com'},
+    {provider:'google',email:'two@example.com'},
+  ]);
+  assert.equal(storage.getItem('cutline-recent-signins').includes('never-store'),false);
 });

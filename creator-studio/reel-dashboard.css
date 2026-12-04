@@ -51,6 +51,12 @@
 #rain-experience .sign-in { margin: 3rem auto; }
 #rain-experience #page2 .right-part img { border-radius: 12px; border: 2px solid #32230c; box-shadow: 0 12px 30px rgba(50,35,12,.14); }
 #sign-in [hidden], #reel-vault [hidden], #vault-mfa[hidden], #vault-login[hidden] { display:none!important; }
+.recent-signins { display: grid; gap: .65rem; margin: 1.2rem 0; }
+.recent-signins .button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.recent-signins .small { margin:0; font-weight:700; }
+.topbar-logout { flex:none; border:1px solid currentColor; border-radius:100px; padding:.45rem .85rem; background:transparent; color:inherit; font:inherit; font-weight:700; transition:background .2s,color .2s,transform .2s; }
+.topbar-logout:hover { background:#fff0b3; color:#32230c; transform:translateY(-2px); }
+.topbar-logout:focus-visible { outline:3px solid #fff0b3; outline-offset:3px; }
 
 .reel-account-folder { grid-column:1/-1; padding:1rem; border:1px solid currentColor; border-radius:1rem; }
 .reel-account-folder > summary { cursor:pointer; font-weight:700; }

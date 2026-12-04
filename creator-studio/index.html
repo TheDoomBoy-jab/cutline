@@ -54,10 +54,11 @@
           <button id="auth-mode" class="button" type="button" hidden>New to Cutline? Create an account</button>
           <p id="auth-provider-note" class="small"></p>
           <p id="sign-in-status" role="status">Checking your sign-in…</p>
-            <div id="vault-login" class="instagram-actions" hidden>
+          <div id="recent-signins" class="recent-signins" hidden><p class="small">Used on this device</p></div>
+          <div id="vault-login" class="instagram-actions" hidden>
               <button class="button" type="button" data-provider="google" hidden>Sign in with Google</button>
               <button class="button" type="button" data-provider="github" hidden>Sign in with GitHub</button>
-            </div>
+          </div>
           <a id="instagram-sign-in" class="button primary" href="/api/instagram/start" hidden>Continue with Instagram</a>
           <p id="instagram-sign-in-note" class="small" role="status"></p>
           <div id="sign-in-mfa"></div>
@@ -126,7 +127,7 @@
   <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#live-insights">Insights</a><a href="#studio">Studio</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a></nav>
+    <nav aria-label="Page sections"><a href="#live-insights">Insights</a><a href="#studio">Studio</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
   </header>
   <main id="studio">
     <section class="poster" aria-labelledby="poster-title">
@@ -254,7 +255,7 @@
         <h3>Private Reel vault</h3>
         <p id="vault-status" role="status">Checking vault access…</p>
         <div class="instagram-actions">
-          <button class="button" id="vault-signout" type="button" hidden>Sign out of vault</button>
+          <button class="button" id="vault-signout" type="button" hidden>Log out</button>
           <button class="button" id="vault-enroll" type="button" hidden>Set up two-factor authentication</button>
           <button class="button" id="vault-disconnect" type="button" hidden>Disconnect Windsor</button>
         </div>
