@@ -256,9 +256,21 @@ export async function startVault() {
     }catch(error){message('Could not log out. Please retry.');}
     finally{buttons.forEach(button=>button.disabled=false);}
   }
-  $('auth-cancel').onclick=signOut;
-  $('vault-signout').onclick=signOut;
-  $('header-logout').onclick=signOut;
+  const logoutDialog=$('logout-confirm');
+  const confirmLogout=()=>{
+    logoutDialog.showModal();
+    $('logout-cancel').focus();
+  };
+  $('logout-cancel').onclick=()=>logoutDialog.close();
+  $('logout-proceed').onclick=async()=>{
+    $('logout-proceed').disabled=true;
+    await signOut();
+    $('logout-proceed').disabled=false;
+    logoutDialog.close();
+  };
+  $('auth-cancel').onclick=confirmLogout;
+  $('vault-signout').onclick=confirmLogout;
+  $('header-logout').onclick=confirmLogout;
   $('vault-enroll').onclick = async () => {
     const button = $('vault-enroll');
     button.disabled = true;

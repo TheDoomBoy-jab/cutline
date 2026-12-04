@@ -57,6 +57,11 @@
 .topbar-logout { flex:none; border:1px solid currentColor; border-radius:100px; padding:.45rem .85rem; background:transparent; color:inherit; font:inherit; font-weight:700; transition:background .2s,color .2s,transform .2s; }
 .topbar-logout:hover { background:#fff0b3; color:#32230c; transform:translateY(-2px); }
 .topbar-logout:focus-visible { outline:3px solid #fff0b3; outline-offset:3px; }
+.logout-confirm { width:min(90vw,32rem); max-width:32rem; padding:clamp(1.4rem,4vw,2.2rem); border:2px solid #32230c; border-radius:1.2rem; background:#fff0b3; color:#32230c; box-shadow:12px 12px 0 #32230c; }
+.logout-confirm::backdrop { background:rgba(26,20,37,.72); backdrop-filter:blur(5px); }
+.logout-confirm h2 { margin:.2rem 0 .8rem; line-height:1.05; }
+.logout-confirm p { max-width:42ch; }
+.logout-confirm-actions { display:flex; flex-wrap:wrap; gap:.7rem; margin-top:1.5rem; }
 
 .reel-account-folder { grid-column:1/-1; padding:1rem; border:1px solid currentColor; border-radius:1rem; }
 .reel-account-folder > summary { cursor:pointer; font-weight:700; }
