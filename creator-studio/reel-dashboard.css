@@ -62,6 +62,12 @@
 .logout-confirm h2 { margin:.2rem 0 .8rem; line-height:1.05; }
 .logout-confirm p { max-width:42ch; }
 .logout-confirm-actions { display:flex; flex-wrap:wrap; gap:.7rem; margin-top:1.5rem; }
+.spotify-reference { padding:1rem; margin:1rem 0; border:1px solid currentColor; border-radius:1rem; background:rgba(255,240,179,.18); }
+.spotify-reference h3 { margin:0 0 .5rem; }
+.spotify-reference .edit-actions { align-items:end; }
+.spotify-reference .spotify-url { min-width:min(100%,21rem); }
+.spotify-result { display:flex; align-items:center; gap:.8rem; margin-top:.6rem; }
+.spotify-result img { width:4rem; height:4rem; object-fit:cover; border-radius:.5rem; }
 
 .reel-account-folder { grid-column:1/-1; padding:1rem; border:1px solid currentColor; border-radius:1rem; }
 .reel-account-folder > summary { cursor:pointer; font-weight:700; }

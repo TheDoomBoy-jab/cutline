@@ -49,6 +49,13 @@ export function setupEditor(state, video) {
     <p class="small">Auto select checks for quiet audio and low sampled motion, and skips protected speech. Review cut rows below before exporting.</p>
     <div class="edit-actions"><button class="button manual-cut">Trim at playhead</button><button class="button reset">Undo all cuts</button></div>
     <details class="studio-disclosure music-panel"><summary>Background music</summary>
+      <div class="spotify-reference">
+        <h3>Have a song in mind?</h3>
+        <div class="edit-actions"><label>Spotify track link <input class="spotify-url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…"></label><button class="button spotify-lookup" type="button">Look up song</button></div>
+        <p class="small spotify-status" role="status">Use a Spotify song as inspiration, then find music you can add below. Spotify tracks cannot be mixed into or exported with a video.</p>
+        <div class="spotify-result"></div>
+      </div>
+      <p class="small">Making an Instagram or Facebook Reel? <a href="https://www.facebook.com/sound/" target="_blank" rel="noopener noreferrer">Browse Meta Sound Collection</a>, download a track permitted for your post, then upload its audio file below. This is separate from Instagram’s trending-song picker.</p>
       <div class="edit-actions"><label>Find music on Audius <input class="audius-query" type="search" maxlength="80" value="royalty free"></label><button class="button primary search-audius" type="button">Find tracks</button></div>
       <p class="small audius-status" role="status">Search for tracks you can mix into your video.</p>
       <div class="audius-results"></div>
@@ -842,6 +849,35 @@ export function setupEditor(state, video) {
   }
 
   let importingAudius = false;
+  $('.spotify-lookup').addEventListener('click', async event => {
+    const button=event.currentTarget;
+    const status=$('.spotify-status');
+    const result=$('.spotify-result');
+    const pasted=$('.spotify-url').value.trim();
+    result.replaceChildren();
+    if (!pasted) { status.textContent='Paste a Spotify track link first.'; return; }
+    button.disabled=true;
+    status.textContent='Looking up the song…';
+    try {
+      const response=await fetch('/api/music/spotify?'+new URLSearchParams({url:pasted}),{signal:AbortSignal.timeout(12_000)});
+      const data=await response.json();
+      if (!response.ok) throw Error(data.error || 'Could not look up this song.');
+      if (data.image) {
+        const image=document.createElement('img');
+        image.src=data.image;
+        image.alt='Spotify track cover';
+        image.width=80;image.height=80;
+        result.append(image);
+      }
+      const link=document.createElement('a');
+      link.href=data.url;link.target='_blank';link.rel='noopener noreferrer';
+      link.textContent=`${data.title} · Open on Spotify`;
+      result.append(link);
+      status.textContent='Song found. Spotify is for reference here. Search a mood or genre on Audius to add a licensed track.';
+    } catch(error) {
+      status.textContent=error.message || 'Could not look up this song.';
+    } finally { button.disabled=false; }
+  });
   async function addAudiusTrack(track, button) {
     if (importingAudius) return;
     if (!real()) {
