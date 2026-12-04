@@ -1,5 +1,6 @@
 import {respond, readJsonBody, postFromSameOrigin} from './_lib/instagram.js';
 import {openVault, vaultConfig, VaultError} from './_lib/vault.js';
+import spotifyLookup from './_lib/spotify.js';
 
 function sameOriginChat(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host;
@@ -105,6 +106,7 @@ async function handleTranscribe(req, res, body) {
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
+    if (new URL(req.url || '/', 'http://localhost').searchParams.get('action') === 'spotify') return spotifyLookup(req, res);
     const config = vaultConfig();
     if (!config) return respond(res, 200, {configured:false});
     try {

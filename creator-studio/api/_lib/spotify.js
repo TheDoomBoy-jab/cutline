@@ -7,7 +7,7 @@ export default async function handler(req, res) {
     res.setHeader('Allow','GET');
     return res.status(405).json({error:'Use GET.'});
   }
-  const url = spotifyTrackUrl(req.query?.url);
+  const url = spotifyTrackUrl(new URL(req.url || '/', 'http://localhost').searchParams.get('url'));
   if (!url) return res.status(400).json({error:'Paste a full Spotify track link.'});
   try {
     const upstream = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`,{

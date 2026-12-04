@@ -859,7 +859,7 @@ export function setupEditor(state, video) {
     button.disabled=true;
     status.textContent='Looking up the song…';
     try {
-      const response=await fetch('/api/music/spotify?'+new URLSearchParams({url:pasted}),{signal:AbortSignal.timeout(12_000)});
+      const response=await fetch('/api/vault?'+new URLSearchParams({action:'spotify',url:pasted}),{signal:AbortSignal.timeout(12_000)});
       const data=await response.json();
       if (!response.ok) throw Error(data.error || 'Could not look up this song.');
       if (data.image) {
