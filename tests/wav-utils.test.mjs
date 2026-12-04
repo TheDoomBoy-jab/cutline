@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {REEL_MUSIC_PRESETS, encodeWavPcm16} from '../creator-studio/music-presets.js';
+import {encodeWavPcm16} from '../creator-studio/wav-utils.js';
 
-test('REEL_MUSIC_PRESETS and encodeWavPcm16 produce valid RIFF/WAVE headers', () => {
-  assert.ok(REEL_MUSIC_PRESETS.length >= 4);
+test('encodeWavPcm16 produces valid RIFF/WAVE headers', () => {
   const left = new Float32Array([0, 0.5, -0.5, 1]);
   const right = new Float32Array([0, -0.5, 0.5, -1]);
   const wav = encodeWavPcm16([left, right], 44100);

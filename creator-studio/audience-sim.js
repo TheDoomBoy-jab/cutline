@@ -260,20 +260,6 @@ export function simulateAudiencePropagation({
   const recommendedSpeed = cutsPer10 < 1.8 ? 1.15 : needsPaceBoost ? 1.1 : 1;
   const cutBudgetFraction = initialSilence > 0.35 || longestStatic > 3 ? 0.28 : 0.18;
 
-  const lowerContext = `${niche} ${goal} ${seriesNotes} ${formatName}`.toLowerCase();
-  let musicPresetId = 'tech-120';
-  let musicReason = 'Clean rhythmic pulse to bridge cuts without distracting from speech.';
-  if (/story|vlog|day|behind|journal|calm|lofi|personal/.test(lowerContext)) {
-    musicPresetId = 'lofi-85';
-    musicReason = 'Warm 85 BPM bed keeps story pacing natural for niche peers.';
-  } else if (/reveal|secret|mistake|warning|suspense|hook|fix|hack/.test(lowerContext)) {
-    musicPresetId = 'suspense-110';
-    musicReason = '110 BPM tension build holds cold scrollers through the 3s hook.';
-  } else if (/fast|edit|challenge|gym|hype|sprint|phonk|energy/.test(lowerContext) || cutsPer10 >= 4) {
-    musicPresetId = 'phonk-140';
-    musicReason = '140 BPM high-energy drive matches rapid cut cadence.';
-  }
-
   const cameraAngles = [];
   if (safeDuration >= 2.5) {
     cameraAngles.push({start: 0, end: Math.min(3, safeDuration), zoom: 1.12, panX: 0, panY: -0.04, label: 'Hook punch-in 9:16 (1.12×)'});
@@ -295,8 +281,6 @@ export function simulateAudiencePropagation({
     applyCuts: true,
     cutBudgetFraction,
     speed: recommendedSpeed,
-    musicPresetId,
-    musicReason,
     voiceVolume: audioStatus === 'no-track' ? 0 : 1,
     musicVolume: audioStatus === 'audible' ? 0.25 : 0.55,
     cameraAngles,

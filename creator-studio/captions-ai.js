@@ -1,4 +1,4 @@
-import {encodeWavPcm16} from './music-presets.js';
+import {encodeWavPcm16} from './wav-utils.js';
 
 const NOISE_ARTIFACT_RE = /\[(?:blank_audio|music|applause|laughter|inaudible|silence|noise|sound)[^\]]*\]|\((?:music|laughter|sighs|applause|inaudible|noise)[^)]*\)/gi;
 const BLOCKED_WORDS_RE = /\b(fuck\w*|shit\w*|bitch\w*|asshole\w*|dick\w*|pussy\w*|cunt\w*)\b/gi;

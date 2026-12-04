@@ -5,9 +5,7 @@ import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
 import {patterns} from './catalog.js';
-import {REEL_MUSIC_PRESETS, synthesizePresetFile} from './music-presets.js';
 import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
-import {searchAudius, downloadAudius} from './audius.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
@@ -52,14 +50,10 @@ export function setupEditor(state, video) {
       <div class="spotify-reference">
         <h3>Have a song in mind?</h3>
         <div class="edit-actions"><label>Spotify track link <input class="spotify-url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…"></label><button class="button spotify-lookup" type="button">Look up song</button></div>
-        <p class="small spotify-status" role="status">Use a Spotify song as inspiration, then find music you can add below. Spotify tracks cannot be mixed into or exported with a video.</p>
+        <p class="small spotify-status" role="status">Look up the song for reference. Spotify tracks cannot be mixed into or exported with a video.</p>
         <div class="spotify-result"></div>
       </div>
-      <p class="small">Making an Instagram or Facebook Reel? <a href="https://www.facebook.com/sound/" target="_blank" rel="noopener noreferrer">Browse Meta Sound Collection</a>, download a track permitted for your post, then upload its audio file below. This is separate from Instagram’s trending-song picker.</p>
-      <div class="edit-actions"><label>Find music on Audius <input class="audius-query" type="search" maxlength="80" value="royalty free"></label><button class="button primary search-audius" type="button">Find tracks</button></div>
-      <p class="small audius-status" role="status">Search for tracks you can mix into your video.</p>
-      <div class="audius-results"></div>
-      <p class="small audius-credit" hidden></p>
+      <p class="small music-credit" hidden></p>
       <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
       <div class="edit-actions"><button class="button primary find-ig-music" type="button">Choose Instagram music</button></div>
       <div class="music-trending-list" role="status"></div>
@@ -68,10 +62,8 @@ export function setupEditor(state, video) {
         <button class="button music-export" type="button">Go to video export</button>
         <a class="button" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Open Instagram</a>
       </div>
-      <p class="small muted">Quick synth beds (optional) or upload a real MP3/WAV/M4A track below:</p>
-      <div class="edit-actions music-presets" id="built-in-music"></div>
       <p class="small music-active" role="status">No background track selected.</p>
-      <label>Or upload your own track (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
+      <label>Upload an audio file you have permission to use (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
@@ -181,14 +173,13 @@ export function setupEditor(state, video) {
     if ($('.voice-volume')) { $('.voice-volume').value = snap.voiceVolume; if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(Number(snap.voiceVolume) * 100)}%`; }
     if ($('.music-volume')) { $('.music-volume').value = snap.musicVolume; if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(Number(snap.musicVolume) * 100)}%`; }
     if (snap.musicFile) {
-      setMusicFile(snap.musicFile, snap.musicLabel, null, snap.musicCredit, true);
+      setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true);
     } else {
       musicAudio?.pause();
       if (musicUrl) URL.revokeObjectURL(musicUrl);
       musicFile = null; musicUrl = null; musicAudio = null; musicLabel = '';
       showMusicCredit('');
-      for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.remove('primary');
-      if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
+        if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
       if ($('.test-music')) $('.test-music').disabled = true;
       if ($('.clear-music')) $('.clear-music').disabled = true;
     }
@@ -809,7 +800,6 @@ export function setupEditor(state, video) {
   });
   let musicFile = null;
   let musicCredit = '';
-  let musicRevision = 0;
   let musicAudio = null;
   let musicUrl = null;
   function syncMusicState() {
@@ -817,10 +807,9 @@ export function setupEditor(state, video) {
     musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
-  function setMusicFile(file, label, activeBtn = null, credit = '', skipHistory = false) {
+  function setMusicFile(file, label, credit = '', skipHistory = false) {
     if (!file) return;
     if (!skipHistory) recordHistory(`Music: ${label || file.name}`);
-    musicRevision++;
     showMusicCredit(credit);
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
@@ -830,7 +819,6 @@ export function setupEditor(state, video) {
     musicAudio = new Audio(musicUrl);
     musicAudio.loop = true;
     syncMusicState();
-    for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.toggle('primary', btn === activeBtn);
     if ($('.music-active')) $('.music-active').textContent = `Active track: ${label || file.name}`;
     if ($('.test-music')) $('.test-music').disabled = false;
     if ($('.clear-music')) $('.clear-music').disabled = false;
@@ -843,12 +831,11 @@ export function setupEditor(state, video) {
   }
   function showMusicCredit(credit) {
     musicCredit = credit;
-    const note = $('.audius-credit');
+    const note = $('.music-credit');
     note.textContent = credit ? credit + ' Include this credit when posting.' : '';
     note.hidden = !credit;
   }
 
-  let importingAudius = false;
   $('.spotify-lookup').addEventListener('click', async event => {
     const button=event.currentTarget;
     const status=$('.spotify-status');
@@ -873,116 +860,11 @@ export function setupEditor(state, video) {
       link.href=data.url;link.target='_blank';link.rel='noopener noreferrer';
       link.textContent=`${data.title} · Open on Spotify`;
       result.append(link);
-      status.textContent='Song found. Spotify is for reference here. Search a mood or genre on Audius to add a licensed track.';
+      status.textContent='Song found. Spotify is for reference only. Add its audio in Instagram or upload a separately licensed file.';
     } catch(error) {
       status.textContent=error.message || 'Could not look up this song.';
     } finally { button.disabled=false; }
   });
-  async function addAudiusTrack(track, button) {
-    if (importingAudius) return;
-    if (!real()) {
-      $('.audius-status').textContent = 'Load and review a video before adding music.';
-      return;
-    }
-    const sourceVideo = state.file;
-    const revision = musicRevision;
-    const status = $('.audius-status');
-    importingAudius = true;
-    button.disabled = true;
-    status.textContent = 'Downloading track…';
-    try {
-      const file = await downloadAudius(track);
-      if (sourceVideo !== state.file || revision !== musicRevision) {
-        status.textContent = 'The edit changed. Select a track to add it.';
-        return;
-      }
-      const volume = state.audioStatus === 'audible' ? '0.2' : '0.75';
-      $('.music-volume').value = volume;
-      $('.music-volume').dispatchEvent(new Event('input'));
-      setMusicFile(file, track.title, null, track.credit);
-      status.textContent = 'Track added. Preview your edited cut to hear the mix.';
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      importingAudius = false;
-      button.disabled = false;
-    }
-  }
-
-  $('.search-audius').addEventListener('click', async event => {
-    if (importingAudius) return;
-    const button = event.currentTarget;
-    const query = $('.audius-query').value.trim();
-    const status = $('.audius-status');
-    const results = $('.audius-results');
-    if (!query) {
-      status.textContent = 'Enter a style or track name.';
-      return;
-    }
-    button.disabled = true;
-    results.replaceChildren();
-    status.textContent = 'Searching Audius…';
-    try {
-      const {tracks,broadened,unavailable} = await searchAudius(query);
-      for (const track of tracks) {
-        const row = document.createElement('p');
-        row.className = 'small edit-actions';
-        const link = document.createElement('a');
-        link.href = track.source;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = `${track.title} — ${track.artist} (${track.license})`;
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'button';
-        add.textContent = 'Add to video';
-        add.addEventListener('click', () => addAudiusTrack(track, add));
-        row.append(link, add);
-        results.append(row);
-      }
-      if (tracks.length) {
-        status.textContent = broadened ? 'Showing other Audius tracks you can use. Your search had no available matches.' :
-          'Choose a track to mix into your video.';
-      } else {
-        status.textContent = unavailable ? 'Audius is unavailable right now. ' :
-          'No downloadable tracks with a reuse license surfaced. ';
-        const presets = document.createElement('a');
-        presets.href = '#built-in-music';
-        presets.textContent = 'Choose a built-in track';
-        presets.addEventListener('click', event => {
-          event.preventDefault();
-          $('.music-presets button')?.focus();
-        });
-        status.append(presets);
-      }
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      button.disabled = false;
-    }
-  });
-
-  const presetsHost = $('.music-presets');
-  if (presetsHost) {
-    for (const preset of REEL_MUSIC_PRESETS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'button';
-      btn.textContent = preset.label;
-      btn.onclick = async () => {
-        btn.disabled = true;
-        try {
-          const file = await synthesizePresetFile(preset.id);
-          setMusicFile(file, preset.label, btn);
-        } catch {
-          message('Could not generate preset track in this browser.');
-        } finally {
-          btn.disabled = false;
-        }
-      };
-      presetsHost.append(btn);
-    }
-  }
   $('.music-export').onclick = () => {
     const target = $('.encode');
     if (target.disabled) $('.music-trending-list').textContent = 'Load a video and review it to enable export.';
@@ -1081,9 +963,7 @@ export function setupEditor(state, video) {
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = null; musicAudio = null; musicUrl = null; musicLabel = '';
-    musicRevision++;
     showMusicCredit('');
-    for (const btn of root.querySelectorAll('.music-presets button')) btn.classList.remove('primary');
     if ($('.music-file')) $('.music-file').value = '';
     if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
     if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Test music'; }
@@ -1273,8 +1153,6 @@ export function setupEditor(state, video) {
     applyCameraPreview();
 
     // 4. Music selection & mix levels
-    const presetId = directives.musicPresetId || 'tech-120';
-    const presetMeta = REEL_MUSIC_PRESETS.find(p => p.id === presetId) || REEL_MUSIC_PRESETS[0];
     if ($('.voice-volume') && Number.isFinite(directives.voiceVolume)) {
       $('.voice-volume').value = String(directives.voiceVolume);
       if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(directives.voiceVolume * 100)}%`;
@@ -1283,28 +1161,19 @@ export function setupEditor(state, video) {
       $('.music-volume').value = String(directives.musicVolume);
       if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(directives.musicVolume * 100)}%`;
     }
-    try {
-      const wavBytes = await synthesizePresetFile(presetMeta.id, Math.max(8, Math.min(24, dur)));
-      if (source !== state.file || revision !== editRevision) return null;
-      const musicWav = new File([wavBytes], `${presetMeta.id}.wav`, {type: 'audio/wav'});
-      const matchingBtn = root.querySelector(`.music-presets button[data-preset="${presetMeta.id}"]`) || null;
-      setMusicFile(musicWav, presetMeta.label, matchingBtn, `Cutline Auto-Mix (${presetMeta.label})`, true);
-    } catch {
-      // Offline/headless AudioContext fallback
-    }
     renderCaptions();
     previewOverlay();
     render();
     if (real()) $('.save-draft')?.click();
 
-    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${presetMeta.label} · ${cues.length} captions (${verified?.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${cues.length} captions (${verified?.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
     if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
     message(statusText);
 
     return {
       appliedCuts,
       speed: playbackSpeed(),
-      musicLabel: presetMeta.label,
+      musicLabel: musicLabel || null,
       cameraAnglesCount: cameraAngles.length,
       captionCount: cues.length,
       verifiedBy: verified?.verifiedBy || 'local',

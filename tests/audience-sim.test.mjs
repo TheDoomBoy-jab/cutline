@@ -58,7 +58,7 @@ test('simulateAudiencePropagation scales to 1000 personas and reflects auto-edit
   assert.equal(baseline.personas.length, 1000);
   assert.ok(baseline.edges.length > 500);
   assert.ok(edited.holdPct >= baseline.holdPct);
-  assert.equal(edited.editDirectives.musicPresetId, 'suspense-110');
+  assert.equal('musicPresetId' in edited.editDirectives, false);
 });
 
 test('studio telemetry drives the scenario and preserves an unverified audio track', () => {

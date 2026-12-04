@@ -5,7 +5,7 @@ Cutline is a Reel editor with an After Effects handoff, not an After Effects rep
 | After Effects style task | Cutline status | Current path or next implementation |
 | --- | --- | --- |
 | Trim, reorder, pace, and speed footage | In Cutline | Select cuts, preview, adjust speed, export MP4. |
-| Voice and background music mix | In Cutline | Add an eligible Audius track, a built-in bed, or an uploaded audio file; adjust both volume levels. Spotify tracks are reference-only. |
+| Voice and background music mix | In Cutline | Upload an audio file you have permission to use; adjust both volume levels. Spotify tracks are reference-only. |
 | Audio waveform and beat timing | In Cutline | Inspect audio energy and beat markers to guide edits. |
 | Caption generation and text timing | In Cutline | Generate, correct, style, and burn captions; export timed editable text to After Effects. |
 | Logo overlays and cover framing | In Cutline | Add a brand logo and review Reels/profile crop. |
