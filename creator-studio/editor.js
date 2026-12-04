@@ -47,23 +47,32 @@ export function setupEditor(state, video) {
     <p class="small">Auto select checks for quiet audio and low sampled motion, and skips protected speech. Review cut rows below before exporting.</p>
     <div class="edit-actions"><button class="button manual-cut">Trim at playhead</button><button class="button reset">Undo all cuts</button></div>
     <details class="studio-disclosure music-panel"><summary>Background music</summary>
-      <div class="spotify-reference">
-        <h3>Have a song in mind?</h3>
-        <div class="edit-actions"><label>Spotify track link <input class="spotify-url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…"></label><button class="button spotify-lookup" type="button">Look up song</button></div>
-        <p class="small spotify-status" role="status">Look up the song for reference. Spotify tracks cannot be mixed into or exported with a video.</p>
-        <div class="spotify-result"></div>
+      <div class="lucida-reference">
+        <h3>Find music for your Reel</h3>
+        <p class="small">Search Lucida, pick a track, and Cutline will add a short version to this edit.</p>
+        <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
+          <label>Music source <select class="lucida-service"><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="deezer">Deezer</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
+          <button class="button primary lucida-search" type="button">Find tracks</button></div>
+        <p class="small lucida-status" role="status">Choose a song to search.</p>
+        <div class="lucida-results"></div>
+        <label class="small"><input class="music-rights" type="checkbox"> I have the rights to use the selected recording in this Reel.</label>
       </div>
       <p class="small music-credit" hidden></p>
       <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
-      <div class="edit-actions"><button class="button primary find-ig-music" type="button">Choose Instagram music</button></div>
+      <details class="studio-disclosure"><summary>Choose music in Instagram instead</summary><div class="edit-actions"><button class="button find-ig-music" type="button">Find Instagram sounds</button></div>
       <div class="music-trending-list" role="status"></div>
       <div class="music-handoff" hidden>
         <p>For a song from Instagram’s library, export your edit, open it in the Instagram app and choose <strong>Add audio</strong> before sharing.</p>
         <button class="button music-export" type="button">Go to video export</button>
         <a class="button" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Open Instagram</a>
-      </div>
+      </div></details>
+      <details class="studio-disclosure spotify-reference"><summary>Look up a Spotify song</summary>
+        <div class="edit-actions"><label>Spotify track link <input class="spotify-url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…"></label><button class="button spotify-lookup" type="button">Look up song</button></div>
+        <p class="small spotify-status" role="status">Spotify is for reference. Add its sound in Instagram or provide a licensed audio file.</p>
+        <div class="spotify-result"></div>
+      </details>
       <p class="small music-active" role="status">No background track selected.</p>
-      <label>Upload an audio file you have permission to use (MP3, WAV, M4A) <input class="music-file" type="file" accept="audio/*"></label>
+      <label>Or use audio from your own MP3, WAV, M4A, or MP4 <input class="music-file" type="file" accept="audio/*,video/mp4,.mp4"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
@@ -864,6 +873,68 @@ export function setupEditor(state, video) {
     } catch(error) {
       status.textContent=error.message || 'Could not look up this song.';
     } finally { button.disabled=false; }
+  });
+  $('.lucida-search')?.addEventListener('click', async () => {
+    const status=$('.lucida-status');
+    const results=$('.lucida-results');
+    const button=$('.lucida-search');
+    results.replaceChildren();
+    if (!real() || !Number.isFinite(state.duration) || state.duration<3 || state.duration>180) {
+      status.textContent='Upload and analyze a Reel between 3 seconds and 3 minutes first.';
+      return;
+    }
+    const telemetry=summarizeTelemetry(state);
+    const brief=buildMusicBrief({niche:document.getElementById('niche')?.value || '',
+      goal:document.getElementById('goal')?.value || '',cutsPer10Seconds:telemetry?.cutsPer10Seconds ?? null,
+      audioStatus:state.audioStatus || 'unknown',duration:state.duration});
+    const query=$('.lucida-query').value.trim() || brief.searchTopic;
+    $('.lucida-query').value=query;
+    button.disabled=true;
+    status.textContent=`Searching for “${query}”…`;
+    try {
+      const auth=await vault.auth();
+      const response=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
+        body:JSON.stringify({action:'search',query,service:$('.lucida-service').value}),signal:AbortSignal.timeout(35000)});
+      const data=await response.json();
+      if(!response.ok) throw Error(data.error || 'Music search is unavailable.');
+      status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search or source.';
+      for(const track of data.tracks || []) {
+        const row=document.createElement('div');row.className='lucida-track';
+        const name=document.createElement('span');name.textContent=track.artist?`${track.title} · ${track.artist}`:track.title;
+        const use=document.createElement('button');use.type='button';use.className='button';use.textContent='Use track';
+        use.onclick=async()=>{
+          if(!$('.music-rights').checked){status.textContent='Confirm your rights to use this recording before adding it.';return;}
+          use.disabled=true;status.textContent=`Preparing “${track.title}” for this Reel…`;
+          try {
+            const auth=await vault.auth();
+            const prepared=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
+              body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration}),signal:AbortSignal.timeout(12000)});
+            const job=await prepared.json();
+            if(!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
+            let info;
+            for(let attempt=0;attempt<120;attempt++) {
+              await new Promise(resolve=>setTimeout(resolve,1000));
+              const check=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
+                body:JSON.stringify({action:'status',jobId:job.jobId}),signal:AbortSignal.timeout(12000)});
+              info=await check.json();
+              if(!check.ok || info.state==='failed') throw Error(info.error || 'Could not prepare this track.');
+              if(info.state==='ready') break;
+            }
+            if(info?.state!=='ready') throw Error('Music preparation timed out. Try again.');
+            const audio=await fetch(info.downloadUrl,{cache:'no-store',signal:AbortSignal.timeout(30000)});
+            if(!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again.');
+            const blob=await audio.blob();
+            if(!blob.size || blob.size>5_000_000) throw Error('Prepared audio was too large.');
+            const file=new File([blob],`${(info.title || 'cutline-music').replace(/[^a-z0-9 -]/gi,'').slice(0,80)}.mp3`,{type:'audio/mpeg'});
+            setMusicFile(file,info.artist?`${info.title} · ${info.artist}`:info.title);
+            status.textContent='Track added. Preview the Reel, adjust volumes, then export.';
+          } catch(error) {status.textContent=error.message || 'Could not add this track.';}
+          finally {use.disabled=false;}
+        };
+        row.append(name,use);results.append(row);
+      }
+    } catch(error) {status.textContent=error.message || 'Music search is unavailable.';}
+    finally {button.disabled=false;}
   });
   $('.music-export').onclick = () => {
     const target = $('.encode');

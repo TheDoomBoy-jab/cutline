@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs} from '../music-worker/lib.mjs';
+
+test('music search only accepts supported catalogs and bounded queries',()=>{
+  assert.deepEqual(searchInput({query:'  Moonlight   Sonata  ',service:'soundcloud'}),{query:'Moonlight Sonata',service:'soundcloud'});
+  const url=new URL(searchUrl({query:'Moonlight Sonata',service:'soundcloud'}));
+  assert.equal(url.origin,'https://lucida.to');
+  assert.equal(url.searchParams.get('query'),'Moonlight Sonata');
+  assert.throws(()=>searchInput({query:'x',service:'http://127.0.0.1'}));
+  assert.throws(()=>searchInput({query:'x'.repeat(101)}));
+});
+
+test('search results reject unsupported URLs and deduplicate tracks',()=>{
+  assert.throws(()=>sourceUrl('http://127.0.0.1/private'));
+  assert.throws(()=>sourceUrl('https://soundcloud.com.evil.test/song'));
+  const tracks=parseTracks([
+    {title:'Moonlight Sonata',artist:'Piano',url:'https://soundcloud.com/piano/moonlight-sonata'},
+    {title:'Duplicate',artist:'Piano',url:'https://soundcloud.com/piano/moonlight-sonata'},
+    {title:'Internal',artist:'',url:'http://localhost/private'},
+  ]);
+  assert.equal(tracks.length,1);
+  assert.match(tracks[0].id,/^[a-f0-9-]{36}$/);
+  assert.equal(tracks[0].title,'Moonlight Sonata');
+});
+
+test('prepared clips are bounded and have unguessable tickets',()=>{
+  assert.equal(clipSeconds(18.41),19);
+  assert.throws(()=>clipSeconds(181));
+  assert.throws(()=>clipSeconds(0));
+  assert.match(newTicket(),/^[A-Za-z0-9_-]{43}$/);
+  const args=ffmpegArgs('/tmp/source','/tmp/clip.mp3',18.41);
+  assert.deepEqual(args.slice(-3),['-f','mp3','/tmp/clip.mp3']);
+  assert.ok(args.includes('19'));
+});

@@ -3,6 +3,10 @@
     {
       "source": "/api/chat/chat/completions",
       "destination": "/api/vault?action=chat"
+    },
+    {
+      "source": "/api/music",
+      "destination": "/api/vault?action=music"
     }
   ],
   "headers": [
