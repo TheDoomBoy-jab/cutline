@@ -149,8 +149,9 @@ const server=createServer(async(req,res)=>{
       res.end(bytes,()=>rm(clip.dir,{recursive:true,force:true}).catch(()=>{}));
       return;
     }
+    if(req.method==='GET' && req.url==='/health') return json(res,200,{alive:true});
     if(req.headers.authorization!==`Bearer ${secret}`) return json(res,401,{error:'Unauthorized.'});
-    if(req.method==='GET' && req.url==='/health') {
+    if(req.method==='GET' && req.url==='/status') {
       const title=await verificationPage.title().catch(()=> '');
       return json(res,200,{ready:Boolean(title)&&!/(Just a moment|security verification)/i.test(title),
         needsVerification:/(Just a moment|security verification)/i.test(title)});

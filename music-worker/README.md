@@ -13,4 +13,6 @@ The worker needs a persistent host and profile volume. A stateless Vercel Functi
 
 All search and prepare requests require the shared token. The browser receives only a random, single-use clip URL that expires after five minutes. The worker allows cross-origin clip requests only from `CUTLINE_MUSIC_ALLOWED_ORIGIN`.
 
+`GET /health` is a public liveness check for the container host. `GET /status` requires the shared token and reports whether Lucida needs browser verification.
+
 The user still needs rights to synchronize the selected recording with a Reel. Permission to automate Lucida does not grant those recording rights.
