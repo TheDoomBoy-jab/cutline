@@ -8,4 +8,4 @@ COPY music-worker/*.mjs ./music-worker/
 RUN mkdir -p /data/profile /data/temp && chown -R node:node /data
 USER node
 ENV CUTLINE_MUSIC_PROFILE=/data/profile CUTLINE_MUSIC_TEMP=/data/temp CUTLINE_MUSIC_CHROME_PATH=/usr/bin/chromium CUTLINE_MUSIC_HOST=0.0.0.0
-CMD ["xvfb-run", "-a", "node", "music-worker/server.mjs"]
+CMD ["sh", "-c", "rm -f /data/profile/Singleton* && exec xvfb-run -a node music-worker/server.mjs"]

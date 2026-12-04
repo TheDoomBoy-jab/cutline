@@ -1,5 +1,5 @@
-import {respond, readJsonBody, postFromSameOrigin} from './_lib/instagram.js';
-import {openVault, VaultError} from './_lib/vault.js';
+import {respond, readJsonBody, postFromSameOrigin} from './instagram.js';
+import {openVault, VaultError} from './vault.js';
 
 const musicServices=new Set(['soundcloud','qobuz','tidal','deezer','amazon','yandex','grilledcheese']);
 function searchInput(body) {
