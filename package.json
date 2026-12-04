@@ -7,6 +7,7 @@
     "test": "node --test tests/*.test.mjs",
     "dev": "node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs creator-studio --port 8088",
     "dev:atlas": "node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs pattern-atlas --host localhost --port 8089",
-    "instagram:draft": "node scripts/ayrshare.mjs"
+    "instagram:draft": "node scripts/ayrshare.mjs",
+    "music:worker": "node music-worker/server.mjs"
   }
 }

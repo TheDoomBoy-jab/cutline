@@ -1,0 +1,56 @@
+import {randomBytes, randomUUID} from 'node:crypto';
+
+export const services = new Set(['soundcloud', 'qobuz', 'tidal', 'deezer', 'amazon', 'yandex', 'grilledcheese']);
+export const maxClipSeconds = 180;
+export const clipLifetimeMs = 5 * 60 * 1000;
+
+export function searchInput(input) {
+  const query = String(input?.query || '').trim().replace(/\s+/g, ' ');
+  const service = String(input?.service || 'soundcloud').toLowerCase();
+  if (!query || query.length > 100 || !services.has(service)) throw Error('Enter a song or artist and choose a supported music source.');
+  return {query, service};
+}
+
+export function searchUrl(input) {
+  const {query, service} = searchInput(input);
+  const url = new URL('https://lucida.to/search');
+  url.search = new URLSearchParams({service, country:'XX', query}).toString();
+  return url.href;
+}
+
+export function clipSeconds(value) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds < 3 || seconds > maxClipSeconds) throw Error('Load a video between 3 seconds and 3 minutes first.');
+  return Math.ceil(seconds);
+}
+
+export function sourceUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { throw Error('Invalid track URL.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || !/^[a-z0-9.-]+$/i.test(url.hostname)) throw Error('Invalid track URL.');
+  const allowed = ['soundcloud.com','qobuz.com','tidal.com','deezer.com','amazon.com','amazon.co.uk','music.amazon.com','music.yandex.ru','grilledcheese.app'];
+  if (!allowed.some(host => url.hostname === host || url.hostname.endsWith('.' + host))) throw Error('Unsupported track source.');
+  return url.href;
+}
+
+export function parseTracks(rows) {
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set();
+  return rows.flatMap(row => {
+    try {
+      const url = sourceUrl(row.url);
+      if (seen.has(url)) return [];
+      seen.add(url);
+      const title = String(row.title || '').trim().slice(0,160);
+      if (!title) return [];
+      return [{id:randomUUID(),title,artist:String(row.artist || '').trim().slice(0,120),url}];
+    } catch { return []; }
+  }).slice(0,12);
+}
+
+export function newTicket() { return randomBytes(32).toString('base64url'); }
+
+export function ffmpegArgs(source, output, duration) {
+  return ['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-t',String(clipSeconds(duration)),
+    '-vn','-map','0:a:0','-ac','2','-ar','44100','-b:a','160k','-f','mp3',output];
+}

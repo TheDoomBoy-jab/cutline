@@ -11,3 +11,6 @@
 !creator-studio/provenance.js
 !creator-studio/batch-review.js
 !creator-studio/batch-queue.js
+!music-worker/
+!music-worker/*.mjs
+!music-worker/package*.json
