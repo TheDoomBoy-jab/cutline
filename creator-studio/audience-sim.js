@@ -1,3 +1,5 @@
+import {planSpeakerCameraAngles} from './camera-plan.js';
+
 const PERSONA_NAMES = [
   'Priya Nair', 'Aarsh Mehta', 'Rosario Vega', 'Marcus Cole', 'Elena Rostova',
   'Devon Brooks', 'Sora Takahashi', 'Liam O’Connor', 'Nadia Al-Mansoor', 'Kai Lindqvist',
@@ -43,6 +45,9 @@ export function simulateAudiencePropagation({
   cameraAngleCount = 0,
   appliedCutsCount = 0,
   playbackSpeed = 1,
+  cues = [],
+  peaks = [],
+  keepPhrases = [],
   count = 100,
 } = {}) {
   const safeCount = Math.max(20, Math.min(1000, Math.floor(Number(count)) || 100));
@@ -260,22 +265,13 @@ export function simulateAudiencePropagation({
   const recommendedSpeed = cutsPer10 < 1.8 ? 1.15 : needsPaceBoost ? 1.1 : 1;
   const cutBudgetFraction = initialSilence > 0.35 || longestStatic > 3 ? 0.28 : 0.18;
 
-  const cameraAngles = [];
-  if (safeDuration >= 2.5) {
-    cameraAngles.push({start: 0, end: Math.min(3, safeDuration), zoom: 1.12, panX: 0, panY: -0.04, label: 'Hook punch-in 9:16 (1.12×)'});
-  }
-  const midStart = Math.min(safeDuration * 0.35, Math.max(3, safeDuration - 3));
-  const midEnd = Math.min(safeDuration, midStart + Math.max(2.2, Math.min(4.5, longestStatic)));
-  if (midEnd - midStart >= 1.2) {
-    cameraAngles.push({start: Number(midStart.toFixed(2)), end: Number(midEnd.toFixed(2)), zoom: 1.18, panX: 0.015, panY: -0.05, label: 'Mid-clip 9:16 tight angle (1.18×)'});
-  }
-  if (safeDuration >= 8) {
-    const payoffStart = Number((safeDuration * 0.72).toFixed(2));
-    const payoffEnd = Number(Math.min(safeDuration, payoffStart + 3).toFixed(2));
-    if (payoffEnd - payoffStart >= 1.2) {
-      cameraAngles.push({start: payoffStart, end: payoffEnd, zoom: 1.08, panX: -0.015, panY: -0.02, label: 'Payoff 9:16 angle (1.08×)'});
-    }
-  }
+  const cameraAngles = planSpeakerCameraAngles({
+    duration: safeDuration,
+    cues,
+    peaks,
+    keepPhrases,
+    longestStatic,
+  });
 
   const editDirectives = {
     applyCuts: true,

@@ -11,6 +11,7 @@ import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
+import {planSpeakerCameraAngles, sampleCameraTransformAt} from './camera-plan.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -79,9 +80,9 @@ export function setupEditor(state, video) {
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
     </details>
     <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
-      <p class="small">Dynamic zoom punch-ins break up static stretches in preview and exported MP4.</p>
-      <div class="camera-angles-list small muted">No camera angle keyframes active yet. Run Audience Sim auto-edit or add punch-ins.</div>
-      <div class="edit-actions"><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
+      <p class="small">Fluid 9:16 glides timed to bullet points, important spoken lines, and emphasis peaks.</p>
+      <div class="camera-angles-list small muted">No camera angle keyframes active yet. Plan from speech or run Audience Sim auto-edit.</div>
+      <div class="edit-actions"><button class="button primary auto-angles" type="button">Plan angles from speech &amp; points</button><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Automatic captions can mishear words, especially when a speaker switches languages. Play the original and edit any mistakes before exporting.</p>
@@ -239,28 +240,62 @@ export function setupEditor(state, video) {
   const overlay=document.createElement('canvas');
   overlay.className='caption-preview';overlay.setAttribute('aria-hidden','true');
   video.parentElement.append(overlay);
-  function applyCameraPreview(){
+  let cameraFrame = null;
+  function applyCameraPreview(smoothPlay = false){
     const t=video.currentTime||0;
-    const active=cameraAngles.find(a=>t>=a.start&&t<=a.end);
-    if(active&&active.zoom>1.01){
-      const tx=(-active.panX*40).toFixed(2);
-      const ty=(-active.panY*40).toFixed(2);
+    const {zoom, panX, panY} = sampleCameraTransformAt(t, cameraAngles);
+    video.style.transition = smoothPlay ? 'none' : '';
+    if(zoom>1.005){
+      const tx=(-panX*40).toFixed(2);
+      const ty=(-panY*40).toFixed(2);
       video.style.transformOrigin='center center';
-      video.style.transform=`scale(${active.zoom}) translate(${tx}%, ${ty}%)`;
+      video.style.transform=`scale(${zoom}) translate(${tx}%, ${ty}%)`;
     } else {
       video.style.transform='';
     }
   }
+  function stepCameraGlide() {
+    if (video.paused || video.ended || !cameraAngles.length) {
+      cameraFrame = null;
+      applyCameraPreview(false);
+      return;
+    }
+    applyCameraPreview(true);
+    cameraFrame = requestAnimationFrame(stepCameraGlide);
+  }
+  video.addEventListener('play', () => {
+    if (cameraAngles.length && cameraFrame === null) stepCameraGlide();
+  });
+  video.addEventListener('pause', () => {
+    if (cameraFrame !== null) { cancelAnimationFrame(cameraFrame); cameraFrame = null; }
+    applyCameraPreview(false);
+  });
   function renderCameraAngles(){
     const host=$('.camera-angles-list');
     if(!host)return;
     if(!cameraAngles.length){
-      host.textContent='No camera angle keyframes active yet. Run Audience Sim auto-edit or add punch-ins.';
+      host.textContent='No camera angle keyframes active yet. Plan from speech or run Audience Sim auto-edit.';
       return;
     }
     host.textContent=cameraAngles.map(a=>`${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`).join(' · ');
   }
-  $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];applyCameraPreview();renderCameraAngles();message('Camera angles reset to 1× framing.');};
+  $('.auto-angles')?.addEventListener('click', () => {
+    recordHistory('Plan speaker camera angles');
+    const keepPhrases = ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+    const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 18;
+    const longestStatic = summarizeTelemetry(state)?.longestStaticSeconds ?? 3.5;
+    cameraAngles = planSpeakerCameraAngles({
+      duration: dur,
+      cues,
+      peaks: state.audio?.peaks || [],
+      keepPhrases,
+      longestStatic,
+    });
+    renderCameraAngles();
+    applyCameraPreview(false);
+    message(`Planned ${cameraAngles.length} fluid 9:16 camera spans aligned to speech points.`);
+  });
+  $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];applyCameraPreview(false);renderCameraAngles();message('Camera angles reset to 1× framing.');};
   function previewOverlay(){
     applyCameraPreview();
     const cue=(partialCaptions || cues).find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
@@ -1218,10 +1253,18 @@ export function setupEditor(state, video) {
       video.playbackRate = playbackSpeed();
     }
 
-    // 3. Camera angles / punch-in framing
-    cameraAngles = Array.isArray(directives.cameraAngles)
-      ? directives.cameraAngles.map(a => ({...a}))
-      : [];
+    // 3. Fluid speaker-aware 9:16 camera angles (re-planned using final cues & key points)
+    const keepPhrases = ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+    const longestStatic = summarizeTelemetry(state)?.longestStaticSeconds ?? 3.5;
+    cameraAngles = cues.length || state.audio?.peaks?.length
+      ? planSpeakerCameraAngles({
+          duration: dur,
+          cues,
+          peaks: state.audio?.peaks || [],
+          keepPhrases,
+          longestStatic,
+        })
+      : (Array.isArray(directives.cameraAngles) ? directives.cameraAngles.map(a => ({...a})) : []);
     renderCameraAngles();
     applyCameraPreview();
 
@@ -1267,6 +1310,8 @@ export function setupEditor(state, video) {
     canUndo: () => history.canUndo(),
     getEditorSnapshot:()=>({
       captionCount: cues.length,
+      cues: cues.map(c => ({...c})),
+      keepPhrases: ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean),
       hasMusic: Boolean(musicFile),
       cameraAngleCount: cameraAngles.length,
       appliedCutsCount: cuts.filter(c => c.enabled).length,

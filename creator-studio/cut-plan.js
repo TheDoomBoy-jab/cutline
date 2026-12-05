@@ -158,13 +158,23 @@ export function splitSegmentsByAngles(segments, cameraAngles = []) {
       if (end - start < 0.04) continue;
       const mid = (start + end) / 2;
       const active = cameraAngles.find(a => mid >= a.start && mid <= a.end);
-      out.push({
-        start,
-        end,
-        zoom: active && active.zoom > 1 ? active.zoom : 1,
-        panX: active?.panX || 0,
-        panY: active?.panY || 0,
-      });
+      if (active && active.zoom > 1.01 && Number(active.easeSeconds) > 0 && end - start >= 1.2) {
+        const ramp = Math.min(0.28, (end - start) * 0.22);
+        const midZoom = Number((1 + (active.zoom - 1) * 0.5).toFixed(4));
+        const px = active.panX || 0;
+        const py = active.panY || 0;
+        out.push({start, end: Number((start + ramp).toFixed(3)), zoom: midZoom, panX: px * 0.5, panY: py * 0.5});
+        out.push({start: Number((start + ramp).toFixed(3)), end: Number((end - ramp).toFixed(3)), zoom: active.zoom, panX: px, panY: py});
+        out.push({start: Number((end - ramp).toFixed(3)), end, zoom: midZoom, panX: px * 0.5, panY: py * 0.5});
+      } else {
+        out.push({
+          start,
+          end,
+          zoom: active && active.zoom > 1 ? active.zoom : 1,
+          panX: active?.panX || 0,
+          panY: active?.panY || 0,
+        });
+      }
     }
   }
   return out.length ? out : segments.map(s => ({...s, zoom: 1, panX: 0, panY: 0}));

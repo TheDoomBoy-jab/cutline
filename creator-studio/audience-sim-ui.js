@@ -149,6 +149,9 @@ export function setupAudienceSim(state, editor = null) {
       cameraAngleCount: snap.cameraAngleCount || 0,
       appliedCutsCount: snap.appliedCutsCount || 0,
       playbackSpeed: snap.playbackSpeed || 1,
+      cues: snap.cues || [],
+      peaks: state.audio?.peaks || [],
+      keepPhrases: snap.keepPhrases || [],
       count: Number(countSelect?.value || 100),
     });
     latestReport = report;
