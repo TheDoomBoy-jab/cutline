@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs} from '../music-worker/lib.mjs';
+import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs, fastCatalogSearch, isAllowedPreviewUrl} from '../music-worker/lib.mjs';
 import {browserMode, brightDataEndpoint, waitForTrackResults} from '../music-worker/browser.mjs';
 import {readyMusicStatus, readySearchStatus} from '../creator-studio/api/_lib/music.js';
 import {createWorkQueue} from '../music-worker/queue.mjs';
@@ -35,6 +35,27 @@ test('prepared clips are bounded and have unguessable tickets',()=>{
   const args=ffmpegArgs('/tmp/source','/tmp/clip.mp3',18.41);
   assert.deepEqual(args.slice(-3),['-f','mp3','/tmp/clip.mp3']);
   assert.ok(args.includes('19'));
+});
+
+test('fastCatalogSearch validates preview CDN hosts and deduplicates results',async()=>{
+  assert.equal(isAllowedPreviewUrl('https://audio-ssl.itunes.apple.com/track.m4a'),true);
+  assert.equal(isAllowedPreviewUrl('https://cdns-preview-1.dzcdn.net/stream/c-1.mp3'),true);
+  assert.equal(isAllowedPreviewUrl('http://127.0.0.1/evil.mp3'),false);
+
+  const tracks=await fastCatalogSearch('nanku',async(url)=>{
+    if(url.includes('itunes.apple.com')) {
+      return {ok:true,json:async()=>({results:[
+        {trackName:'Dooba',artistName:'Nanku',trackViewUrl:'https://music.apple.com/1',previewUrl:'https://audio-ssl.itunes.apple.com/1.m4a'},
+      ]})};
+    }
+    return {ok:true,json:async()=>({data:[
+      {title:'Dooba',artist:{name:'Nanku'},link:'https://www.deezer.com/track/1',preview:'https://cdns-preview-1.dzcdn.net/1.mp3'},
+      {title:'Kamikaze',artist:{name:'Nanku'},link:'https://www.deezer.com/track/2',preview:'https://cdns-preview-2.dzcdn.net/2.mp3'},
+    ]})};
+  });
+  assert.equal(tracks.length,2);
+  assert.equal(tracks[0].title,'Dooba');
+  assert.equal(tracks[1].title,'Kamikaze');
 });
 
 test('Bright Data mode requires both zone credentials and uses the Browser API CDP host',()=>{

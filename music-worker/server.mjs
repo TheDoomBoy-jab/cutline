@@ -1,11 +1,11 @@
 import {createServer} from 'node:http';
-import {mkdir, mkdtemp, rm, stat, readFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, stat, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
-import {searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs} from './lib.mjs';
+import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, findFastPreviewUrl, isAllowedPreviewUrl} from './lib.mjs';
 import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
 import {createWorkQueue} from './queue.mjs';
 
@@ -58,9 +58,21 @@ async function withPage(task) {
     } finally { await page?.close().catch(()=>{}); await remote?.close().catch(()=>{}); }
   });
 }
+async function downloadPreviewToFile(previewUrl, destPath) {
+  if (!isAllowedPreviewUrl(previewUrl)) throw Error('Unsupported preview audio source.');
+  const res = await fetch(previewUrl, {redirect: 'error', signal: AbortSignal.timeout(10000)});
+  if (!res.ok) throw Error('Preview audio unavailable.');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (!bytes.length || bytes.length > 25_000_000) throw Error('Invalid preview audio size.');
+  await writeFile(destPath, bytes);
+}
+
 async function search(input) {
-  return withPage(async page => {
-    await page.goto(searchUrl(input),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
+  const {query} = searchInput(input);
+  const targetUrl = searchUrl(input);
+  const fastPromise = fastCatalogSearch(query).catch(() => []);
+  const lucidaPromise = withPage(async page => {
+    await page.goto(targetUrl,{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
     await waitForLucida(page,browserConfig.mode);
     await waitForTrackResults(page);
     const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
@@ -68,10 +80,23 @@ async function search(input) {
       title:a.querySelector('h1')?.textContent || '',
       artist:a.querySelector('h2')?.textContent || a.parentElement?.querySelector('h2')?.textContent || '',
     })));
-    const tracks=parseTracks(rows);
-    for (const track of tracks) found.set(track.id,{...track,expires:Date.now()+clipLifetimeMs});
-    return {tracks:tracks.map(({id,title,artist})=>({id,title,artist}))};
+    return parseTracks(rows);
   });
+
+  const fastTracks = await fastPromise;
+  let tracks = [];
+  if (fastTracks.length) {
+    // Keep search under 5s across all platforms: use Lucida only if it responds within 3.5s
+    const winner = await Promise.race([
+      lucidaPromise.then(t => (t.length ? t : null)).catch(() => null),
+      new Promise(resolve => setTimeout(() => resolve(null), 3500)),
+    ]);
+    tracks = winner || fastTracks;
+  } else {
+    tracks = await lucidaPromise;
+  }
+  for (const track of tracks) found.set(track.id,{...track,expires:Date.now()+clipLifetimeMs});
+  return {tracks:tracks.map(({id,title,artist})=>({id,title,artist}))};
 }
 function transcode(input,output,duration) {
   return new Promise((resolve,reject)=>{
@@ -87,36 +112,63 @@ async function prepare(input) {
   const item=found.get(String(input?.id || ''));
   if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
   const duration=clipSeconds(input.duration);
-  return withPage(async page=>{
-    const dir=await mkdtemp(join(temp,'clip-'));
-    try {
-      const url=sourceUrl(item.url);
-      await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?120000:25000});
-      await waitForLucida(page,browserConfig.mode);
-      const download=page.waitForEvent('download',{timeout:90000});
-      await page.getByRole('button',{name:/download track/i}).click({timeout:15000});
-      let transfer;
-      try { transfer=await download; }
-      catch (error) {
-        if (!/Timeout.*download/s.test(error?.message || '')) throw error;
-        throw Error('Lucida did not deliver this track. Try another source or upload an audio file.');
+  const dir=await mkdtemp(join(temp,'clip-'));
+  const original=join(dir,'source');
+  try {
+    if (item.previewUrl) {
+      await downloadPreviewToFile(item.previewUrl, original);
+    } else {
+      try {
+        await withPage(async page=>{
+          const url=sourceUrl(item.url);
+          await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
+          await waitForLucida(page,browserConfig.mode);
+          let capturedAudio = null;
+          const onResponse = async (res) => {
+            try {
+              const ct = (res.headers()['content-type'] || '').toLowerCase();
+              if (res.ok() && (ct.startsWith('audio/') || ct.includes('octet-stream'))) {
+                const buf = await res.body();
+                if (buf && buf.length > 30000) capturedAudio = buf;
+              }
+            } catch {}
+          };
+          page.on('response', onResponse);
+          const download=page.waitForEvent('download',{timeout:25000});
+          await page.getByRole('button',{name:/download track/i}).click({timeout:15000});
+          let transfer;
+          try { transfer=await download; }
+          catch (error) {
+            if (capturedAudio) {
+              await writeFile(original, capturedAudio);
+              return;
+            }
+            if (!/Timeout.*download/s.test(error?.message || '')) throw error;
+            throw Error('Lucida did not deliver this track. Try another source or upload an audio file.');
+          } finally {
+            page.off('response', onResponse);
+          }
+          try { await transfer.saveAs(original); }
+          catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
+        });
+      } catch (lucidaErr) {
+        const fallbackPreview = await findFastPreviewUrl(item.title, item.artist).catch(() => null);
+        if (!fallbackPreview) throw lucidaErr;
+        await downloadPreviewToFile(fallbackPreview, original);
       }
-      const original=join(dir,'source');
-      try { await transfer.saveAs(original); }
-      catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
-      if ((await stat(original)).size>100_000_000) throw Error('Source track is too large.');
-      const output=join(dir,'music.mp3');
-      await transcode(original,output,duration);
-      const size=(await stat(output)).size;
-      if (!size || size>5_000_000) throw Error('Converted track is too large.');
-      await rm(original,{force:true});
-      const ticket=newTicket();
-      clips.set(ticket,{file:output,dir,expires:Date.now()+clipLifetimeMs});
-      found.delete(item.id);
-      return {downloadUrl:new URL('/clips/'+ticket,publicUrl).href,expiresAt:Date.now()+clipLifetimeMs,bytes:size,
-        title:item.title,artist:item.artist};
-    } catch(error) { await rm(dir,{recursive:true,force:true}); throw error; }
-  });
+    }
+    if ((await stat(original)).size>100_000_000) throw Error('Source track is too large.');
+    const output=join(dir,'music.mp3');
+    await transcode(original,output,duration);
+    const size=(await stat(output)).size;
+    if (!size || size>5_000_000) throw Error('Converted track is too large.');
+    await rm(original,{force:true});
+    const ticket=newTicket();
+    clips.set(ticket,{file:output,dir,expires:Date.now()+clipLifetimeMs});
+    found.delete(item.id);
+    return {downloadUrl:new URL('/clips/'+ticket,publicUrl).href,expiresAt:Date.now()+clipLifetimeMs,bytes:size,
+      title:item.title,artist:item.artist};
+  } catch(error) { await rm(dir,{recursive:true,force:true}); throw error; }
 }
 function startPrepare(input) {
   const item=found.get(String(input?.id || ''));

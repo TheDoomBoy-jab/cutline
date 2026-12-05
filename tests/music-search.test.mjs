@@ -23,7 +23,7 @@ test('expired search jobs fail immediately instead of waiting for the deadline',
   await assert.rejects(waitForMusicSearch({jobId:'job',auth:'Bearer test',now:()=>time,
     delay:async ms=>{time+=ms;},request:async()=>({ok:false,status:404,json:async()=>({error:'Music job expired.'})})}),
   /Music job expired/);
-  assert.equal(time,2500);
+  assert.equal(time,450);
 });
 
 test('preparation survives transient poll timeouts and surfaces real worker failures',async()=>{

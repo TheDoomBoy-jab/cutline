@@ -10,7 +10,7 @@ async function pollMusicJob({
   delay = pause,
   now = Date.now,
   onProgress = () => {},
-  intervalMs = 2500,
+  intervalMs = 450,
   timeoutMs = 210000,
   maxTransientFailures = 3,
 }) {
