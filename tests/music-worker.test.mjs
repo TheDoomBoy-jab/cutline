@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs} from '../music-worker/lib.mjs';
 import {browserMode, brightDataEndpoint} from '../music-worker/browser.mjs';
+import {readyMusicStatus} from '../creator-studio/api/_lib/music.js';
 
 test('music search only accepts supported catalogs and bounded queries',()=>{
   assert.deepEqual(searchInput({query:'  Moonlight   Sonata  ',service:'soundcloud'}),{query:'Moonlight Sonata',service:'soundcloud'});
@@ -45,4 +46,13 @@ test('Bright Data mode requires both zone credentials and uses the Browser API C
   assert.equal(url.protocol,'wss:');
   assert.equal(url.password,'secret%3Awith%40chars');
   assert.equal(browserMode({BRIGHTDATA_BROWSER_USERNAME:'brd-customer-1-zone-test',BRIGHTDATA_BROWSER_PASSWORD:'s'}).mode,'brightdata');
+});
+
+test('a prepared clip remains ready through the Cutline proxy',()=>{
+  const base='https://music.example';
+  const downloadUrl=base+'/clips/'+'a'.repeat(43);
+  assert.deepEqual(readyMusicStatus({downloadUrl,title:'Track',artist:'Artist',bytes:123},base),{
+    state:'ready',downloadUrl,title:'Track',artist:'Artist',bytes:123,
+  });
+  assert.throws(()=>readyMusicStatus({downloadUrl:'https://other.example/clips/'+'a'.repeat(43)},base));
 });

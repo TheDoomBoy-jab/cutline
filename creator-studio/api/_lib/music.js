@@ -29,6 +29,15 @@ function sameOrigin(req) {
   return Boolean(host) && postFromSameOrigin(req,{origin:`${proto}://${host}`});
 }
 
+export function readyMusicStatus(result, workerUrl) {
+  const downloadUrl=new URL(result.downloadUrl || '',workerUrl);
+  const worker=new URL(workerUrl);
+  if (downloadUrl.origin!==worker.origin || !/^\/clips\/[A-Za-z0-9_-]{43}$/.test(downloadUrl.pathname))
+    throw Error('Music worker returned an invalid clip URL.');
+  return {state:'ready',downloadUrl:downloadUrl.href,title:String(result.title || '').slice(0,160),
+    artist:String(result.artist || '').slice(0,120),bytes:Number(result.bytes)||0};
+}
+
 export default async function handler(req,res) {
   const config=workerConfig();
   if (req.method==='GET') return respond(res,200,{configured:Boolean(config)});
@@ -71,11 +80,7 @@ export default async function handler(req,res) {
     if(result.state==='preparing') return respond(res,200,{state:'preparing'});
     if(result.state==='failed') return respond(res,200,{state:'failed',error:String(result.error || 'Could not prepare track.').slice(0,200)});
     if(result.state!=='ready') throw Error('Music worker returned an invalid status.');
-    const downloadUrl=new URL(result.downloadUrl || '',config.url);
-    const worker=new URL(config.url);
-    if (downloadUrl.origin!==worker.origin || !/^\/clips\/[A-Za-z0-9_-]{43}$/.test(downloadUrl.pathname)) throw Error('Music worker returned an invalid clip URL.');
-    return respond(res,200,{downloadUrl:downloadUrl.href,title:String(result.title || '').slice(0,160),
-      artist:String(result.artist || '').slice(0,120),bytes:Number(result.bytes)||0});
+    return respond(res,200,readyMusicStatus(result,config.url));
   } catch(error) {
     if (error instanceof VaultError) return respond(res,error.status,{error:error.message});
     return respond(res,400,{error:error?.message || 'Could not prepare music.'});

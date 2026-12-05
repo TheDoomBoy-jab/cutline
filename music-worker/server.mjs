@@ -65,7 +65,7 @@ async function search(input) {
     const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
       url:new URL(a.getAttribute('href'),location.origin).searchParams.get('url'),
       title:a.querySelector('h1')?.textContent || '',
-      artist:a.querySelector('h2')?.textContent || '',
+      artist:a.querySelector('h2')?.textContent || a.parentElement?.querySelector('h2')?.textContent || '',
     })));
     const tracks=parseTracks(rows);
     for (const track of tracks) found.set(track.id,{...track,expires:Date.now()+clipLifetimeMs});
@@ -94,7 +94,12 @@ async function prepare(input) {
       await waitForLucida(page,browserConfig.mode);
       const download=page.waitForEvent('download',{timeout:90000});
       await page.getByRole('button',{name:/download track/i}).click({timeout:15000});
-      const transfer=await download;
+      let transfer;
+      try { transfer=await download; }
+      catch (error) {
+        if (!/Timeout.*download/s.test(error?.message || '')) throw error;
+        throw Error('Lucida did not deliver this track. Try another source or upload an audio file.');
+      }
       const original=join(dir,'source');
       try { await transfer.saveAs(original); }
       catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
