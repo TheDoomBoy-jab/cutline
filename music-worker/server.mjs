@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs} from './lib.mjs';
 import {browserMode, openRemotePage, waitForLucida} from './browser.mjs';
+import {createWorkQueue} from './queue.mjs';
 
 const secret = process.env.CUTLINE_MUSIC_WORKER_TOKEN || '';
 if (secret.length < 32) throw Error('Set CUTLINE_MUSIC_WORKER_TOKEN to at least 32 random characters.');
@@ -31,7 +32,7 @@ verificationPage?.goto('https://lucida.to/',{waitUntil:'domcontentloaded',timeou
 const found = new Map();
 const clips = new Map();
 const jobs = new Map();
-let busy = false;
+const browserQueue=createWorkQueue(browserConfig.mode==='brightdata'?2:1);
 
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
@@ -46,20 +47,20 @@ async function body(req) {
   return JSON.parse(text || '{}');
 }
 async function withPage(task) {
-  if (busy) throw Error('The music worker is busy. Try again shortly.');
-  busy=true;
-  let page, remote;
-  try {
-    if (browserConfig.mode === 'brightdata') {
-      remote=await openRemotePage(browserConfig.endpoint);
-      page=remote.page;
-    } else page=await context.newPage();
-    return await task(page);
-  } finally { await page?.close().catch(()=>{}); await remote?.close().catch(()=>{}); busy=false; }
+  return browserQueue.run(async()=>{
+    let page, remote;
+    try {
+      if (browserConfig.mode === 'brightdata') {
+        remote=await openRemotePage(browserConfig.endpoint);
+        page=remote.page;
+      } else page=await context.newPage();
+      return await task(page);
+    } finally { await page?.close().catch(()=>{}); await remote?.close().catch(()=>{}); }
+  });
 }
 async function search(input) {
   return withPage(async page => {
-    await page.goto(searchUrl(input),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?120000:25000});
+    await page.goto(searchUrl(input),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
     await waitForLucida(page,browserConfig.mode);
     await page.locator('a[href^="/?url="]').first().waitFor({timeout:12000}).catch(()=>{});
     const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
@@ -121,11 +122,18 @@ function startPrepare(input) {
   const item=found.get(String(input?.id || ''));
   if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
   clipSeconds(input.duration);
-  if (busy) throw Error('The music worker is busy. Try again shortly.');
   const jobId=randomUUID();
   jobs.set(jobId,{state:'preparing',expires:Date.now()+10*60*1000});
   prepare(input).then(result=>jobs.set(jobId,{state:'ready',...result,expires:Date.now()+clipLifetimeMs}))
     .catch(error=>jobs.set(jobId,{state:'failed',error:error?.message || 'Could not prepare track.',expires:Date.now()+clipLifetimeMs}));
+  return {jobId};
+}
+function startSearch(input) {
+  searchUrl(input);
+  const jobId=randomUUID();
+  jobs.set(jobId,{state:'searching',kind:'search',expires:Date.now()+10*60*1000});
+  search(input).then(result=>jobs.set(jobId,{state:'ready',kind:'search',...result,expires:Date.now()+clipLifetimeMs}))
+    .catch(error=>jobs.set(jobId,{state:'failed',kind:'search',error:error?.message || 'Music search failed.',expires:Date.now()+clipLifetimeMs}));
   return {jobId};
 }
 
@@ -172,7 +180,7 @@ const server=createServer(async(req,res)=>{
       return json(res,200,publicJob);
     }
     if(req.method!=='POST') return json(res,405,{error:'Use POST.'});
-    if(req.url==='/search') return json(res,200,await search(await body(req)));
+    if(req.url==='/search') return json(res,202,startSearch(await body(req)));
     if(req.url==='/prepare') return json(res,202,startPrepare(await body(req)));
     return json(res,404,{error:'Not found.'});
   } catch(error) {

@@ -38,6 +38,16 @@ export function readyMusicStatus(result, workerUrl) {
     artist:String(result.artist || '').slice(0,120),bytes:Number(result.bytes)||0};
 }
 
+function safeTracks(result) {
+  return Array.isArray(result.tracks)?result.tracks.slice(0,12).map(track=>({
+    id:String(track.id || ''),title:String(track.title || '').slice(0,160),artist:String(track.artist || '').slice(0,120),
+  })).filter(track=>/^[a-f0-9-]{36}$/.test(track.id)&&track.title):[];
+}
+
+export function readySearchStatus(result) {
+  return {state:'ready',kind:'search',tracks:safeTracks(result)};
+}
+
 export default async function handler(req,res) {
   const config=workerConfig();
   if (req.method==='GET') return respond(res,200,{configured:Boolean(config)});
@@ -63,23 +73,22 @@ export default async function handler(req,res) {
     } else throw Error('Choose search, prepare, or status.');
     const upstream=await fetch(config.url+path,{
       method,headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},
-      body:method==='POST'?JSON.stringify(payload):undefined,redirect:'error',signal:AbortSignal.timeout(action==='search'?30000:10000),
+      body:method==='POST'?JSON.stringify(payload):undefined,redirect:'error',signal:AbortSignal.timeout(10000),
     });
     const result=await upstream.json();
     if (!upstream.ok) return respond(res,upstream.status>=500?502:upstream.status,{error:result?.error || 'Music worker unavailable.'});
     if (action==='search') {
-      const tracks=Array.isArray(result.tracks)?result.tracks.slice(0,12).map(track=>({
-        id:String(track.id || ''),title:String(track.title || '').slice(0,160),artist:String(track.artist || '').slice(0,120),
-      })).filter(track=>/^[a-f0-9-]{36}$/.test(track.id)&&track.title):[];
-      return respond(res,200,{tracks});
+      if(!/^[a-f0-9-]{36}$/.test(result.jobId || '')) throw Error('Music worker returned an invalid search job.');
+      return respond(res,202,{jobId:result.jobId});
     }
     if (action==='prepare') {
       if(!/^[a-f0-9-]{36}$/.test(result.jobId || '')) throw Error('Music worker returned an invalid job.');
       return respond(res,202,{jobId:result.jobId});
     }
-    if(result.state==='preparing') return respond(res,200,{state:'preparing'});
+    if(result.state==='preparing' || result.state==='searching') return respond(res,200,{state:result.state});
     if(result.state==='failed') return respond(res,200,{state:'failed',error:String(result.error || 'Could not prepare track.').slice(0,200)});
     if(result.state!=='ready') throw Error('Music worker returned an invalid status.');
+    if(result.kind==='search') return respond(res,200,readySearchStatus(result));
     return respond(res,200,readyMusicStatus(result,config.url));
   } catch(error) {
     if (error instanceof VaultError) return respond(res,error.status,{error:error.message});

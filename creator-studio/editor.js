@@ -895,8 +895,20 @@ export function setupEditor(state, video) {
       const auth=await vault.auth();
       const response=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
         body:JSON.stringify({action:'search',query,service:$('.lucida-service').value}),signal:AbortSignal.timeout(35000)});
-      const data=await response.json();
+      let data=await response.json();
       if(!response.ok) throw Error(data.error || 'Music search is unavailable.');
+      if(data.jobId) {
+        let complete=false;
+        for(let attempt=0;attempt<150;attempt++) {
+          await new Promise(resolve=>setTimeout(resolve,1000));
+          const check=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
+            body:JSON.stringify({action:'status',jobId:data.jobId}),signal:AbortSignal.timeout(12000)});
+          data=await check.json();
+          if(!check.ok || data.state==='failed') throw Error(data.error || 'Music search failed.');
+          if(data.state==='ready' && data.kind==='search') {complete=true;break;}
+        }
+        if(!complete) throw Error('Music search took too long. Try another source.');
+      }
       status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search or source.';
       for(const track of data.tracks || []) {
         const row=document.createElement('div');row.className='lucida-track';

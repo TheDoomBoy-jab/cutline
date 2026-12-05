@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs} from '../music-worker/lib.mjs';
 import {browserMode, brightDataEndpoint} from '../music-worker/browser.mjs';
-import {readyMusicStatus} from '../creator-studio/api/_lib/music.js';
+import {readyMusicStatus, readySearchStatus} from '../creator-studio/api/_lib/music.js';
+import {createWorkQueue} from '../music-worker/queue.mjs';
 
 test('music search only accepts supported catalogs and bounded queries',()=>{
   assert.deepEqual(searchInput({query:'  Moonlight   Sonata  ',service:'soundcloud'}),{query:'Moonlight Sonata',service:'soundcloud'});
@@ -55,4 +56,32 @@ test('a prepared clip remains ready through the Cutline proxy',()=>{
     state:'ready',downloadUrl,title:'Track',artist:'Artist',bytes:123,
   });
   assert.throws(()=>readyMusicStatus({downloadUrl:'https://other.example/clips/'+'a'.repeat(43)},base));
+});
+
+test('search results remain ready through the Cutline proxy',()=>{
+  const id='a'.repeat(8)+'-'+'b'.repeat(4)+'-'+'c'.repeat(4)+'-'+'d'.repeat(4)+'-'+'e'.repeat(12);
+  assert.deepEqual(readySearchStatus({tracks:[{id,title:'Track',artist:'Artist'},{id:'bad',title:'Hidden'}]}),{
+    state:'ready',kind:'search',tracks:[{id,title:'Track',artist:'Artist'}],
+  });
+});
+
+test('music browser queue runs two sessions, waits in order, and recovers after errors',async()=>{
+  const queue=createWorkQueue(2,1);
+  const release=[];
+  const started=[];
+  const task=n=>queue.run(async()=>{
+    started.push(n);
+    await new Promise(resolve=>release[n]=resolve);
+    if(n===1) throw Error('browser failed');
+    return n;
+  });
+  const first=task(1), second=task(2), third=task(3);
+  assert.deepEqual(started,[1,2]);
+  await assert.rejects(task(4),/Too many music requests/);
+  release[1]();
+  await assert.rejects(first,/browser failed/);
+  assert.deepEqual(started,[1,2,3]);
+  release[2](); release[3]();
+  assert.deepEqual(await Promise.all([second,third]),[2,3]);
+  assert.deepEqual(queue.stats(),{active:0,waiting:0});
 });
