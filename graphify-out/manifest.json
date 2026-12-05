@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "creator-studio/cut-plan.js": {
-    "mtime": 1796467076.9475431,
-    "seen": 1796467824.474578,
-    "ast_hash": "fcf4fd3b1029917b3e2cafaa17a950c1",
+    "mtime": 1796473065.1055152,
+    "seen": 1796473384.172179,
+    "ast_hash": "0051801abc16c51be58391e764f33224",
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "creator-studio/camera-plan.js": {
-    "mtime": 1796467076.9471974,
-    "seen": 1796467824.474575,
-    "ast_hash": "6257e3484e065b35a911650f4a745a02",
+    "mtime": 1796473220.4798193,
+    "seen": 1796473384.1720588,
+    "ast_hash": "661cbddb4c7f0b7a5a3a358e918ee07b",
     "semantic_hash": ""
   },
   "creator-studio/captions-ai.js": {
@@ -1602,15 +1602,15 @@
     "semantic_hash": ""
   },
   "tests/camera-plan.test.mjs": {
-    "mtime": 1796467077.182778,
-    "seen": 1796467824.4746618,
-    "ast_hash": "29a21a74746a19d4d3f27fe44df8e79f",
+    "mtime": 1796472482.4345865,
+    "seen": 1796473384.177881,
+    "ast_hash": "c1598ef935274ce7addc19bc91fc5613",
     "semantic_hash": ""
   },
   "tests/captions-ai.test.mjs": {
-    "mtime": 1796467077.1828465,
-    "seen": 1796467824.474663,
-    "ast_hash": "9bae54e13260c114bb91d68d2d58ab77",
+    "mtime": 1796473464.7716422,
+    "seen": 1796473512.2598221,
+    "ast_hash": "5353ae8b6d71262ef4eb5c6a8fe2d6b1",
     "semantic_hash": ""
   },
   "tests/cut-plan-multi.test.mjs": {

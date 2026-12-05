@@ -58,15 +58,16 @@ test('sampleCameraTransformAt eases smoothly in and out instead of snapping', ()
   assert.equal(atExit.zoom, 1);
 });
 
-test('splitSegmentsByAngles inserts intermediate easing ramps when easeSeconds > 0', () => {
+test('export pieces follow the preview easing without abrupt camera jumps', () => {
   const pieces = splitSegmentsByAngles([{start: 0, end: 8}], [
     {start: 2, end: 5, zoom: 1.10, panX: 0, panY: -0.04, easeSeconds: 0.55},
   ]);
-  // [0..2 @ 1], [2..2.28 @ ~1.05], [2.28..4.72 @ 1.10], [4.72..5 @ ~1.05], [5..8 @ 1]
-  assert.equal(pieces.length, 5);
+  assert.ok(pieces.length > 10 && pieces.length <= 34);
   assert.equal(pieces[0].zoom, 1);
-  assert.ok(pieces[1].zoom > 1 && pieces[1].zoom < 1.10);
-  assert.equal(pieces[2].zoom, 1.10);
-  assert.equal(pieces[1].zoom, pieces[3].zoom);
-  assert.equal(pieces[4].zoom, 1);
+  assert.equal(pieces.at(-1).zoom, 1);
+  assert.ok(pieces.some(piece => piece.zoom >= 1.10));
+  for (let i = 1; i < pieces.length; i++) {
+    assert.ok(Math.abs(pieces[i].zoom - pieces[i - 1].zoom) < 0.025);
+    assert.ok(Math.abs(pieces[i].panY - pieces[i - 1].panY) < 0.025);
+  }
 });

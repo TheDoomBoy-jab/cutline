@@ -1,3 +1,5 @@
+import {sampleCameraTransformAt} from './camera-plan.js';
+
 export function retainedSegments(duration, cuts) {
   if (!Number.isFinite(duration) || duration <= 0) return [];
   const removed = cuts.filter(c => c.enabled).map(c => ({
@@ -150,6 +152,10 @@ export function splitSegmentsByAngles(segments, cameraAngles = []) {
     for (const a of cameraAngles) {
       if (a.start > seg.start && a.start < seg.end) pts.add(a.start);
       if (a.end > seg.start && a.end < seg.end) pts.add(a.end);
+      const ease = Math.min((a.end - a.start) * 0.35, Number(a.easeSeconds) || 0.55);
+      for (const boundary of [a.start + ease, a.end - ease]) {
+        if (boundary > seg.start && boundary < seg.end) pts.add(boundary);
+      }
     }
     const sorted = [...pts].sort((a, b) => a - b);
     for (let i = 0; i < sorted.length - 1; i++) {
@@ -158,22 +164,20 @@ export function splitSegmentsByAngles(segments, cameraAngles = []) {
       if (end - start < 0.04) continue;
       const mid = (start + end) / 2;
       const active = cameraAngles.find(a => mid >= a.start && mid <= a.end);
-      if (active && active.zoom > 1.01 && Number(active.easeSeconds) > 0 && end - start >= 1.2) {
-        const ramp = Math.min(0.28, (end - start) * 0.22);
-        const midZoom = Number((1 + (active.zoom - 1) * 0.5).toFixed(4));
-        const px = active.panX || 0;
-        const py = active.panY || 0;
-        out.push({start, end: Number((start + ramp).toFixed(3)), zoom: midZoom, panX: px * 0.5, panY: py * 0.5});
-        out.push({start: Number((start + ramp).toFixed(3)), end: Number((end - ramp).toFixed(3)), zoom: active.zoom, panX: px, panY: py});
-        out.push({start: Number((end - ramp).toFixed(3)), end, zoom: midZoom, panX: px * 0.5, panY: py * 0.5});
-      } else {
-        out.push({
-          start,
-          end,
-          zoom: active && active.zoom > 1 ? active.zoom : 1,
-          panX: active?.panX || 0,
-          panY: active?.panY || 0,
-        });
+      if (!active || !(active.zoom > 1.005)) {
+        out.push({start, end, zoom: 1, panX: 0, panY: 0});
+        continue;
+      }
+      // Keep short spans fluid while bounding FFmpeg's filter graph on long videos.
+      const ease = Math.min((active.end - active.start) * 0.35, Number(active.easeSeconds) || 0.55);
+      const easing = mid <= active.start + ease || mid >= active.end - ease;
+      const count = Math.max(1, Math.min(64, Math.ceil((end - start) / (easing ? 0.07 : 0.4))));
+      for (let j = 0; j < count; j++) {
+        const from = start + (end - start) * j / count;
+        const to = j === count - 1 ? end : start + (end - start) * (j + 1) / count;
+        const transform = sampleCameraTransformAt((from + to) / 2, cameraAngles);
+        out.push({start: Number(from.toFixed(4)), end: Number(to.toFixed(4)),
+          zoom: transform.zoom, panX: transform.panX, panY: transform.panY});
       }
     }
   }
@@ -205,7 +209,7 @@ export function exportFilter(segments, speed = 1, cameraAngles = [], size = null
   }
   const pieces = splitSegmentsByAngles(segments, cameraAngles);
   return pieces.map(({start, end, zoom, panX, panY}, i) => {
-    const z = zoom > 1.01 ? zoom : 1;
+    const z = zoom > 1.0005 ? zoom : 1;
     const cx = Math.min(0.95, Math.max(0.05, 0.5 + panX));
     const cy = Math.min(0.95, Math.max(0.05, 0.5 + panY));
     const cropW = `min(iw,ih*9/16)/${z}`;

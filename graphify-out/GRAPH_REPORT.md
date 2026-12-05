@@ -1,17 +1,17 @@
 # Graph Report - cutline-music-debug-20261205  (2026-12-05)
 
 ## Corpus Check
-- 254 files · ~287,740 words
+- 254 files · ~287,800 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 30 file(s) not represented in the graph (top: (none) 11, .css 11, .woff2 4)
 
 ## Summary
-- 8336 nodes · 18888 edges · 202 communities (159 shown, 43 thin omitted)
+- 8336 nodes · 18891 edges · 203 communities (160 shown, 43 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 633 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ee775e63`
+- Built from commit: `c443b99e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -165,6 +165,7 @@
 - X
 - music-worker.test.mjs
 - Kr
+- ref_node_assert
 - gzip
 - zlib
 - constructor
@@ -244,7 +245,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (202 total, 43 thin omitted)
+## Communities (203 total, 43 thin omitted)
 
 ### Community 0 - "test"
 Cohesion: 0.08
@@ -639,8 +640,8 @@ Cohesion: 0.06
 Nodes (45): bn(), cn(), createBucket(), createIndex(), createSignedUploadUrl(), createSignedUrl(), createSignedUrls(), D() (+37 more)
 
 ### Community 116 - "audience-sim.js"
-Cohesion: 0.16
-Nodes (18): ARCHETYPES, clamp(), PERSONA_NAMES, seededRandom(), simulateAudiencePropagation(), evaluatePersona(), getAudienceSimReport(), setupAudienceSim() (+10 more)
+Cohesion: 0.21
+Nodes (13): ARCHETYPES, clamp(), PERSONA_NAMES, seededRandom(), simulateAudiencePropagation(), evaluatePersona(), getAudienceSimReport(), setupAudienceSim() (+5 more)
 
 ### Community 118 - "jz"
 Cohesion: 0.10
@@ -750,6 +751,10 @@ Nodes (4): brightDataEndpoint(), browserMode(), waitForTrackResults(), createWor
 Cohesion: 0.29
 Nodes (7): De(), ine(), Kr(), Np(), PF(), vre(), wre()
 
+### Community 150 - "ref_node_assert"
+Cohesion: 0.14
+Nodes (14): clamp(), easeInOutSine(), planSpeakerCameraAngles(), sampleCameraTransformAt(), scoreCueForCamera(), exportFilter(), sourceTimeFromEdited(), splitSegmentsByAngles() (+6 more)
+
 ### Community 151 - "gzip"
 Cohesion: 0.33
 Nodes (3): AsyncGzip(), gzip, gzipSync()
@@ -791,7 +796,7 @@ Cohesion: 0.25
 Nodes (8): qr(), ee(), g(), h(), m(), $r(), Xr(), zr()
 
 ### Community 166 - "learning-policy.js"
-Cohesion: 0.17
+Cohesion: 0.14
 Nodes (17): HOUR, addOutcome(), addOutcomes(), commitBatchWithSnapshot(), createPolicy(), newInstagramOutcomes(), parseOutcomes(), recommend() (+9 more)
 
 ### Community 168 - "history-model.js"
@@ -863,8 +868,8 @@ Cohesion: 0.28
 Nodes (9): addOnPostRun(), addOnPreRun(), callRuntimeCallbacks(), initRuntime(), postRun(), preRun(), run(), doRun() (+1 more)
 
 ### Community 334 - "ref_node_assert"
-Cohesion: 0.07
-Nodes (22): encodeMonoWavBase64(), hasCaptionAudio(), sanitizeCaptionText(), splitIntoReelCues(), transcribeWithGoogleGemini(), validateCuesAppropriateness(), verifyCaptionsWithGemini(), exportFilter() (+14 more)
+Cohesion: 0.14
+Nodes (13): encodeMonoWavBase64(), hasCaptionAudio(), sanitizeCaptionText(), splitIntoReelCues(), transcribeWithGoogleGemini(), validateCuesAppropriateness(), verifyCaptionsWithGemini(), captionLines() (+5 more)
 
 ### Community 355 - "batch-packs.js"
 Cohesion: 0.40
@@ -890,17 +895,17 @@ Nodes (5): _environ_get(), _environ_sizes_get(), getEnvStrings(), getExecutableN
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ns()` connect `three.min.js` to `gt`?**
-  _High betweenness centrality (0.355) - this node is a cross-community bridge._
+- **Why does `renderHistory()` connect `reel-dashboard.js` to `three.min.js`?**
+  _High betweenness centrality (0.367) - this node is a cross-community bridge._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
-- **Why does `renderHistory()` connect `reel-dashboard.js` to `three.min.js`?**
-  _High betweenness centrality (0.355) - this node is a cross-community bridge._
+- **Why does `draw()` connect `three.min.js` to `reel-dashboard.js`?**
+  _High betweenness centrality (0.366) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004192436100924963 - nodes in this community are weakly interconnected._
-- **Why does `draw()` connect `three.min.js` to `reel-dashboard.js`?**
-  _High betweenness centrality (0.355) - this node is a cross-community bridge._
+- **Why does `ns()` connect `three.min.js` to `gt`?**
+  _High betweenness centrality (0.366) - this node is a cross-community bridge._
 - **Should `creator-studio/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004261665089334366 - nodes in this community are weakly interconnected._
