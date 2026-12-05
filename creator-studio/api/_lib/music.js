@@ -35,12 +35,13 @@ export function readyMusicStatus(result, workerUrl) {
   if (downloadUrl.origin!==worker.origin || !/^\/clips\/[A-Za-z0-9_-]{43}$/.test(downloadUrl.pathname))
     throw Error('Music worker returned an invalid clip URL.');
   return {state:'ready',downloadUrl:downloadUrl.href,title:String(result.title || '').slice(0,160),
-    artist:String(result.artist || '').slice(0,120),bytes:Number(result.bytes)||0};
+    artist:String(result.artist || '').slice(0,120),bytes:Number(result.bytes)||0,previewOnly:result.previewOnly===true};
 }
 
 function safeTracks(result) {
   return Array.isArray(result.tracks)?result.tracks.slice(0,12).map(track=>({
     id:String(track.id || ''),title:String(track.title || '').slice(0,160),artist:String(track.artist || '').slice(0,120),
+    previewOnly:track.previewOnly===true,
   })).filter(track=>/^[a-f0-9-]{36}$/.test(track.id)&&track.title):[];
 }
 

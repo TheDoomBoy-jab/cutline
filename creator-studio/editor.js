@@ -12,7 +12,7 @@ import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
 import {planSpeakerCameraAngles, sampleCameraTransformAt} from './camera-plan.js';
-import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter} from './music-window.js';
+import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -52,7 +52,7 @@ export function setupEditor(state, video) {
     <details class="studio-disclosure music-panel"><summary>Background music</summary>
       <div class="lucida-reference">
         <h3>Find music for your Reel</h3>
-        <p class="small">Search Lucida, pick a track, and Cutline will add a short version to this edit.</p>
+        <p class="small">Find a track and preview it with your Reel. Quick results may be short excerpts; add your own audio file for a full song.</p>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
           <label>Music source <select class="lucida-service"><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="deezer">Deezer</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
           <button class="button primary lucida-search" type="button">Find tracks</button></div>
@@ -84,12 +84,13 @@ export function setupEditor(state, video) {
           <canvas class="music-wave" width="600" height="64"></canvas>
           <div class="music-window-box" aria-hidden="true"></div>
         </div>
-        <label class="small">Slide song window <input class="music-offset" type="range" min="0" max="0" step="0.1" value="0"></label>
+        <label class="small">Start song at <input class="music-offset" type="range" min="0" max="0" step="0.1" value="0"></label>
+        <p class="small music-window-help">Drag the highlighted section, then preview it with your Reel.</p>
       </div>
       <label>Or use audio from your own MP3, WAV, M4A, or MP4 <input class="music-file" type="file" accept="audio/*,video/mp4,.mp4"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
-      <div class="edit-actions"><button class="button test-music" type="button" disabled>Test music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
+      <div class="edit-actions"><button class="button test-music" type="button" disabled>Preview Reel with music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
     </details>
     <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
       <p class="small">Fluid 9:16 glides timed to bullet points, important spoken lines, and emphasis peaks.</p>
@@ -865,6 +866,8 @@ export function setupEditor(state, video) {
   let musicAudio = null;
   let musicUrl = null;
   let musicRevision = 0;
+  let musicStartPending = false;
+  let musicStartBlocked = false;
   function editedReelDuration() {
     const segs = retainedSegments(state.duration, cuts);
     const total = segs.reduce((sum, s) => sum + (s.end - s.start), 0);
@@ -882,7 +885,9 @@ export function setupEditor(state, video) {
     const rangeEl = $('.music-window-range');
     const slider = $('.music-offset');
     const box = $('.music-window-box');
-    if (titleEl) titleEl.textContent = `Song window · ${Math.round(windowDuration)}s match for your Reel`;
+    if (titleEl) titleEl.textContent = trackDuration > 0 && windowDuration < editedReelDuration() - 0.05
+      ? `Song section · ${Math.round(windowDuration)}s, repeats to fill your Reel`
+      : `Song section · ${Math.round(windowDuration)}s for your Reel`;
     if (rangeEl) rangeEl.textContent = trackDuration > 0
       ? `${formatSongTimestamp(offset)} – ${formatSongTimestamp(offset + windowDuration)} of ${formatSongTimestamp(trackDuration)}`
       : `${formatSongTimestamp(offset)} – ${formatSongTimestamp(offset + windowDuration)}`;
@@ -931,46 +936,46 @@ export function setupEditor(state, video) {
       renderMusicWindow();
     }
   }
-  function updateMusicOffset(nextOffset, previewWindow = false) {
+  function updateMusicOffset(nextOffset) {
     const dur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
     const clamped = clampMusicOffset(nextOffset, dur, editedReelDuration());
     musicOffset = clamped.offset;
     renderMusicWindow();
-    if (previewWindow && musicAudio) {
-      syncMusicState();
-      musicAudio.currentTime = musicOffset;
-      musicAudio.play().catch(() => {});
-      if ($('.test-music')) $('.test-music').textContent = 'Stop music test';
-    }
+    syncMusicToVideo(true);
   }
   $('.music-offset')?.addEventListener('pointerdown', () => recordHistory('Adjust song window'));
-  $('.music-offset')?.addEventListener('input', e => updateMusicOffset(Number(e.currentTarget.value), false));
-  $('.music-offset')?.addEventListener('change', e => updateMusicOffset(Number(e.currentTarget.value), true));
+  $('.music-offset')?.addEventListener('input', e => updateMusicOffset(Number(e.currentTarget.value)));
   const waveWrap = $('.music-wave-wrap');
   if (waveWrap) {
     let draggingWave = false;
-    const seekWaveAt = (clientX, previewNow) => {
+    let dragAnchor = 0;
+    const seekWaveAt = clientX => {
+      const rect = waveWrap.getBoundingClientRect();
+      const dur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
+      if (!rect.width || dur <= 0) return;
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const targetStart = frac * dur - dragAnchor;
+      updateMusicOffset(targetStart);
+    };
+    waveWrap.addEventListener('pointerdown', e => {
       const rect = waveWrap.getBoundingClientRect();
       const dur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
       if (!rect.width || dur <= 0) return;
       const win = Math.min(dur, editedReelDuration());
-      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      const targetStart = frac * dur - win / 2;
-      updateMusicOffset(targetStart, previewNow);
-    };
-    waveWrap.addEventListener('pointerdown', e => {
+      const clicked = Math.max(0, Math.min(dur, (e.clientX - rect.left) / rect.width * dur));
+      dragAnchor = clicked >= musicOffset && clicked <= musicOffset + win ? clicked - musicOffset : win / 2;
       draggingWave = true;
       recordHistory('Slide song window');
       waveWrap.setPointerCapture?.(e.pointerId);
-      seekWaveAt(e.clientX, false);
+      seekWaveAt(e.clientX);
     });
     waveWrap.addEventListener('pointermove', e => {
-      if (draggingWave) seekWaveAt(e.clientX, false);
+      if (draggingWave) seekWaveAt(e.clientX);
     });
     const endDrag = e => {
       if (!draggingWave) return;
       draggingWave = false;
-      seekWaveAt(e.clientX, true);
+      seekWaveAt(e.clientX);
     };
     waveWrap.addEventListener('pointerup', endDrag);
     waveWrap.addEventListener('pointercancel', () => { draggingWave = false; });
@@ -980,6 +985,27 @@ export function setupEditor(state, video) {
     musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
+  function syncMusicToVideo(force = false) {
+    if (!musicAudio || !real()) return;
+    const elapsed = editedTimeFromSource(video.currentTime || 0,retainedSegments(state.duration,cuts),playbackSpeed());
+    const duration = musicDuration || (Number.isFinite(musicAudio.duration) ? musicAudio.duration : 0);
+    musicAudio.loop = duration > 0 && duration < editedReelDuration() - 0.05;
+    const target = musicTimeForEditedReel(elapsed,musicOffset,duration,editedReelDuration());
+    if (force || Math.abs(musicAudio.currentTime-target)>0.3) {
+      try {musicAudio.currentTime=target;} catch { /* Metadata is still loading. */ }
+    }
+    if (video.paused || video.ended) musicAudio.pause();
+    else if (musicAudio.paused && !musicStartPending && !musicStartBlocked) {
+      const activeAudio = musicAudio;
+      musicStartPending = true;
+      activeAudio.play().catch(() => {
+        if (activeAudio === musicAudio) {
+          musicStartBlocked = true;
+          message('Music could not start. Press Preview Reel with music.');
+        }
+      }).finally(() => {if (activeAudio === musicAudio) musicStartPending = false;});
+    }
+  }
   function setMusicFile(file, label, credit = '', skipHistory = false, initialOffset = 0) {
     if (!file) return;
     if (!skipHistory) recordHistory(`Music: ${label || file.name}`);
@@ -987,6 +1013,8 @@ export function setupEditor(state, video) {
     showMusicCredit(credit);
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
+    musicStartPending = false;
+    musicStartBlocked = false;
     musicFile = file;
     musicLabel = label || file.name;
     musicOffset = Number.isFinite(initialOffset) ? initialOffset : 0;
@@ -994,13 +1022,15 @@ export function setupEditor(state, video) {
     musicBars = [];
     musicUrl = URL.createObjectURL(file);
     musicAudio = new Audio(musicUrl);
-    musicAudio.loop = true;
+    musicAudio.loop = false;
     musicAudio.addEventListener('loadedmetadata', () => {
       if (rev !== musicRevision) return;
       if (!musicDuration && Number.isFinite(musicAudio.duration)) {
         musicDuration = musicAudio.duration;
         renderMusicWindow();
       }
+      musicStartBlocked = false;
+      syncMusicToVideo(true);
     });
     syncMusicState();
     if ($('.music-active')) $('.music-active').textContent = `Active track: ${label || file.name}`;
@@ -1008,13 +1038,8 @@ export function setupEditor(state, video) {
     if ($('.clear-music')) $('.clear-music').disabled = false;
     renderMusicWindow();
     decodeMusicWaveform(file, rev);
-    if (!video.paused) {
-      const t = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
-      const {windowDuration} = clampMusicOffset(musicOffset, musicDuration, editedReelDuration());
-      musicAudio.currentTime = musicOffset + (t % Math.max(0.5, windowDuration));
-      musicAudio.play().catch(() => {});
-    }
-    message(`Added background track: ${label || file.name}. Slide the highlighted window to pick your song section.`);
+    syncMusicToVideo(true);
+    message(`Added background track: ${label || file.name}. Choose the highlighted song section, then preview your Reel.`);
   }
   function showMusicCredit(credit) {
     musicCredit = credit;
@@ -1081,7 +1106,7 @@ export function setupEditor(state, video) {
       status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search or source.';
       for(const track of data.tracks || []) {
         const row=document.createElement('div');row.className='lucida-track';
-        const name=document.createElement('span');name.textContent=track.artist?`${track.title} · ${track.artist}`:track.title;
+        const name=document.createElement('span');name.textContent=(track.artist?`${track.title} · ${track.artist}`:track.title)+(track.previewOnly?' · short preview':'');
         const use=document.createElement('button');use.type='button';use.className='button';use.textContent='Use track';
         use.onclick=async()=>{
           if(!$('.music-rights').checked){status.textContent='Confirm your rights to use this recording before adding it.';return;}
@@ -1100,8 +1125,10 @@ export function setupEditor(state, video) {
             const blob=await audio.blob();
             if(!blob.size || blob.size>5_000_000) throw Error('Prepared audio was too large.');
             const file=new File([blob],`${(info.title || 'cutline-music').replace(/[^a-z0-9 -]/gi,'').slice(0,80)}.mp3`,{type:'audio/mpeg'});
-            setMusicFile(file,info.artist?`${info.title} · ${info.artist}`:info.title);
-            status.textContent='Track added. Preview the Reel, adjust volumes, then export.';
+            setMusicFile(file,(info.artist?`${info.title} · ${info.artist}`:info.title)+(info.previewOnly?' · short preview':''));
+            status.textContent=info.previewOnly
+              ? 'Short preview added. Preview the Reel and choose a section within this excerpt, or upload your full audio file.'
+              : 'Track added. Preview the Reel, choose a section, adjust volumes, then export.';
           } catch(error) {
             const msg = error?.name === 'TimeoutError' || /signal timed out/i.test(error?.message || '')
               ? 'Music preparation timed out waiting for Lucida. Try another source or upload an MP3/WAV below.'
@@ -1190,10 +1217,11 @@ export function setupEditor(state, video) {
     }
   });
   $('.test-music')?.addEventListener('click', () => {
-    if (!musicAudio) return;
+    if (!musicAudio || !real()) return;
+    musicStartBlocked = false;
     syncMusicState();
-    if (!musicAudio.paused) { musicAudio.pause(); $('.test-music').textContent = 'Test music'; }
-    else { musicAudio.currentTime = musicOffset; musicAudio.play().catch(() => {}); $('.test-music').textContent = 'Stop music test'; }
+    if (!video.paused) stop();
+    else preview('Previewing your Reel with music.',0);
   });
   $('.music-file')?.addEventListener('change', event => {
     const file = event.currentTarget.files?.[0];
@@ -1212,39 +1240,31 @@ export function setupEditor(state, video) {
     recordHistory('Remove music');
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
+    musicStartPending = false;
+    musicStartBlocked = false;
     musicFile = null; musicAudio = null; musicUrl = null; musicLabel = ''; musicOffset = 0; musicDuration = 0; musicBars = [];
     if ($('.music-window-panel')) $('.music-window-panel').hidden = true;
     showMusicCredit('');
     if ($('.music-file')) $('.music-file').value = '';
     if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
-    if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Test music'; }
+    if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Preview Reel with music'; }
     if ($('.clear-music')) $('.clear-music').disabled = true;
     video.volume = Number($('.voice-volume')?.value ?? 1);
     message('Background music removed.');
   });
   video.addEventListener('play', () => {
     updatePlayerBar();
-    if (musicAudio) {
-      syncMusicState();
-      const t = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
-      const dur = musicDuration || (Number.isFinite(musicAudio.duration) ? musicAudio.duration : 0);
-      const {windowDuration} = clampMusicOffset(musicOffset, dur, editedReelDuration());
-      musicAudio.currentTime = musicOffset + (t % Math.max(0.5, windowDuration));
-      musicAudio.play().catch(() => {});
-    }
+    musicStartBlocked = false;
+    syncMusicState();
+    syncMusicToVideo(true);
+    if ($('.test-music') && musicAudio) $('.test-music').textContent = 'Stop preview';
   });
-  video.addEventListener('pause', () => { musicAudio?.pause(); updatePlayerBar(); });
+  video.addEventListener('pause', () => { musicAudio?.pause(); updatePlayerBar(); if ($('.test-music')) $('.test-music').textContent = 'Preview Reel with music'; });
   video.addEventListener('ended', () => { musicAudio?.pause(); updatePlayerBar(); });
+  video.addEventListener('seeking', () => syncMusicToVideo(true));
   video.addEventListener('timeupdate',()=>{
     updatePlayerBar();
-    if (musicAudio && !musicAudio.paused) {
-      const dur = musicDuration || (Number.isFinite(musicAudio.duration) ? musicAudio.duration : 0);
-      const {windowDuration} = clampMusicOffset(musicOffset, dur, editedReelDuration());
-      const windowEnd = musicOffset + Math.max(0.5, windowDuration);
-      if (musicAudio.currentTime < musicOffset - 0.1 || musicAudio.currentTime > windowEnd) {
-        musicAudio.currentTime = musicOffset;
-      }
-    }
+    syncMusicToVideo();
     $('.scrub').value=String(video.currentTime);$('.position').textContent=video.currentTime.toFixed(2)+'s';charts();
   });
   $('.cancel').onclick=()=>{generation++;ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;message('Export cancelled.');summary()};

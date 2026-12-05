@@ -17,6 +17,12 @@ export function clampMusicOffset(offset, trackDuration, reelDuration) {
   };
 }
 
+export function musicTimeForEditedReel(editedTime, offset, trackDuration, reelDuration) {
+  const window = clampMusicOffset(offset, trackDuration, reelDuration);
+  const elapsed = Math.max(0, Number.isFinite(editedTime) ? editedTime : 0);
+  return window.offset + (window.windowDuration > 0 ? elapsed % window.windowDuration : 0);
+}
+
 export function computeWaveformBars(samples, barCount = 72) {
   const count = Math.max(8, Math.min(200, Number(barCount) || 72));
   if (!samples?.length) return Array.from({length: count}, () => 0.25);
@@ -46,12 +52,15 @@ export function musicAudioTrimFilter({
   outputLabel = 'ma',
 }) {
   const safeDur = Math.max(0.1, Number.isFinite(reelDuration) ? reelDuration : 12);
-  const safeOffset = Math.max(0, Number.isFinite(offset) ? offset : 0);
+  const window = clampMusicOffset(offset, trackDuration, safeDur);
+  const safeOffset = window.offset;
   const vol = Math.max(0, Number.isFinite(volume) ? volume : 0.35).toFixed(2);
-  const needsLoop = !(trackDuration > 0 && safeOffset + safeDur <= trackDuration + 0.05);
+  const needsLoop = trackDuration > 0 && window.windowDuration + 0.05 < safeDur;
   if (needsLoop) {
-    return `[${musicIdx}:a]atrim=start=${safeOffset.toFixed(3)},asetpts=PTS-STARTPTS,aloop=loop=-1:size=2000000000,atrim=0:${safeDur.toFixed(3)},asetpts=PTS-STARTPTS,volume=${vol}[${outputLabel}]`;
+    const end = (safeOffset + window.windowDuration).toFixed(3);
+    const samples = Math.ceil(window.windowDuration * 48000) + 1024;
+    return `[${musicIdx}:a]atrim=start=${safeOffset.toFixed(3)}:end=${end},asetpts=PTS-STARTPTS,aresample=48000,aloop=loop=-1:size=${samples},atrim=0:${safeDur.toFixed(3)},asetpts=PTS-STARTPTS,volume=${vol}[${outputLabel}]`;
   }
-  const end = (safeOffset + safeDur).toFixed(3);
+  const end = (safeOffset + Math.min(safeDur, window.windowDuration)).toFixed(3);
   return `[${musicIdx}:a]atrim=start=${safeOffset.toFixed(3)}:end=${end},asetpts=PTS-STARTPTS,volume=${vol}[${outputLabel}]`;
 }

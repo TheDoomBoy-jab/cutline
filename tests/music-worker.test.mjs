@@ -74,15 +74,15 @@ test('a prepared clip remains ready through the Cutline proxy',()=>{
   const base='https://music.example';
   const downloadUrl=base+'/clips/'+'a'.repeat(43);
   assert.deepEqual(readyMusicStatus({downloadUrl,title:'Track',artist:'Artist',bytes:123},base),{
-    state:'ready',downloadUrl,title:'Track',artist:'Artist',bytes:123,
+    state:'ready',downloadUrl,title:'Track',artist:'Artist',bytes:123,previewOnly:false,
   });
   assert.throws(()=>readyMusicStatus({downloadUrl:'https://other.example/clips/'+'a'.repeat(43)},base));
 });
 
 test('search results remain ready through the Cutline proxy',()=>{
   const id='a'.repeat(8)+'-'+'b'.repeat(4)+'-'+'c'.repeat(4)+'-'+'d'.repeat(4)+'-'+'e'.repeat(12);
-  assert.deepEqual(readySearchStatus({tracks:[{id,title:'Track',artist:'Artist'},{id:'bad',title:'Hidden'}]}),{
-    state:'ready',kind:'search',tracks:[{id,title:'Track',artist:'Artist'}],
+  assert.deepEqual(readySearchStatus({tracks:[{id,title:'Track',artist:'Artist',previewOnly:true},{id:'bad',title:'Hidden'}]}),{
+    state:'ready',kind:'search',tracks:[{id,title:'Track',artist:'Artist',previewOnly:true}],
   });
 });
 

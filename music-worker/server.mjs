@@ -96,7 +96,7 @@ async function search(input) {
     tracks = await lucidaPromise;
   }
   for (const track of tracks) found.set(track.id,{...track,expires:Date.now()+clipLifetimeMs});
-  return {tracks:tracks.map(({id,title,artist})=>({id,title,artist}))};
+  return {tracks:tracks.map(({id,title,artist,previewUrl})=>({id,title,artist,previewOnly:Boolean(previewUrl)}))};
 }
 function transcode(input,output,duration) {
   return new Promise((resolve,reject)=>{
@@ -112,9 +112,10 @@ async function prepare(input) {
   const item=found.get(String(input?.id || ''));
   if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
   const requestedDuration=clipSeconds(input.duration);
-  const duration=Math.min(180, Math.max(requestedDuration, 45));
+  const duration=Math.min(180, Math.max(requestedDuration + 30, 60));
   const dir=await mkdtemp(join(temp,'clip-'));
   const original=join(dir,'source');
+  let previewOnly=Boolean(item.previewUrl);
   try {
     if (item.previewUrl) {
       await downloadPreviewToFile(item.previewUrl, original);
@@ -156,6 +157,7 @@ async function prepare(input) {
         const fallbackPreview = await findFastPreviewUrl(item.title, item.artist).catch(() => null);
         if (!fallbackPreview) throw lucidaErr;
         await downloadPreviewToFile(fallbackPreview, original);
+        previewOnly=true;
       }
     }
     if ((await stat(original)).size>100_000_000) throw Error('Source track is too large.');
@@ -168,7 +170,7 @@ async function prepare(input) {
     clips.set(ticket,{file:output,dir,expires:Date.now()+clipLifetimeMs});
     found.delete(item.id);
     return {downloadUrl:new URL('/clips/'+ticket,publicUrl).href,expiresAt:Date.now()+clipLifetimeMs,bytes:size,
-      title:item.title,artist:item.artist};
+      title:item.title,artist:item.artist,previewOnly};
   } catch(error) { await rm(dir,{recursive:true,force:true}); throw error; }
 }
 function startPrepare(input) {
