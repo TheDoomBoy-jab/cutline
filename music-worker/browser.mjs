@@ -45,3 +45,12 @@ export async function waitForLucida(page, mode) {
       : 'Lucida needs browser verification. Complete it in the worker browser and retry.');
   }
 }
+
+export async function waitForTrackResults(page, timeout=45000) {
+  try {
+    await page.locator('a[href^="/?url="] h1').first().waitFor({timeout});
+  } catch(error) {
+    if (!/Timeout/i.test(error?.message || '')) throw error;
+    throw Error('Lucida did not finish loading track results. Try the search again or choose another source.');
+  }
+}

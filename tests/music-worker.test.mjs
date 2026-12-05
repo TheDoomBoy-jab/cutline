@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs} from '../music-worker/lib.mjs';
-import {browserMode, brightDataEndpoint} from '../music-worker/browser.mjs';
+import {browserMode, brightDataEndpoint, waitForTrackResults} from '../music-worker/browser.mjs';
 import {readyMusicStatus, readySearchStatus} from '../creator-studio/api/_lib/music.js';
 import {createWorkQueue} from '../music-worker/queue.mjs';
 
@@ -84,4 +84,12 @@ test('music browser queue runs two sessions, waits in order, and recovers after 
   release[2](); release[3]();
   assert.deepEqual(await Promise.all([second,third]),[2,3]);
   assert.deepEqual(queue.stats(),{active:0,waiting:0});
+});
+
+test('search waits for actual track titles instead of returning early with an empty list',async()=>{
+  let selector;
+  await waitForTrackResults({locator(value){selector=value;return {first(){return {waitFor:async()=>{}};}};}},1200);
+  assert.equal(selector,'a[href^="/?url="] h1');
+  await assert.rejects(waitForTrackResults({locator(){return {first(){return {waitFor:async()=>{throw Error('Timeout 1200ms exceeded');}};}};}},1200),
+    /did not finish loading track results/);
 });

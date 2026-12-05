@@ -1,7 +1,7 @@
 const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
 
 export async function waitForMusicSearch({jobId,auth,request=fetch,delay=pause,now=Date.now,onProgress=()=>{},
-  intervalMs=2500,timeoutMs=180000}) {
+  intervalMs=2500,timeoutMs=210000}) {
   const deadline=now()+timeoutMs;
   let transientFailures=0;
   while(now()<deadline) {

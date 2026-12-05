@@ -6,7 +6,7 @@ import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs} from './lib.mjs';
-import {browserMode, openRemotePage, waitForLucida} from './browser.mjs';
+import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
 import {createWorkQueue} from './queue.mjs';
 
 const secret = process.env.CUTLINE_MUSIC_WORKER_TOKEN || '';
@@ -62,7 +62,7 @@ async function search(input) {
   return withPage(async page => {
     await page.goto(searchUrl(input),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
     await waitForLucida(page,browserConfig.mode);
-    await page.locator('a[href^="/?url="]').first().waitFor({timeout:12000}).catch(()=>{});
+    await waitForTrackResults(page);
     const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
       url:new URL(a.getAttribute('href'),location.origin).searchParams.get('url'),
       title:a.querySelector('h1')?.textContent || '',
