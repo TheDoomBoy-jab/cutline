@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs} from '../music-worker/lib.mjs';
+import {browserMode, brightDataEndpoint} from '../music-worker/browser.mjs';
 
 test('music search only accepts supported catalogs and bounded queries',()=>{
   assert.deepEqual(searchInput({query:'  Moonlight   Sonata  ',service:'soundcloud'}),{query:'Moonlight Sonata',service:'soundcloud'});
@@ -32,4 +33,16 @@ test('prepared clips are bounded and have unguessable tickets',()=>{
   const args=ffmpegArgs('/tmp/source','/tmp/clip.mp3',18.41);
   assert.deepEqual(args.slice(-3),['-f','mp3','/tmp/clip.mp3']);
   assert.ok(args.includes('19'));
+});
+
+test('Bright Data mode requires both zone credentials and uses the Browser API CDP host',()=>{
+  assert.deepEqual(browserMode({}),{mode:'local'});
+  assert.throws(()=>browserMode({BRIGHTDATA_BROWSER_USERNAME:'zone-only'}));
+  const endpoint=brightDataEndpoint('brd-customer-1-zone-test','secret:with@chars');
+  const url=new URL(endpoint);
+  assert.equal(url.hostname,'brd.superproxy.io');
+  assert.equal(url.port,'9222');
+  assert.equal(url.protocol,'wss:');
+  assert.equal(url.password,'secret%3Awith%40chars');
+  assert.equal(browserMode({BRIGHTDATA_BROWSER_USERNAME:'brd-customer-1-zone-test',BRIGHTDATA_BROWSER_PASSWORD:'s'}).mode,'brightdata');
 });
