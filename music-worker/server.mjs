@@ -6,6 +6,8 @@ import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs} from './lib.mjs';
+import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
+import {createWorkQueue} from './queue.mjs';
 
 const secret = process.env.CUTLINE_MUSIC_WORKER_TOKEN || '';
 if (secret.length < 32) throw Error('Set CUTLINE_MUSIC_WORKER_TOKEN to at least 32 random characters.');
@@ -15,21 +17,22 @@ const port = Number(process.env.PORT || 8094);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PORT.');
 const profile = resolve(process.env.CUTLINE_MUSIC_PROFILE || './music-worker-profile');
 const temp = resolve(process.env.CUTLINE_MUSIC_TEMP || join(tmpdir(),'cutline-music'));
-await mkdir(profile,{recursive:true,mode:0o700});
+const browserConfig = browserMode();
+if (browserConfig.mode === 'local') await mkdir(profile,{recursive:true,mode:0o700});
 await mkdir(temp,{recursive:true,mode:0o700});
-const context = await chromium.launchPersistentContext(profile, {
+const context = browserConfig.mode === 'local' ? await chromium.launchPersistentContext(profile, {
   ...(process.env.CUTLINE_MUSIC_CHROME_PATH
     ? {executablePath:process.env.CUTLINE_MUSIC_CHROME_PATH}
     : {channel:process.env.CUTLINE_MUSIC_CHROME_CHANNEL || 'chrome'}),
   headless:process.env.CUTLINE_MUSIC_HEADLESS === '1',
   acceptDownloads:true,
-});
-const verificationPage=context.pages()[0] || await context.newPage();
-verificationPage.goto('https://lucida.to/',{waitUntil:'domcontentloaded',timeout:25000}).catch(()=>{});
+}) : null;
+const verificationPage=context ? (context.pages()[0] || await context.newPage()) : null;
+verificationPage?.goto('https://lucida.to/',{waitUntil:'domcontentloaded',timeout:25000}).catch(()=>{});
 const found = new Map();
 const clips = new Map();
 const jobs = new Map();
-let busy = false;
+const browserQueue=createWorkQueue(browserConfig.mode==='brightdata'?2:1);
 
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
@@ -44,26 +47,26 @@ async function body(req) {
   return JSON.parse(text || '{}');
 }
 async function withPage(task) {
-  if (busy) throw Error('The music worker is busy. Try again shortly.');
-  busy=true;
-  let page;
-  try { page=await context.newPage(); return await task(page); }
-  finally { await page?.close().catch(()=>{}); busy=false; }
-}
-async function waitForLucida(page) {
-  try {
-    await page.waitForFunction(()=>!/(Just a moment|security verification)/i.test(document.title),null,{timeout:15000});
-  } catch { throw Error('Lucida needs browser verification. Complete it in the worker browser and retry.'); }
+  return browserQueue.run(async()=>{
+    let page, remote;
+    try {
+      if (browserConfig.mode === 'brightdata') {
+        remote=await openRemotePage(browserConfig.endpoint);
+        page=remote.page;
+      } else page=await context.newPage();
+      return await task(page);
+    } finally { await page?.close().catch(()=>{}); await remote?.close().catch(()=>{}); }
+  });
 }
 async function search(input) {
   return withPage(async page => {
-    await page.goto(searchUrl(input),{waitUntil:'domcontentloaded',timeout:25000});
-    await waitForLucida(page);
-    await page.locator('a[href^="/?url="]').first().waitFor({timeout:12000}).catch(()=>{});
+    await page.goto(searchUrl(input),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
+    await waitForLucida(page,browserConfig.mode);
+    await waitForTrackResults(page);
     const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
       url:new URL(a.getAttribute('href'),location.origin).searchParams.get('url'),
       title:a.querySelector('h1')?.textContent || '',
-      artist:a.querySelector('h2')?.textContent || '',
+      artist:a.querySelector('h2')?.textContent || a.parentElement?.querySelector('h2')?.textContent || '',
     })));
     const tracks=parseTracks(rows);
     for (const track of tracks) found.set(track.id,{...track,expires:Date.now()+clipLifetimeMs});
@@ -88,13 +91,19 @@ async function prepare(input) {
     const dir=await mkdtemp(join(temp,'clip-'));
     try {
       const url=sourceUrl(item.url);
-      await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:25000});
-      await waitForLucida(page);
+      await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?120000:25000});
+      await waitForLucida(page,browserConfig.mode);
       const download=page.waitForEvent('download',{timeout:90000});
       await page.getByRole('button',{name:/download track/i}).click({timeout:15000});
-      const transfer=await download;
+      let transfer;
+      try { transfer=await download; }
+      catch (error) {
+        if (!/Timeout.*download/s.test(error?.message || '')) throw error;
+        throw Error('Lucida did not deliver this track. Try another source or upload an audio file.');
+      }
       const original=join(dir,'source');
-      await transfer.saveAs(original);
+      try { await transfer.saveAs(original); }
+      catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
       if ((await stat(original)).size>100_000_000) throw Error('Source track is too large.');
       const output=join(dir,'music.mp3');
       await transcode(original,output,duration);
@@ -113,11 +122,18 @@ function startPrepare(input) {
   const item=found.get(String(input?.id || ''));
   if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
   clipSeconds(input.duration);
-  if (busy) throw Error('The music worker is busy. Try again shortly.');
   const jobId=randomUUID();
   jobs.set(jobId,{state:'preparing',expires:Date.now()+10*60*1000});
   prepare(input).then(result=>jobs.set(jobId,{state:'ready',...result,expires:Date.now()+clipLifetimeMs}))
     .catch(error=>jobs.set(jobId,{state:'failed',error:error?.message || 'Could not prepare track.',expires:Date.now()+clipLifetimeMs}));
+  return {jobId};
+}
+function startSearch(input) {
+  searchUrl(input);
+  const jobId=randomUUID();
+  jobs.set(jobId,{state:'searching',kind:'search',expires:Date.now()+10*60*1000});
+  search(input).then(result=>jobs.set(jobId,{state:'ready',kind:'search',...result,expires:Date.now()+clipLifetimeMs}))
+    .catch(error=>jobs.set(jobId,{state:'failed',kind:'search',error:error?.message || 'Music search failed.',expires:Date.now()+clipLifetimeMs}));
   return {jobId};
 }
 
@@ -152,6 +168,7 @@ const server=createServer(async(req,res)=>{
     if(req.method==='GET' && req.url==='/health') return json(res,200,{alive:true});
     if(req.headers.authorization!==`Bearer ${secret}`) return json(res,401,{error:'Unauthorized.'});
     if(req.method==='GET' && req.url==='/status') {
+      if(browserConfig.mode==='brightdata') return json(res,200,{mode:'brightdata',configured:true});
       const title=await verificationPage.title().catch(()=> '');
       return json(res,200,{ready:Boolean(title)&&!/(Just a moment|security verification)/i.test(title),
         needsVerification:/(Just a moment|security verification)/i.test(title)});
@@ -163,7 +180,7 @@ const server=createServer(async(req,res)=>{
       return json(res,200,publicJob);
     }
     if(req.method!=='POST') return json(res,405,{error:'Use POST.'});
-    if(req.url==='/search') return json(res,200,await search(await body(req)));
+    if(req.url==='/search') return json(res,202,startSearch(await body(req)));
     if(req.url==='/prepare') return json(res,202,startPrepare(await body(req)));
     return json(res,404,{error:'Not found.'});
   } catch(error) {
@@ -173,5 +190,5 @@ const server=createServer(async(req,res)=>{
   }
 });
 server.listen(port,process.env.CUTLINE_MUSIC_HOST || '127.0.0.1',()=>console.log('Cutline music worker listening on '+port));
-async function shutdown(){clearInterval(cleanup);await new Promise(resolve=>server.close(resolve));await context.close();}
+async function shutdown(){clearInterval(cleanup);await new Promise(resolve=>server.close(resolve));await context?.close();}
 for(const signal of ['SIGTERM','SIGINT']) process.on(signal,()=>shutdown().catch(()=>{process.exitCode=1;}));

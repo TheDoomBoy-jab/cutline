@@ -6,6 +6,7 @@ import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants} from './hook-variants.js';
 import {patterns} from './catalog.js';
 import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
+import {waitForMusicSearch, waitForMusicPreparation} from './music-search.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
@@ -895,8 +896,11 @@ export function setupEditor(state, video) {
       const auth=await vault.auth();
       const response=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
         body:JSON.stringify({action:'search',query,service:$('.lucida-service').value}),signal:AbortSignal.timeout(35000)});
-      const data=await response.json();
+      let data=await response.json();
       if(!response.ok) throw Error(data.error || 'Music search is unavailable.');
+      if(data.jobId) data=await waitForMusicSearch({jobId:data.jobId,auth,onProgress:elapsed=>{
+        if(elapsed>=15000) status.textContent=`Still searching Lucida for “${query}”…`;
+      }});
       status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search or source.';
       for(const track of data.tracks || []) {
         const row=document.createElement('div');row.className='lucida-track';
@@ -908,27 +912,25 @@ export function setupEditor(state, video) {
           try {
             const auth=await vault.auth();
             const prepared=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-              body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration}),signal:AbortSignal.timeout(12000)});
+              body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration}),signal:AbortSignal.timeout(20000)});
             const job=await prepared.json();
             if(!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
-            let info;
-            for(let attempt=0;attempt<120;attempt++) {
-              await new Promise(resolve=>setTimeout(resolve,1000));
-              const check=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-                body:JSON.stringify({action:'status',jobId:job.jobId}),signal:AbortSignal.timeout(12000)});
-              info=await check.json();
-              if(!check.ok || info.state==='failed') throw Error(info.error || 'Could not prepare this track.');
-              if(info.state==='ready') break;
-            }
-            if(info?.state!=='ready') throw Error('Music preparation timed out. Try again.');
+            const info=await waitForMusicPreparation({jobId:job.jobId,auth,onProgress:elapsed=>{
+              if(elapsed>=15000) status.textContent=`Still preparing “${track.title}” from Lucida…`;
+            }});
             const audio=await fetch(info.downloadUrl,{cache:'no-store',signal:AbortSignal.timeout(30000)});
-            if(!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again.');
+            if(!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again or upload an MP3/WAV below.');
             const blob=await audio.blob();
             if(!blob.size || blob.size>5_000_000) throw Error('Prepared audio was too large.');
             const file=new File([blob],`${(info.title || 'cutline-music').replace(/[^a-z0-9 -]/gi,'').slice(0,80)}.mp3`,{type:'audio/mpeg'});
             setMusicFile(file,info.artist?`${info.title} · ${info.artist}`:info.title);
             status.textContent='Track added. Preview the Reel, adjust volumes, then export.';
-          } catch(error) {status.textContent=error.message || 'Could not add this track.';}
+          } catch(error) {
+            const msg = error?.name === 'TimeoutError' || /signal timed out/i.test(error?.message || '')
+              ? 'Music preparation timed out waiting for Lucida. Try another source or upload an MP3/WAV below.'
+              : (error?.message || 'Could not add this track.');
+            status.textContent = msg;
+          }
           finally {use.disabled=false;}
         };
         row.append(name,use);results.append(row);
