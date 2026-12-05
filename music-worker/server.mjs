@@ -111,7 +111,8 @@ function transcode(input,output,duration) {
 async function prepare(input) {
   const item=found.get(String(input?.id || ''));
   if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
-  const duration=clipSeconds(input.duration);
+  const requestedDuration=clipSeconds(input.duration);
+  const duration=Math.min(180, Math.max(requestedDuration, 45));
   const dir=await mkdtemp(join(temp,'clip-'));
   const original=join(dir,'source');
   try {

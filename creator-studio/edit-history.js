@@ -12,6 +12,7 @@ function cloneState(s) {
     musicFile: s?.musicFile || null,
     musicLabel: s?.musicLabel || '',
     musicCredit: s?.musicCredit || '',
+    musicOffset: Number.isFinite(s?.musicOffset) ? s.musicOffset : 0,
   };
 }
 

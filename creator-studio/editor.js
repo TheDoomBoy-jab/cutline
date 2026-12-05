@@ -12,6 +12,7 @@ import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
 import {planSpeakerCameraAngles, sampleCameraTransformAt} from './camera-plan.js';
+import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter} from './music-window.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -74,6 +75,17 @@ export function setupEditor(state, video) {
         <div class="spotify-result"></div>
       </details>
       <p class="small music-active" role="status">No background track selected.</p>
+      <div class="music-window-panel" hidden>
+        <div class="music-window-head">
+          <strong class="small music-window-title">Song section for your Reel</strong>
+          <span class="small music-window-range">0:00 – 0:12</span>
+        </div>
+        <div class="music-wave-wrap" aria-label="Drag to select which part of the song plays during your Reel">
+          <canvas class="music-wave" width="600" height="64"></canvas>
+          <div class="music-window-box" aria-hidden="true"></div>
+        </div>
+        <label class="small">Slide song window <input class="music-offset" type="range" min="0" max="0" step="0.1" value="0"></label>
+      </div>
       <label>Or use audio from your own MP3, WAV, M4A, or MP4 <input class="music-file" type="file" accept="audio/*,video/mp4,.mp4"></label>
       <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
@@ -118,6 +130,7 @@ export function setupEditor(state, video) {
   let partialCaptions = null, stopCaptionWorker = null;
   let worker, transcribing=false, logo=null;
   let musicLabel = '';
+  let musicOffset = 0, musicDuration = 0, musicBars = [];
   function getProtectedRanges() {
     const protectAll = $('.protect-captions')?.checked !== false;
     const phrases = ($('.keep-phrases')?.value || '')
@@ -162,6 +175,7 @@ export function setupEditor(state, video) {
       musicFile,
       musicLabel,
       musicCredit,
+      musicOffset,
     };
   }
   function recordHistory(label) {
@@ -184,11 +198,13 @@ export function setupEditor(state, video) {
     if ($('.voice-volume')) { $('.voice-volume').value = snap.voiceVolume; if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(Number(snap.voiceVolume) * 100)}%`; }
     if ($('.music-volume')) { $('.music-volume').value = snap.musicVolume; if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(Number(snap.musicVolume) * 100)}%`; }
     if (snap.musicFile) {
-      setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true);
+      musicOffset = Number.isFinite(snap.musicOffset) ? snap.musicOffset : 0;
+      setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true, musicOffset);
     } else {
       musicAudio?.pause();
       if (musicUrl) URL.revokeObjectURL(musicUrl);
-      musicFile = null; musicUrl = null; musicAudio = null; musicLabel = '';
+      musicFile = null; musicUrl = null; musicAudio = null; musicLabel = ''; musicOffset = 0; musicDuration = 0; musicBars = [];
+      if ($('.music-window-panel')) $('.music-window-panel').hidden = true;
       showMusicCredit('');
         if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
       if ($('.test-music')) $('.test-music').disabled = true;
@@ -678,6 +694,7 @@ export function setupEditor(state, video) {
     const badge = $('.edited-duration-badge');
     if (badge) badge.textContent = state.duration ? `Output: ${duration.toFixed(2)}s${Math.abs(duration - state.duration) > .01 ? ` (was ${state.duration.toFixed(2)}s)` : ''}` : '';
     updatePlayerBar(segments, duration, speed);
+    renderMusicWindow();
     const briefEl = $('.music-brief');
     if (briefEl) {
       const telemetry = summarizeTelemetry(state);
@@ -847,32 +864,157 @@ export function setupEditor(state, video) {
   let musicCredit = '';
   let musicAudio = null;
   let musicUrl = null;
+  let musicRevision = 0;
+  function editedReelDuration() {
+    const segs = retainedSegments(state.duration, cuts);
+    const total = segs.reduce((sum, s) => sum + (s.end - s.start), 0);
+    return Math.max(0.1, (total || state.duration || 12) / playbackSpeed());
+  }
+  function renderMusicWindow() {
+    const panel = $('.music-window-panel');
+    if (!panel) return;
+    panel.hidden = !musicFile;
+    if (!musicFile) return;
+    const dur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
+    const {offset, windowDuration, maxOffset, trackDuration} = clampMusicOffset(musicOffset, dur, editedReelDuration());
+    musicOffset = offset;
+    const titleEl = $('.music-window-title');
+    const rangeEl = $('.music-window-range');
+    const slider = $('.music-offset');
+    const box = $('.music-window-box');
+    if (titleEl) titleEl.textContent = `Song window · ${Math.round(windowDuration)}s match for your Reel`;
+    if (rangeEl) rangeEl.textContent = trackDuration > 0
+      ? `${formatSongTimestamp(offset)} – ${formatSongTimestamp(offset + windowDuration)} of ${formatSongTimestamp(trackDuration)}`
+      : `${formatSongTimestamp(offset)} – ${formatSongTimestamp(offset + windowDuration)}`;
+    if (slider) {
+      slider.max = String(maxOffset);
+      slider.value = String(offset);
+      slider.disabled = maxOffset <= 0;
+    }
+    if (box) {
+      const safeTrack = Math.max(trackDuration, windowDuration, 0.1);
+      box.style.left = `${(offset / safeTrack) * 100}%`;
+      box.style.width = `${Math.min(100, (windowDuration / safeTrack) * 100)}%`;
+    }
+    const canvas = $('.music-wave');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const bars = musicBars.length ? musicBars : computeWaveformBars(null, 72);
+      const barW = w / bars.length;
+      for (let i = 0; i < bars.length; i++) {
+        const bh = Math.max(6, bars[i] * (h - 14));
+        const x = i * barW + 1;
+        const y = (h - bh) / 2;
+        const barTime = trackDuration > 0 ? ((i + 0.5) / bars.length) * trackDuration : 0;
+        const inWindow = trackDuration <= 0 || (barTime >= offset && barTime <= offset + windowDuration);
+        ctx.fillStyle = inWindow ? '#32230c' : 'rgba(50, 35, 12, 0.25)';
+        ctx.fillRect(x, y, Math.max(2, barW - 2), bh);
+      }
+    }
+  }
+  async function decodeMusicWaveform(file, rev) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        const buf = await ctx.decodeAudioData((await file.arrayBuffer()).slice(0));
+        if (rev !== musicRevision) return;
+        musicDuration = buf.duration || 0;
+        musicBars = computeWaveformBars(buf.getChannelData(0), 72);
+        renderMusicWindow();
+      } finally {
+        await ctx.close().catch(() => {});
+      }
+    } catch {
+      renderMusicWindow();
+    }
+  }
+  function updateMusicOffset(nextOffset, previewWindow = false) {
+    const dur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
+    const clamped = clampMusicOffset(nextOffset, dur, editedReelDuration());
+    musicOffset = clamped.offset;
+    renderMusicWindow();
+    if (previewWindow && musicAudio) {
+      syncMusicState();
+      musicAudio.currentTime = musicOffset;
+      musicAudio.play().catch(() => {});
+      if ($('.test-music')) $('.test-music').textContent = 'Stop music test';
+    }
+  }
+  $('.music-offset')?.addEventListener('pointerdown', () => recordHistory('Adjust song window'));
+  $('.music-offset')?.addEventListener('input', e => updateMusicOffset(Number(e.currentTarget.value), false));
+  $('.music-offset')?.addEventListener('change', e => updateMusicOffset(Number(e.currentTarget.value), true));
+  const waveWrap = $('.music-wave-wrap');
+  if (waveWrap) {
+    let draggingWave = false;
+    const seekWaveAt = (clientX, previewNow) => {
+      const rect = waveWrap.getBoundingClientRect();
+      const dur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
+      if (!rect.width || dur <= 0) return;
+      const win = Math.min(dur, editedReelDuration());
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const targetStart = frac * dur - win / 2;
+      updateMusicOffset(targetStart, previewNow);
+    };
+    waveWrap.addEventListener('pointerdown', e => {
+      draggingWave = true;
+      recordHistory('Slide song window');
+      waveWrap.setPointerCapture?.(e.pointerId);
+      seekWaveAt(e.clientX, false);
+    });
+    waveWrap.addEventListener('pointermove', e => {
+      if (draggingWave) seekWaveAt(e.clientX, false);
+    });
+    const endDrag = e => {
+      if (!draggingWave) return;
+      draggingWave = false;
+      seekWaveAt(e.clientX, true);
+    };
+    waveWrap.addEventListener('pointerup', endDrag);
+    waveWrap.addEventListener('pointercancel', () => { draggingWave = false; });
+  }
   function syncMusicState() {
     if (!musicAudio) return;
     musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
     video.volume = Number($('.voice-volume')?.value ?? 1);
   }
-  function setMusicFile(file, label, credit = '', skipHistory = false) {
+  function setMusicFile(file, label, credit = '', skipHistory = false, initialOffset = 0) {
     if (!file) return;
     if (!skipHistory) recordHistory(`Music: ${label || file.name}`);
+    const rev = ++musicRevision;
     showMusicCredit(credit);
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicFile = file;
     musicLabel = label || file.name;
+    musicOffset = Number.isFinite(initialOffset) ? initialOffset : 0;
+    musicDuration = 0;
+    musicBars = [];
     musicUrl = URL.createObjectURL(file);
     musicAudio = new Audio(musicUrl);
     musicAudio.loop = true;
+    musicAudio.addEventListener('loadedmetadata', () => {
+      if (rev !== musicRevision) return;
+      if (!musicDuration && Number.isFinite(musicAudio.duration)) {
+        musicDuration = musicAudio.duration;
+        renderMusicWindow();
+      }
+    });
     syncMusicState();
     if ($('.music-active')) $('.music-active').textContent = `Active track: ${label || file.name}`;
     if ($('.test-music')) $('.test-music').disabled = false;
     if ($('.clear-music')) $('.clear-music').disabled = false;
+    renderMusicWindow();
+    decodeMusicWaveform(file, rev);
     if (!video.paused) {
       const t = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
-      musicAudio.currentTime = t % (musicAudio.duration || 12);
+      const {windowDuration} = clampMusicOffset(musicOffset, musicDuration, editedReelDuration());
+      musicAudio.currentTime = musicOffset + (t % Math.max(0.5, windowDuration));
       musicAudio.play().catch(() => {});
     }
-    message(`Added background track: ${label || file.name}`);
+    message(`Added background track: ${label || file.name}. Slide the highlighted window to pick your song section.`);
   }
   function showMusicCredit(credit) {
     musicCredit = credit;
@@ -1051,7 +1193,7 @@ export function setupEditor(state, video) {
     if (!musicAudio) return;
     syncMusicState();
     if (!musicAudio.paused) { musicAudio.pause(); $('.test-music').textContent = 'Test music'; }
-    else { musicAudio.currentTime = 0; musicAudio.play().catch(() => {}); $('.test-music').textContent = 'Stop music test'; }
+    else { musicAudio.currentTime = musicOffset; musicAudio.play().catch(() => {}); $('.test-music').textContent = 'Stop music test'; }
   });
   $('.music-file')?.addEventListener('change', event => {
     const file = event.currentTarget.files?.[0];
@@ -1070,7 +1212,8 @@ export function setupEditor(state, video) {
     recordHistory('Remove music');
     musicAudio?.pause();
     if (musicUrl) URL.revokeObjectURL(musicUrl);
-    musicFile = null; musicAudio = null; musicUrl = null; musicLabel = '';
+    musicFile = null; musicAudio = null; musicUrl = null; musicLabel = ''; musicOffset = 0; musicDuration = 0; musicBars = [];
+    if ($('.music-window-panel')) $('.music-window-panel').hidden = true;
     showMusicCredit('');
     if ($('.music-file')) $('.music-file').value = '';
     if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
@@ -1083,7 +1226,10 @@ export function setupEditor(state, video) {
     updatePlayerBar();
     if (musicAudio) {
       syncMusicState();
-      musicAudio.currentTime = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
+      const t = editedTimeFromSource(video.currentTime || 0, retainedSegments(state.duration, cuts), playbackSpeed());
+      const dur = musicDuration || (Number.isFinite(musicAudio.duration) ? musicAudio.duration : 0);
+      const {windowDuration} = clampMusicOffset(musicOffset, dur, editedReelDuration());
+      musicAudio.currentTime = musicOffset + (t % Math.max(0.5, windowDuration));
       musicAudio.play().catch(() => {});
     }
   });
@@ -1091,6 +1237,14 @@ export function setupEditor(state, video) {
   video.addEventListener('ended', () => { musicAudio?.pause(); updatePlayerBar(); });
   video.addEventListener('timeupdate',()=>{
     updatePlayerBar();
+    if (musicAudio && !musicAudio.paused) {
+      const dur = musicDuration || (Number.isFinite(musicAudio.duration) ? musicAudio.duration : 0);
+      const {windowDuration} = clampMusicOffset(musicOffset, dur, editedReelDuration());
+      const windowEnd = musicOffset + Math.max(0.5, windowDuration);
+      if (musicAudio.currentTime < musicOffset - 0.1 || musicAudio.currentTime > windowEnd) {
+        musicAudio.currentTime = musicOffset;
+      }
+    }
     $('.scrub').value=String(video.currentTime);$('.position').textContent=video.currentTime.toFixed(2)+'s';charts();
   });
   $('.cancel').onclick=()=>{generation++;ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;message('Export cancelled.');summary()};
@@ -1156,11 +1310,28 @@ export function setupEditor(state, video) {
         await encoder.writeFile(musicFileName, new Uint8Array(await soundtrack.arrayBuffer()));
         base.push('-i', musicFileName);
         const musicIdx = nextInputIndex++;
+        const musicTrackDur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
         if (state.audio && voiceVol > 0) {
-          filter += `;${audio};[outa]volume=${(voiceVol * 1.4).toFixed(2)}[va];[${musicIdx}:a]aloop=loop=-1:size=2000000000,atrim=0:${editedDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${(musicVol * 1.4).toFixed(2)}[ma];[va][ma]amix=inputs=2:duration=first:dropout_transition=2[mixeda]`;
+          const musicTrim = musicAudioTrimFilter({
+            musicIdx,
+            offset: musicOffset,
+            reelDuration: editedDuration,
+            trackDuration: musicTrackDur,
+            volume: musicVol * 1.4,
+            outputLabel: 'ma',
+          });
+          filter += `;${audio};[outa]volume=${(voiceVol * 1.4).toFixed(2)}[va];${musicTrim};[va][ma]amix=inputs=2:duration=first:dropout_transition=2[mixeda]`;
           base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         } else {
-          filter += `;[${musicIdx}:a]aloop=loop=-1:size=2000000000,atrim=0:${editedDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${musicVol.toFixed(2)}[mixeda]`;
+          const musicTrim = musicAudioTrimFilter({
+            musicIdx,
+            offset: musicOffset,
+            reelDuration: editedDuration,
+            trackDuration: musicTrackDur,
+            volume: musicVol,
+            outputLabel: 'mixeda',
+          });
+          filter += `;${musicTrim}`;
           base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         }
       } else {
