@@ -714,7 +714,8 @@ export function setupEditor(state, video) {
       const branchBtn = document.createElement('button');
       branchBtn.type = 'button';
       branchBtn.className = 'button';
-      branchBtn.textContent = 'Branch A/B viewer test';
+      branchBtn.disabled = !real();
+      branchBtn.textContent = real() ? 'Branch A/B viewer test' : 'Branch A/B (upload video)';
       branchBtn.onclick = async () => {
         if (!real()) { message('Upload and analyze your own video to branch a blind viewer test.'); return; }
         let nextCuts;

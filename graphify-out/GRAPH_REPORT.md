@@ -1,17 +1,17 @@
 # Graph Report - cutline-agentic-studio  (2026-12-06)
 
 ## Corpus Check
-- 269 files · ~301,665 words
+- 269 files · ~301,691 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 30 file(s) not represented in the graph (top: (none) 11, .css 11, .woff2 4)
 
 ## Summary
-- 8436 nodes · 19183 edges · 194 communities (150 shown, 44 thin omitted)
+- 8436 nodes · 19184 edges · 194 communities (150 shown, 44 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 635 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8ec23d1e`
+- Built from commit: `3abe0622`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -437,7 +437,7 @@ Nodes (41): Ae(), bZ(), cH(), Dz(), eZ(), fz(), g9(), ga() (+33 more)
 
 ### Community 51 - "app.js"
 Cohesion: 0.06
-Nodes (39): writeAccountPrefs(), activeSource, analyzeCurrent(), editor, editorPanel, evidence, evidenceLabel, focusToggle (+31 more)
+Nodes (37): writeAccountPrefs(), activeSource, analyzeCurrent(), editor, editorPanel, evidence, evidenceLabel, focusToggle (+29 more)
 
 ### Community 52 - "en"
 Cohesion: 0.08
@@ -536,8 +536,8 @@ Cohesion: 0.23
 Nodes (12): api(), download(), enqueue(), files, json(), progress, refresh(), start (+4 more)
 
 ### Community 83 - "creator-studio/site-actions.js"
-Cohesion: 0.28
-Nodes (9): getAccountReelsSnapshot(), collectLlmExportMarkdown(), getAgentTimelineState(), getEditorialState(), registerEditorialActions(), buildLlmExportMarkdown(), cleanText(), formatMetric() (+1 more)
+Cohesion: 0.20
+Nodes (11): getAccountReelsSnapshot(), collectLlmExportMarkdown(), getAgentTimelineState(), getEditorialState(), registerEditorialActions(), readEditorialState(), buildLlmExportMarkdown(), cleanText() (+3 more)
 
 ### Community 88 - "respond"
 Cohesion: 0.11
@@ -844,16 +844,16 @@ Nodes (5): _environ_get(), _environ_sizes_get(), getEnvStrings(), getExecutableN
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `renderHistory()` connect `reel-dashboard.js` to `gt`?**
-  _High betweenness centrality (0.341) - this node is a cross-community bridge._
+  _High betweenness centrality (0.363) - this node is a cross-community bridge._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Why does `ns()` connect `gt` to `three.min.js`?**
-  _High betweenness centrality (0.341) - this node is a cross-community bridge._
+  _High betweenness centrality (0.363) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004206720803091193 - nodes in this community are weakly interconnected._
 - **Why does `draw()` connect `gt` to `reel-dashboard.js`?**
-  _High betweenness centrality (0.341) - this node is a cross-community bridge._
+  _High betweenness centrality (0.363) - this node is a cross-community bridge._
 - **Should `creator-studio/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.00422927100723428 - nodes in this community are weakly interconnected._

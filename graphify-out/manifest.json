@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796573673.5937483,
-    "seen": 1796573691.270209,
-    "ast_hash": "deff0dcfc46ee9a5058b2f54b388372f",
+    "mtime": 1796573930.6701872,
+    "seen": 1796573944.068515,
+    "ast_hash": "9367a732bc8e8aff66bda5d5d1d15b7a",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1452,9 +1452,9 @@
     "semantic_hash": ""
   },
   "creator-studio/audience-sim.js": {
-    "mtime": 1796452188.565927,
-    "seen": 1796549584.535823,
-    "ast_hash": "db0de2b04b52287698b5940c1c29d6ec",
+    "mtime": 1796573930.6001217,
+    "seen": 1796573944.068311,
+    "ast_hash": "e27607333e6a8e7b8217912f0d75ae7c",
     "semantic_hash": ""
   },
   "creator-studio/camera-plan.js": {

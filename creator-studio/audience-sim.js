@@ -95,7 +95,8 @@ export function simulateAudiencePropagation({
     0.34,
   );
 
-  const rand = seededRandom(Math.round(safeDuration * 100 + cutsPer10 * 37 + initialSilence * 91 + safeCount));
+  const baseSeed = Math.round(safeDuration * 100 + cutsPer10 * 37 + initialSilence * 91 + safeCount);
+  const rand = seededRandom(baseSeed);
   const personas = [];
   for (let i = 0; i < safeCount; i++) {
     const r = rand();
@@ -163,17 +164,18 @@ export function simulateAudiencePropagation({
   function evaluatePersona(p, round, referrerName = null) {
     p.reachedRound = round;
     p.referredBy = referrerName;
+    const prand = seededRandom(baseSeed + p.id * 977 + round * 31);
     const socialBoost = referrerName ? 0.08 : 0;
     const muted = p.id % 2 === 0;
     p.listening = muted ? 'Sound off' : 'Sound on';
     const visualOpening = Number.isFinite(opening?.averageMotion) ? clamp(opening.averageMotion / 20) : 0.5;
     const viewingAdjustment = muted ? (visualOpening - 0.5) * 0.24 + (captionCount ? 0.08 : 0) : 0;
-    const readingPenalty = p.role === 'Niche peer' && cutsPer10 * playbackSpeed > 6 ? 0.12 : 0;
-    const pHold = clamp(hookScore + viewingAdjustment - readingPenalty + p.patienceBias + socialBoost + (rand() - 0.5) * 0.2);
-    p.held3s = rand() < pHold;
-    p.watched = p.held3s && rand() < clamp(retentionScore + p.patienceBias * 0.6 + (rand() - 0.5) * 0.18);
-    p.shared = p.watched && rand() < clamp(shareBase + p.shareBias * 0.35 + (p.influence >= 4 ? 0.05 : 0));
-    p.saved = p.held3s && rand() < clamp(shareBase * 1.35 + (p.role === 'Builder / Creator' ? 0.12 : 0));
+    const readingPenalty = p.role === 'Niche peer' && cutsPer10 * playbackSpeed > 7.5 ? 0.12 : 0;
+    const pHold = clamp(hookScore + viewingAdjustment - readingPenalty + p.patienceBias + socialBoost + (prand() - 0.5) * 0.14);
+    p.held3s = prand() < pHold;
+    p.watched = p.held3s && prand() < clamp(retentionScore + p.patienceBias * 0.6 + (prand() - 0.5) * 0.14);
+    p.shared = p.watched && prand() < clamp(shareBase + p.shareBias * 0.35 + (p.influence >= 4 ? 0.05 : 0));
+    p.saved = p.held3s && prand() < clamp(shareBase * 1.35 + (p.role === 'Builder / Creator' ? 0.12 : 0));
 
     if (p.shared) {
       p.reaction = 'Watched & shared to peers';
