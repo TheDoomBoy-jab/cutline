@@ -15,6 +15,7 @@ import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
 import {planSpeakerCameraAngles, sampleCameraTransformAt} from './camera-plan.js';
 import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
+import {STUDIO_MUSIC_BEDS, synthesizeStudioBedFile} from './studio-music-beds.js';
 
 export function setupEditor(state, video) {
   const root = document.createElement('section');
@@ -62,6 +63,10 @@ export function setupEditor(state, video) {
         <p class="small lucida-status" role="status">Choose a song to search.</p>
         <div class="lucida-results"></div>
         <label class="small"><input class="music-rights" type="checkbox"> I have the rights to use the selected recording in this Reel.</label>
+        <div class="studio-beds-wrap">
+          <span class="small muted">Or load a royalty-free Cutline Studio bed instantly:</span>
+          <div class="edit-actions studio-beds"></div>
+        </div>
       </div>
       <p class="small music-credit" hidden></p>
       <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
@@ -788,6 +793,7 @@ export function setupEditor(state, video) {
   const versionLibrary = setupEditVersions($('.edit-versions'), {
     getKey: draftKey, capture: captureSnapshot, ready: real, message,
     getAuth: () => vault?.auth?.().catch(() => null),
+    getSourceClip: () => state.file ? {file: state.file, duration: state.duration} : null,
     apply: snapshot => { recordHistory('Use saved version'); applyHistorySnapshot(snapshot); },
     applyPreset: preset => {
       recordHistory(`Preset: ${preset.name}`);
@@ -1126,6 +1132,41 @@ export function setupEditor(state, video) {
       status.textContent=error.message || 'Could not look up this song.';
     } finally { button.disabled=false; }
   });
+  const bedsHost = $('.studio-beds');
+  if (bedsHost) {
+    for (const bed of STUDIO_MUSIC_BEDS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'button';
+      btn.textContent = bed.label;
+      btn.onclick = () => {
+        const {file, label} = synthesizeStudioBedFile(bed.id);
+        setMusicFile(file, label);
+        const st = $('.lucida-status');
+        if (st) st.textContent = `Loaded built-in royalty-free bed: ${bed.label}. Drag the highlighted section above or preview your Reel.`;
+      };
+      bedsHost.append(btn);
+    }
+  }
+
+  async function streamPreviewTrack(track, auth) {
+    const res = await fetch('/api/music', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: auth},
+      body: JSON.stringify({action: 'stream', previewUrl: track.previewUrl}),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw Error(err.error || 'Could not load preview track.');
+    }
+    const blob = await res.blob();
+    if (!blob.size || blob.size > 10_000_000) throw Error('Prepared audio was too large.');
+    const file = new File([blob], `${(track.title || 'cutline-music').replace(/[^a-z0-9 -]/gi, '').slice(0, 80)}.m4a`, {type: blob.type || 'audio/mp4'});
+    setMusicFile(file, (track.artist ? `${track.title} · ${track.artist}` : track.title) + ' · preview');
+    return true;
+  }
+
   $('.lucida-search')?.addEventListener('click', async () => {
     const status=$('.lucida-status');
     const results=$('.lucida-results');
@@ -1152,7 +1193,7 @@ export function setupEditor(state, video) {
       if(data.jobId) data=await waitForMusicSearch({jobId:data.jobId,auth,onProgress:elapsed=>{
         if(elapsed>=15000) status.textContent=`Still searching Lucida for “${query}”…`;
       }});
-      status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search or source.';
+      status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search, load a Studio bed below, or upload your own MP3/WAV.';
       for(const track of data.tracks || []) {
         const row=document.createElement('div');row.className='lucida-track';
         const name=document.createElement('span');name.textContent=(track.artist?`${track.title} · ${track.artist}`:track.title)+(track.previewOnly?' · short preview':'');
@@ -1162,12 +1203,17 @@ export function setupEditor(state, video) {
           use.disabled=true;status.textContent=`Preparing “${track.title}” for this Reel…`;
           try {
             const auth=await vault.auth();
+            if (track.previewUrl) {
+              await streamPreviewTrack(track, auth);
+              status.textContent = 'Short preview added. Choose a song section above, preview your Reel, or upload your full audio file.';
+              return;
+            }
             const prepared=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
               body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration}),signal:AbortSignal.timeout(20000)});
             const job=await prepared.json();
             if(!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
             const info=await waitForMusicPreparation({jobId:job.jobId,auth,onProgress:elapsed=>{
-              if(elapsed>=15000) status.textContent=`Still preparing “${track.title}” from Lucida…`;
+              if(elapsed>=12000) status.textContent=`Still preparing “${track.title}” — switching to fast catalog if Lucida stalls…`;
             }});
             const audio=await fetch(info.downloadUrl,{cache:'no-store',signal:AbortSignal.timeout(30000)});
             if(!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again or upload an MP3/WAV below.');
@@ -1179,16 +1225,32 @@ export function setupEditor(state, video) {
               ? 'Short preview added. Preview the Reel and choose a section within this excerpt, or upload your full audio file.'
               : 'Track added. Preview the Reel, choose a section, adjust volumes, then export.';
           } catch(error) {
+            try {
+              const auth = await vault.auth();
+              const fbRes = await fetch('/api/music', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', Authorization: auth},
+                body: JSON.stringify({action: 'fastFallback', query: [track.title, track.artist].filter(Boolean).join(' ')}),
+                signal: AbortSignal.timeout(8000),
+              });
+              const fbData = await fbRes.json().catch(() => ({}));
+              const alt = fbData?.tracks?.find(t => t.previewUrl);
+              if (fbRes.ok && alt) {
+                await streamPreviewTrack(alt, auth);
+                status.textContent = `Loaded fast catalog preview for “${alt.title}” (Lucida could not deliver the full file). Choose a section above or upload your own MP3/WAV.`;
+                return;
+              }
+            } catch { /* Fall through to studio bed suggestion */ }
             const msg = error?.name === 'TimeoutError' || /signal timed out/i.test(error?.message || '')
-              ? 'Music preparation timed out waiting for Lucida. Try another source or upload an MP3/WAV below.'
-              : (error?.message || 'Could not add this track.');
+              ? 'Music source timed out. Load an instant Studio Beat Bed above or upload an MP3/WAV below.'
+              : (error?.message || 'Could not add this track. Load an instant Studio Beat Bed above or upload an MP3/WAV below.');
             status.textContent = msg;
           }
           finally {use.disabled=false;}
         };
         row.append(name,use);results.append(row);
       }
-    } catch(error) {status.textContent=error.message || 'Music search is unavailable.';}
+    } catch(error) {status.textContent=error.message || 'Music search is unavailable. Load an instant Studio Beat Bed above or upload an MP3/WAV below.';}
     finally {button.disabled=false;}
   });
   $('.music-export').onclick = () => {

@@ -1,4 +1,6 @@
 import {validateWatchEvent} from './viewer-tests-core.js';
+import {loadLocalViewerClips} from './viewer-clips-store.js';
+import {retainedSegments, editedTimeFromSource} from './cut-plan.js';
 
 const params = new URLSearchParams(location.search);
 const token = params.get('token')?.trim() || '';
@@ -14,6 +16,9 @@ const doneEl = document.getElementById('vt-done');
 
 let maxWatched = 0;
 let completed = false;
+let localSegments = null;
+let localSpeed = 1;
+let localObjectUrl = null;
 
 function readLocalStore() {
   try { return JSON.parse(localStorage.getItem('cutline-viewer-tests-local-v1') || '{}'); }
@@ -25,9 +30,27 @@ function writeLocalStore(data) {
 }
 
 video?.addEventListener('timeupdate', () => {
-  if (video.currentTime > maxWatched) maxWatched = video.currentTime;
-  if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration * 0.92) {
-    completed = true;
+  if (localSegments?.length) {
+    const t = video.currentTime || 0;
+    const seg = localSegments.find(s => t >= s.start - 0.05 && t < s.end - 0.04);
+    if (!seg) {
+      const next = localSegments.find(s => s.start > t);
+      if (next) {
+        video.currentTime = next.start;
+      } else {
+        completed = true;
+        video.pause();
+      }
+    }
+    const elapsed = editedTimeFromSource(video.currentTime || 0, localSegments, localSpeed);
+    const totalEdited = localSegments.reduce((s, x) => s + (x.end - x.start), 0) / localSpeed;
+    if (elapsed > maxWatched) maxWatched = elapsed;
+    if (totalEdited > 0 && elapsed >= totalEdited * 0.92) completed = true;
+  } else {
+    if (video.currentTime > maxWatched) maxWatched = video.currentTime;
+    if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration * 0.92) {
+      completed = true;
+    }
   }
   const held = maxWatched >= 3;
   watchSummary.textContent = `Watched ${maxWatched.toFixed(1)}s · ${held ? 'Held past 3s' : 'Play at least 3s to measure opening hold'}${completed ? ' · Completed' : ''}`;
@@ -35,7 +58,12 @@ video?.addEventListener('timeupdate', () => {
 
 video?.addEventListener('ended', () => {
   completed = true;
-  if (Number.isFinite(video.duration)) maxWatched = Math.max(maxWatched, video.duration);
+  if (localSegments?.length) {
+    const totalEdited = localSegments.reduce((s, x) => s + (x.end - x.start), 0) / localSpeed;
+    maxWatched = Math.max(maxWatched, totalEdited);
+  } else if (Number.isFinite(video.duration)) {
+    maxWatched = Math.max(maxWatched, video.duration);
+  }
 });
 
 async function init() {
@@ -61,9 +89,32 @@ async function init() {
     titleEl.textContent = `${test.title} (${invite.variant === 'B' ? 'Clip B' : 'Clip A'})`;
     if (test.question) questionLabel.textContent = test.question;
     statusEl.textContent = 'Local blind preview mode (device storage only). Watch at least 3 seconds, then share your reaction.';
+    if (invite.localClipUrl) {
+      video.src = invite.localClipUrl;
+    } else {
+      const clipData = await loadLocalViewerClips(localTestId).catch(() => null);
+      const spec = invite.variant === 'B' ? clipData?.variantB : clipData?.variantA;
+      if (clipData?.blob) {
+        localObjectUrl = URL.createObjectURL(clipData.blob);
+        video.src = localObjectUrl;
+        const speed = Number(spec?.speed || 1);
+        localSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
+        video.playbackRate = localSpeed;
+        const dur = Number(clipData.duration) || 0;
+        if (dur > 0 && Array.isArray(spec?.cuts)) {
+          localSegments = retainedSegments(dur, spec.cuts);
+          video.addEventListener('loadedmetadata', () => {
+            if (localSegments?.length && video.currentTime < localSegments[0].start) {
+              video.currentTime = localSegments[0].start;
+            }
+          }, {once: true});
+        }
+      } else {
+        statusEl.textContent = 'Local test clip expired in browser storage. Recreate the local test from the editor.';
+      }
+    }
     wrapEl.hidden = false;
     form.hidden = false;
-    if (invite.localClipUrl) video.src = invite.localClipUrl;
     return;
   }
 

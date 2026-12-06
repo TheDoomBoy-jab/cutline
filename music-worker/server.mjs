@@ -136,8 +136,8 @@ async function prepare(input) {
             } catch {}
           };
           page.on('response', onResponse);
-          const download=page.waitForEvent('download',{timeout:25000});
-          await page.getByRole('button',{name:/download track/i}).click({timeout:15000});
+          const download=page.waitForEvent('download',{timeout:12000});
+          await page.getByRole('button',{name:/download track/i}).click({timeout:10000});
           let transfer;
           try { transfer=await download; }
           catch (error) {

@@ -68,14 +68,19 @@ export function freezeReachStudyPlan({baseline7dReach, targetLiftPct = 25, holdo
   return plan;
 }
 
-export function addReachStudyOutcome({arm, reach7d, topic = '', holdout = false}, storage = globalThis.localStorage) {
+export function addReachStudyOutcome({arm, reach7d, topic = '', holdout = false, mediaId = ''}, storage = globalThis.localStorage) {
   if (!['cutline', 'usual'].includes(arm)) throw Error('Choose either Cutline or Usual workflow arm.');
   const reach = Number(reach7d);
   if (!Number.isFinite(reach) || reach < 0 || !Number.isInteger(reach)) throw Error('Enter a whole nonnegative 7-day reach count.');
   const state = loadReachStudy(storage);
   if (!state.plan?.consented) throw Error('Freeze your consented evaluation plan first.');
+  const cleanMediaId = String(mediaId || '').trim().slice(0, 64);
+  if (cleanMediaId && state.records.some(r => r.mediaId === cleanMediaId)) {
+    return state;
+  }
   const entry = {
     id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    ...(cleanMediaId ? {mediaId: cleanMediaId} : {}),
     arm,
     reach7d: reach,
     topic: String(topic || '').trim().slice(0, 80),

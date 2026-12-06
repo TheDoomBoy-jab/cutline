@@ -111,7 +111,8 @@ export default async function handler(req, res) {
   if (action === 'music') return handleMusic(req, res);
   if (action === 'viewer-test') return handleViewerTests(req, res);
   if (req.method === 'GET') {
-    if (new URL(req.url || '/', 'http://localhost').searchParams.get('action') === 'spotify') return spotifyLookup(req, res);
+    if (action === 'spotify') return spotifyLookup(req, res);
+    if (action === 'chat') return respond(res, 200, {configured: Boolean(process.env.GEMINI_API_KEY?.trim()), model: process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-2.5-flash'});
     const config = vaultConfig();
     if (!config) return respond(res, 200, {configured:false});
     try {

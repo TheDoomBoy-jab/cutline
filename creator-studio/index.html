@@ -139,6 +139,7 @@
           <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
           <button id="load-sample" class="button">Try the sample</button>
           <button id="sprint-mode-toggle" class="button" type="button" aria-pressed="false">7-Day Sprint Mode</button>
+          <button id="focus-mode-toggle" class="button" type="button" aria-pressed="false">Focus studio view</button>
         </div>
         <small>Your footage stays in this browser.</small>
       </div>
@@ -162,6 +163,12 @@
         <label class="small">Working on <select id="active-source-select"><option value="none">Select source…</option></select></label>
         <button id="clear-session-btn" class="button" type="button" hidden>Reset session</button>
       </div>
+    </div>
+    <div id="studio-flow-bar" class="studio-flow-bar" aria-label="Guided pre-flight flow">
+      <button type="button" class="flow-pill active" data-flow="analyze">1. Analyze video</button>
+      <button type="button" class="flow-pill" data-flow="cuts-music">2. Trim &amp; music</button>
+      <button type="button" class="flow-pill" data-flow="viewer-test">3. Blind test &amp; versions</button>
+      <button type="button" class="flow-pill" data-flow="reconcile">4. Insights &amp; export</button>
     </div>
     <nav class="steps" aria-label="Studio stages">
       <button data-stage="timeline" aria-controls="timeline" aria-pressed="true" class="active"><span class="ticket-id" aria-hidden="true">01 / 05</span><strong>Timeline</strong></button>

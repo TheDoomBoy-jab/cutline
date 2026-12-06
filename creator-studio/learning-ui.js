@@ -121,13 +121,21 @@ export function setupLearning() {
   const studySection = document.createElement('section');
   studySection.className = 'panel';
   studySection.innerHTML = `<h2>Reach study &amp; empirical calibration</h2>
-    <p>Validate whether Cutline improves 7-day non-follower reach before relying on reach probabilities. Outcomes require real elapsed posting time.</p>
+    <p>Validate whether Cutline improves 7-day non-follower reach before relying on reach probabilities. Outcomes require real elapsed posting time; Cutline never fabricates lift from small samples.</p>
+    <div class="study-progress-wrap">
+      <div class="study-progress-head"><strong class="small" id="rs-progress-label">0 / 12 real posts logged</strong><span class="small muted">Calibration gate: 6+ Cutline · 4+ Usual</span></div>
+      <div class="study-progress-track"><div class="study-progress-fill" id="rs-progress-fill" style="width:0%"></div></div>
+    </div>
     <div class="edit-actions">
       <label class="small">Usual 7-day baseline reach <input id="rs-baseline" type="number" min="1" step="1" placeholder="500"></label>
       <label class="small">Target lift (%) <input id="rs-lift" type="number" min="5" max="200" step="1" value="25"></label>
+      <button class="button" id="rs-seed-connected" type="button" hidden>Seed from connected Reels</button>
     </div>
     <label class="small"><input id="rs-consent" type="checkbox"> I consent to freeze this evaluation plan for my own posts (private to this browser)</label>
-    <button class="button" id="rs-freeze" type="button">Freeze evaluation plan</button>
+    <div class="edit-actions">
+      <button class="button" id="rs-freeze" type="button">Freeze evaluation plan</button>
+      <button class="button" id="rs-sync-connected" type="button" hidden>Sync connected Reels into study</button>
+    </div>
     <hr>
     <div class="edit-actions">
       <label class="small">Workflow arm <select id="rs-arm"><option value="cutline">Cutline</option><option value="usual">Usual workflow</option></select></label>
@@ -137,21 +145,73 @@ export function setupLearning() {
     <p id="rs-status" class="small muted" role="status"></p>`;
   document.querySelector('#history').append(studySection);
 
+  let latestConnectedReels = [];
+  document.addEventListener('cutline-reels-updated', ({detail}) => {
+    if (Array.isArray(detail?.reels)) {
+      latestConnectedReels = detail.reels.filter(r => Number.isFinite(r?.metrics?.media_reach) && r.metrics.media_reach > 0);
+      const seedBtn = studySection.querySelector('#rs-seed-connected');
+      const syncBtn = studySection.querySelector('#rs-sync-connected');
+      if (seedBtn) {
+        seedBtn.hidden = latestConnectedReels.length === 0;
+        if (latestConnectedReels.length) {
+          const avg = Math.round(latestConnectedReels.reduce((s, r) => s + r.metrics.media_reach, 0) / latestConnectedReels.length);
+          seedBtn.textContent = `Use real Reel avg (${avg.toLocaleString()})`;
+          seedBtn.dataset.avg = String(avg);
+        }
+      }
+      if (syncBtn) syncBtn.hidden = latestConnectedReels.length === 0;
+    }
+  });
+
   function renderStudy(extra = '') {
     const {plan, records} = loadReachStudy();
     const evalResult = evaluateReachStudy(plan, records);
     const baselineInput = studySection.querySelector('#rs-baseline');
     const liftInput = studySection.querySelector('#rs-lift');
     const consentInput = studySection.querySelector('#rs-consent');
+    const fill = studySection.querySelector('#rs-progress-fill');
+    const progLabel = studySection.querySelector('#rs-progress-label');
     if (plan) {
       if (baselineInput) baselineInput.value = String(plan.baseline7dReach);
       if (liftInput) liftInput.value = String(plan.targetLiftPct);
       if (consentInput) consentInput.checked = Boolean(plan.consented);
     }
+    const total = records.length;
+    const cutCount = records.filter(r => r.arm === 'cutline').length;
+    const usualCount = records.filter(r => r.arm === 'usual').length;
+    if (progLabel) progLabel.textContent = `${total} / 12 real posts logged (${cutCount} Cutline · ${usualCount} Usual)`;
+    if (fill) fill.style.width = `${Math.min(100, Math.round((total / 12) * 100))}%`;
     const statusEl = studySection.querySelector('#rs-status');
     if (statusEl) statusEl.textContent = extra ? `${extra} ${evalResult.message}` : evalResult.message;
   }
   renderStudy();
+
+  studySection.querySelector('#rs-seed-connected').onclick = () => {
+    const avg = Number(studySection.querySelector('#rs-seed-connected')?.dataset?.avg);
+    if (Number.isFinite(avg) && avg > 0) {
+      studySection.querySelector('#rs-baseline').value = String(avg);
+      renderStudy(`Pre-filled real connected-Reel average reach (${avg.toLocaleString()}).`);
+    }
+  };
+
+  studySection.querySelector('#rs-sync-connected').onclick = () => {
+    try {
+      const {plan} = loadReachStudy();
+      if (!plan?.consented) throw Error('Check consent and freeze your baseline evaluation plan first.');
+      let added = 0;
+      for (const reel of latestConnectedReels) {
+        const before = loadReachStudy().records.length;
+        addReachStudyOutcome({
+          arm: reel.uploadedByCutline ? 'cutline' : 'usual',
+          reach7d: Math.round(reel.metrics.media_reach),
+          topic: String(reel.caption || '').slice(0, 60),
+          mediaId: String(reel.mediaId || ''),
+        });
+        if (loadReachStudy().records.length > before) added++;
+      }
+      renderStudy(added ? `Synced ${added} real connected Reel(s) into the empirical study.` : 'All connected Reels with measured reach are already synced.');
+    } catch (err) { renderStudy(err.message); }
+  };
 
   studySection.querySelector('#rs-freeze').onclick = () => {
     try {

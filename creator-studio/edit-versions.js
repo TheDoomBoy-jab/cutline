@@ -26,7 +26,7 @@ export function snapshotSignature(snapshot) {
   return JSON.stringify({...snapshot, musicFile: file ? {name:file.name,size:file.size,lastModified:file.lastModified,type:file.type} : null});
 }
 
-export function setupEditVersions(host, {getKey, capture, apply, ready, message, getAuth = async () => null, applyPreset = null}) {
+export function setupEditVersions(host, {getKey, capture, apply, ready, message, getAuth = async () => null, applyPreset = null, getSourceClip = null}) {
   host.innerHTML = `<details class="studio-disclosure"><summary>Saved versions &amp; results</summary>
     <p>Keep different edits of this video on this device. Saving a version includes its captions, framing and music. Reopen the original video to use them later.</p>
     <label>Version name <input class="version-name" maxlength="80" placeholder="Opening with the question"></label>
@@ -61,6 +61,7 @@ export function setupEditVersions(host, {getKey, capture, apply, ready, message,
       message(`Applied ${v.name}. Undo returns to your previous edit.`);
     },
     getAuth,
+    getSourceClip,
     message,
   });
 

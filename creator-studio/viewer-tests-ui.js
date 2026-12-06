@@ -1,4 +1,5 @@
 import {allocateBalancedVariant, evaluateViewerTestResults} from './viewer-tests-core.js';
+import {saveLocalViewerClips, deleteLocalViewerClips} from './viewer-clips-store.js';
 
 const LOCAL_TESTS_KEY = 'cutline-viewer-tests-local-v1';
 
@@ -15,11 +16,12 @@ function pct(val) {
   return val === null || val === undefined ? '—' : `${Math.round(val * 100)}%`;
 }
 
-export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, encodeVersionClip, message}) {
+export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, encodeVersionClip, getSourceClip, message}) {
   const details = document.createElement('details');
   details.className = 'studio-disclosure viewer-tests-panel';
   details.innerHTML = `<summary>Private viewer tests (A/B openings)</summary>
     <p class="small">Invite trusted reviewers with one-time links, randomly assigned to Opening A or Opening B. No footage is shared unless you explicitly check consent below.</p>
+    <p class="small muted vt-mode-pill" role="status">Checking remote viewer storage…</p>
     <label class="small">Test title <input class="vt-title-input" maxlength="80" value="Opening comparison"></label>
     <label class="small">Clarity question (optional) <input class="vt-question-input" maxlength="140" value="Did the first 3 seconds make you want to keep watching?"></label>
     <div class="edit-actions">
@@ -180,10 +182,33 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
     renderResults(summary, responses.filter(r => r.clarityNote).map(r => ({variant: r.variant, text: r.clarityNote})));
   }
 
+  let remoteStatusChecked = false;
+  async function checkRemoteStatus() {
+    if (remoteStatusChecked) return;
+    remoteStatusChecked = true;
+    const pill = $('.vt-mode-pill');
+    try {
+      const res = await fetch('/api/viewer-tests', {cache: 'no-store'});
+      const data = await res.json().catch(() => ({}));
+      if (pill) {
+        pill.textContent = data?.configured
+          ? 'Cloud links active: invite URLs work across phones and browsers.'
+          : 'Same-browser blind playback ready now (set CUTLINE_SUPABASE_SERVICE_ROLE_KEY + 002_viewer_tests.sql in Vercel for cross-device links).';
+      }
+    } catch {
+      if (pill) pill.textContent = 'Same-browser blind playback ready.';
+    }
+  }
+
   $('.vt-consent').onchange = updateCreateButton;
   $('.vt-var-a').onchange = updateCreateButton;
   $('.vt-var-b').onchange = updateCreateButton;
-  details.addEventListener('toggle', () => { if (details.open) syncVersionOptions(); });
+  details.addEventListener('toggle', () => {
+    if (details.open) {
+      syncVersionOptions();
+      checkRemoteStatus();
+    }
+  });
 
   $('.vt-create').onclick = async () => {
     if (!$('.vt-consent').checked) return;
@@ -257,6 +282,15 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
         const store = readLocalTests();
         store[testId] = {id: testId, title, question, variantAName: varA.name, variantBName: varB.name, targetInvites, revoked: false, invites};
         writeLocalTests(store);
+        const source = getSourceClip?.();
+        if (source?.file) {
+          await saveLocalViewerClips(testId, {
+            blob: source.file,
+            duration: source.duration || 0,
+            variantA: {cuts: varA.snapshot?.cuts || [], speed: varA.snapshot?.speed || '1'},
+            variantB: {cuts: varB.snapshot?.cuts || [], speed: varB.snapshot?.speed || '1'},
+          });
+        }
         activeTest = {
           mode: 'local',
           id: testId,
@@ -301,6 +335,7 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
       const store = readLocalTests();
       delete store[activeTest.id];
       writeLocalTests(store);
+      await deleteLocalViewerClips(activeTest.id);
     }
     activeTest = null;
     $('.vt-invites').replaceChildren();

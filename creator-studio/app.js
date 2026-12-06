@@ -161,6 +161,46 @@ if (sprintToggle) {
     saveActiveAccountPrefs();
   });
 }
+const focusToggle = $('#focus-mode-toggle');
+function setFocusMode(enabled) {
+  document.body.classList.toggle('focus-mode', enabled);
+  if (focusToggle) {
+    focusToggle.classList.toggle('primary', enabled);
+    focusToggle.setAttribute('aria-pressed', String(enabled));
+    focusToggle.textContent = enabled ? 'Focus view: ON' : 'Focus studio view';
+  }
+  try { localStorage.setItem('cutline-focus-mode', enabled ? '1' : '0'); } catch {}
+}
+if (focusToggle) {
+  try { if (localStorage.getItem('cutline-focus-mode') === '1') setFocusMode(true); } catch {}
+  focusToggle.addEventListener('click', () => setFocusMode(!document.body.classList.contains('focus-mode')));
+}
+document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(p => p.classList.remove('active'));
+    pill.classList.add('active');
+    const step = pill.dataset.flow;
+    if (step === 'analyze') {
+      document.querySelector('[data-stage="timeline"]')?.click();
+      document.getElementById('timeline')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    } else if (step === 'cuts-music') {
+      document.querySelector('[data-stage="timeline"]')?.click();
+      const music = document.querySelector('.editor .music-panel');
+      if (music) music.open = true;
+      (document.querySelector('.editor') || document.getElementById('timeline'))?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    } else if (step === 'viewer-test') {
+      document.querySelector('[data-stage="timeline"]')?.click();
+      const versionsPanel = document.querySelector('.edit-versions > details');
+      const vtPanel = document.querySelector('.viewer-tests-panel');
+      if (versionsPanel) versionsPanel.open = true;
+      if (vtPanel) vtPanel.open = true;
+      (vtPanel || versionsPanel)?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    } else if (step === 'reconcile') {
+      setFocusMode(false);
+      document.getElementById('live-insights')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+  });
+});
 let activeAccountOwner;
 function saveActiveAccountPrefs() {
   if (!activeAccountOwner) return;

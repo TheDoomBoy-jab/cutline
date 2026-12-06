@@ -8,4 +8,19 @@ try{
  const {boot}=await import('./runtime/index.js');const {engine}=await boot('#agent-app',{originUrl:new URL('./',import.meta.url).href,sandboxWorkerUrl:new URL('./runtime/sandbox-worker.js',import.meta.url).href});
  engine.onConsent=async info=>{const payload=validatePeerRequest(info,config);if(!payload){record(info,null,'blocked-invalid-payload');return 'decline'}const decision=await askPeerConsent(info,payload);record(info,payload,decision);return decision};
  status.textContent='Your chosen AI service receives your messages and any review details you share. Your video stays here.';
+ try{
+  const chatCfg=await fetch('/api/vault?action=chat',{cache:'no-store'});
+  if(chatCfg.ok){
+   const info=await chatCfg.json();
+   const badge=document.querySelector('#agent-app .ns-llmbadge');
+   const hasByok=Boolean(engine?.byokKey || engine?.top?.llm?.apiKey);
+   if(info?.configured){
+    if(badge){badge.className='ns-llmbadge real';badge.textContent=`Gemini connected · ${info.model||'gemini-2.5-flash'}`;}
+    status.textContent='Edit assistant connected via Gemini. Messages only share details you approve; your video stays on this device.';
+   }else if(!hasByok){
+    if(badge){badge.className='ns-llmbadge pending';badge.textContent='Connect API key in Chat settings';}
+    status.textContent='Local editing tools are ready. Open Chat settings below to connect an API key (or set GEMINI_API_KEY in Vercel) to enable live Q&A.';
+   }
+  }
+ }catch{}
 }catch(error){status.textContent='Assistant unavailable. Local analysis remains available.';console.error(error)}

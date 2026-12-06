@@ -18,7 +18,12 @@ import {
   freezeReachStudyPlan,
   addReachStudyOutcome,
   evaluateReachStudy,
+  loadReachStudy,
 } from '../creator-studio/reach-study.js';
+import {synthesizeStudioBedFile} from '../creator-studio/studio-music-beds.js';
+import {fastCatalogSearch, isAllowedPreviewUrl} from '../creator-studio/music-catalog.js';
+import musicHandler from '../creator-studio/api/_lib/music.js';
+import vaultHandler from '../creator-studio/api/vault.js';
 
 function memoryStorage() {
   const m = new Map();
@@ -123,4 +128,68 @@ test('reach-study requires consent, abstains under 12 posts, and presets stay de
   assert.equal(full.status, 'calibrated-positive');
   assert.equal(full.empiricalLiftPct, 50);
   assert.ok(wilsonInterval(6, 6).high === 1);
+
+  const dupStorage = memoryStorage();
+  freezeReachStudyPlan({baseline7dReach: 400, targetLiftPct: 25, consented: true}, dupStorage);
+  addReachStudyOutcome({arm: 'usual', reach7d: 450, mediaId: 'ig-123'}, dupStorage);
+  addReachStudyOutcome({arm: 'usual', reach7d: 450, mediaId: 'ig-123'}, dupStorage);
+  assert.equal(loadReachStudy(dupStorage).records.length, 1);
+});
+
+test('studio-music-beds produces playable stereo WAV and serverless music catalog checks preview URLs cleanly', async (t) => {
+  const {file, label} = synthesizeStudioBedFile('lofi-96');
+  assert.match(label, /Warm Lo-Fi Pulse/);
+  assert.equal(file.type, 'audio/wav');
+  const buf = new Uint8Array(await file.arrayBuffer());
+  assert.equal(String.fromCharCode(...buf.slice(0, 4)), 'RIFF');
+  assert.equal(String.fromCharCode(...buf.slice(8, 12)), 'WAVE');
+  assert.ok(buf.byteLength > 44);
+
+  assert.equal(isAllowedPreviewUrl('https://audio-ssl.itunes.apple.com/preview.m4a'), true);
+  assert.equal(isAllowedPreviewUrl('http://127.0.0.1/ssrf.mp3'), false);
+
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (String(url).includes('itunes.apple.com')) {
+      return Response.json({results: [{trackName: 'Pulse', artistName: 'Cutline', trackViewUrl: 'https://music.apple.com/1', previewUrl: 'https://audio-ssl.itunes.apple.com/1.m4a'}]});
+    }
+    return Response.json({data: []});
+  });
+  const tracks = await fastCatalogSearch('pulse');
+  assert.equal(tracks.length, 1);
+  assert.equal(tracks[0].previewOnly, true);
+
+  let statusCode;
+  let payload;
+  await musicHandler({method: 'GET', url: '/api/music', headers: {}}, {
+    writeHead(s) { statusCode = s; },
+    end(b) { payload = JSON.parse(b); },
+  });
+  assert.equal(statusCode, 200);
+  assert.equal(payload.configured, true);
+  assert.equal(payload.fastCatalog, true);
+});
+
+test('vault action=chat GET reports server Gemini availability cleanly without breaking public vault config', async () => {
+  const prev = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  const runGet = async () => {
+    let statusCode, body;
+    await vaultHandler({method: 'GET', url: '/api/vault?action=chat', headers: {}}, {
+      writeHead(s) { statusCode = s; },
+      end(b) { body = JSON.parse(b); },
+    });
+    return {statusCode, body};
+  };
+  try {
+    const off = await runGet();
+    assert.equal(off.statusCode, 200);
+    assert.equal(off.body.configured, false);
+    process.env.GEMINI_API_KEY = 'demo-test-key';
+    const on = await runGet();
+    assert.equal(on.statusCode, 200);
+    assert.equal(on.body.configured, true);
+  } finally {
+    if (prev === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prev;
+  }
 });
