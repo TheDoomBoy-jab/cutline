@@ -26,7 +26,7 @@ export function snapshotSignature(snapshot) {
   return JSON.stringify({...snapshot, musicFile: file ? {name:file.name,size:file.size,lastModified:file.lastModified,type:file.type} : null});
 }
 
-export function setupEditVersions(host, {getKey, capture, apply, ready, message, getAuth = async () => null, applyPreset = null, getSourceClip = null}) {
+export function setupEditVersions(host, {getKey, capture, apply, ready, message, getAuth = async () => null, applyPreset = null, getSourceClip = null, encodeVersionClip = null}) {
   host.innerHTML = `<details class="studio-disclosure"><summary>Saved versions &amp; results</summary>
     <p>Keep different edits of this video on this device. Saving a version includes its captions, framing and music. Reopen the original video to use them later.</p>
     <label>Version name <input class="version-name" maxlength="80" placeholder="Opening with the question"></label>
@@ -62,6 +62,7 @@ export function setupEditVersions(host, {getKey, capture, apply, ready, message,
     },
     getAuth,
     getSourceClip,
+    encodeVersionClip,
     message,
   });
 
@@ -189,7 +190,7 @@ export function setupEditVersions(host, {getKey, capture, apply, ready, message,
       for (const v of versions) {
         if (!v.exports?.length) continue;
         const alreadyLinked = v.outcomes?.some(o => o.mediaId === reel.mediaId);
-        const match = matchPublishedReelToExport(v.exports, {publishedDate: reel.publishedDate, caption: reel.caption});
+        const match = matchPublishedReelToExport(v.exports, {outputHash: reel.outputHash, mediaId: reel.mediaId, caption: reel.caption});
         if (match && !alreadyLinked) {
           const outcome = normalizePlatformOutcome({
             mediaId: reel.mediaId,

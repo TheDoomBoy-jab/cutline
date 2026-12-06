@@ -1,4 +1,4 @@
-import {validateWatchEvent} from './viewer-tests-core.js';
+import {validateWatchEvent, mergeWatchedIntervals, sumWatchedIntervals} from './viewer-tests-core.js';
 import {loadLocalViewerClips} from './viewer-clips-store.js';
 import {retainedSegments, editedTimeFromSource} from './cut-plan.js';
 
@@ -14,11 +14,27 @@ const watchSummary = document.getElementById('vt-watch-summary');
 const questionLabel = document.getElementById('vt-question-label');
 const doneEl = document.getElementById('vt-done');
 
+let watchedIntervals = [];
 let maxWatched = 0;
 let completed = false;
+let lastPlaybackPos = null;
 let localSegments = null;
 let localSpeed = 1;
 let localObjectUrl = null;
+
+function currentEditedTime() {
+  if (localSegments?.length) {
+    return editedTimeFromSource(video.currentTime || 0, localSegments, localSpeed);
+  }
+  return video.currentTime || 0;
+}
+
+function targetDuration() {
+  if (localSegments?.length) {
+    return localSegments.reduce((s, x) => s + (x.end - x.start), 0) / localSpeed;
+  }
+  return Number.isFinite(video.duration) ? video.duration : 0;
+}
 
 function readLocalStore() {
   try { return JSON.parse(localStorage.getItem('cutline-viewer-tests-local-v1') || '{}'); }
@@ -29,6 +45,11 @@ function writeLocalStore(data) {
   localStorage.setItem('cutline-viewer-tests-local-v1', JSON.stringify(data));
 }
 
+video?.addEventListener('play', () => { lastPlaybackPos = currentEditedTime(); });
+video?.addEventListener('playing', () => { lastPlaybackPos = currentEditedTime(); });
+video?.addEventListener('pause', () => { lastPlaybackPos = null; });
+video?.addEventListener('seeking', () => { lastPlaybackPos = null; });
+
 video?.addEventListener('timeupdate', () => {
   if (localSegments?.length) {
     const t = video.currentTime || 0;
@@ -36,34 +57,40 @@ video?.addEventListener('timeupdate', () => {
     if (!seg) {
       const next = localSegments.find(s => s.start > t);
       if (next) {
+        lastPlaybackPos = null;
         video.currentTime = next.start;
       } else {
-        completed = true;
         video.pause();
       }
     }
-    const elapsed = editedTimeFromSource(video.currentTime || 0, localSegments, localSpeed);
-    const totalEdited = localSegments.reduce((s, x) => s + (x.end - x.start), 0) / localSpeed;
-    if (elapsed > maxWatched) maxWatched = elapsed;
-    if (totalEdited > 0 && elapsed >= totalEdited * 0.92) completed = true;
-  } else {
-    if (video.currentTime > maxWatched) maxWatched = video.currentTime;
-    if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration * 0.92) {
-      completed = true;
+  }
+  const pos = currentEditedTime();
+  if (!video.paused && !video.seeking && lastPlaybackPos !== null) {
+    const delta = pos - lastPlaybackPos;
+    if (delta > 0 && delta <= 1.25) {
+      watchedIntervals = mergeWatchedIntervals([...watchedIntervals, [lastPlaybackPos, pos]]);
+      maxWatched = sumWatchedIntervals(watchedIntervals);
     }
+  }
+  if (!video.paused && !video.seeking) {
+    lastPlaybackPos = pos;
+  }
+  const totalDur = targetDuration();
+  if (totalDur > 0 && maxWatched >= totalDur * 0.92) {
+    completed = true;
   }
   const held = maxWatched >= 3;
   watchSummary.textContent = `Watched ${maxWatched.toFixed(1)}s · ${held ? 'Held past 3s' : 'Play at least 3s to measure opening hold'}${completed ? ' · Completed' : ''}`;
 });
 
 video?.addEventListener('ended', () => {
-  completed = true;
-  if (localSegments?.length) {
-    const totalEdited = localSegments.reduce((s, x) => s + (x.end - x.start), 0) / localSpeed;
-    maxWatched = Math.max(maxWatched, totalEdited);
-  } else if (Number.isFinite(video.duration)) {
-    maxWatched = Math.max(maxWatched, video.duration);
+  const pos = targetDuration() || currentEditedTime();
+  if (lastPlaybackPos !== null && pos > lastPlaybackPos && pos - lastPlaybackPos <= 1.5) {
+    watchedIntervals = mergeWatchedIntervals([...watchedIntervals, [lastPlaybackPos, pos]]);
+    maxWatched = sumWatchedIntervals(watchedIntervals);
   }
+  lastPlaybackPos = null;
+  if (pos > 0 && maxWatched >= pos * 0.9) completed = true;
 });
 
 async function init() {
@@ -139,14 +166,18 @@ form?.addEventListener('submit', async e => {
   const submitBtn = document.getElementById('vt-submit');
   submitBtn.disabled = true;
   try {
-    const payload = validateWatchEvent({
+    const totalDuration = targetDuration();
+    const eventMeta = {
       token,
       watchedSeconds: maxWatched,
+      intervals: watchedIntervals,
+      durationSeconds: totalDuration,
       held3s: maxWatched >= 3,
       completed,
       understood: document.getElementById('vt-understood').value,
       clarityNote: document.getElementById('vt-note').value,
-    });
+    };
+    const payload = validateWatchEvent(eventMeta);
     if (localTestId) {
       const store = readLocalStore();
       const test = store[localTestId];
@@ -164,7 +195,7 @@ form?.addEventListener('submit', async e => {
       const res = await fetch('/api/viewer-tests', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({subAction: 'submitVote', ...payload}),
+        body: JSON.stringify({subAction: 'submitVote', ...eventMeta, ...payload}),
       });
       const data = await res.json();
       if (!res.ok) throw Error(data.error || 'Could not submit feedback.');

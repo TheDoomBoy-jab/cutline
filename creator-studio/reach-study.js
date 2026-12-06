@@ -57,6 +57,9 @@ export function freezeReachStudyPlan({baseline7dReach, targetLiftPct = 25, holdo
   if (!Number.isFinite(baseline) || baseline <= 0) throw Error('Enter a valid positive 7-day non-follower baseline reach.');
   if (!Number.isFinite(lift) || lift < 5 || lift > 200) throw Error('Target lift must be between 5% and 200%.');
   const prev = loadReachStudy(storage);
+  if (prev.plan?.consented && prev.records?.length) {
+    throw Error('A frozen plan already has recorded outcomes. Reset the study before changing baseline or target lift.');
+  }
   const plan = {
     baseline7dReach: Math.round(baseline),
     targetLiftPct: Number(lift),
@@ -68,10 +71,26 @@ export function freezeReachStudyPlan({baseline7dReach, targetLiftPct = 25, holdo
   return plan;
 }
 
-export function addReachStudyOutcome({arm, reach7d, topic = '', holdout = false, mediaId = ''}, storage = globalThis.localStorage) {
+export function resetReachStudy(storage = globalThis.localStorage) {
+  storage?.removeItem(STUDY_KEY);
+  return {plan: null, records: []};
+}
+
+export function addReachStudyOutcome({
+  arm,
+  reach7d,
+  topic = '',
+  holdout = false,
+  mediaId = '',
+  windowHours = 168,
+  metricType = 'non-follower-7d',
+  observational = false,
+}, storage = globalThis.localStorage) {
   if (!['cutline', 'usual'].includes(arm)) throw Error('Choose either Cutline or Usual workflow arm.');
   const reach = Number(reach7d);
   if (!Number.isFinite(reach) || reach < 0 || !Number.isInteger(reach)) throw Error('Enter a whole nonnegative 7-day reach count.');
+  const hours = Number(windowHours);
+  if (!Number.isFinite(hours) || hours <= 0) throw Error('Measurement age (hours) must be positive.');
   const state = loadReachStudy(storage);
   if (!state.plan?.consented) throw Error('Freeze your consented evaluation plan first.');
   const cleanMediaId = String(mediaId || '').trim().slice(0, 64);
@@ -83,6 +102,9 @@ export function addReachStudyOutcome({arm, reach7d, topic = '', holdout = false,
     ...(cleanMediaId ? {mediaId: cleanMediaId} : {}),
     arm,
     reach7d: reach,
+    windowHours: hours,
+    metricType: metricType === 'total-reach' ? 'total-reach' : 'non-follower-7d',
+    observational: Boolean(observational),
     topic: String(topic || '').trim().slice(0, 80),
     holdout: Boolean(holdout),
     recordedAt: new Date().toISOString(),
@@ -93,27 +115,36 @@ export function addReachStudyOutcome({arm, reach7d, topic = '', holdout = false,
 }
 
 /**
- * Audits empirical 7-day reach outcomes with strict minimum sample gates (>= 12 real posts)
- * and Wilson uncertainty bounds so Cutline never ships uncalibrated reach claims.
+ * Audits empirical 7-day non-follower reach outcomes with strict pre-registration,
+ * >=168h age gating, holdout separation, >=12 prospective post gates, and Wilson bounds.
  */
 export function evaluateReachStudy(plan, records = []) {
   if (!plan?.consented) {
     return {status: 'unplanned', message: 'Freeze a consented baseline & lift target before logging 7-day outcomes.'};
   }
+  const isCalibrated = r => (r.windowHours ?? 168) >= 168 && (r.metricType ?? 'non-follower-7d') === 'non-follower-7d' && !r.observational;
+  const calibrated = records.filter(isCalibrated);
+  const exploratory = records.filter(r => !isCalibrated(r));
   const threshold = plan.baseline7dReach * (1 + plan.targetLiftPct / 100);
-  const cutlinePosts = records.filter(r => r.arm === 'cutline');
-  const usualPosts = records.filter(r => r.arm === 'usual');
+  const cutlinePosts = calibrated.filter(r => r.arm === 'cutline');
+  const usualPosts = calibrated.filter(r => r.arm === 'usual');
+  const holdoutCutline = cutlinePosts.filter(r => r.holdout);
+  const holdoutUsual = usualPosts.filter(r => r.holdout);
   const hitsCutline = cutlinePosts.filter(r => r.reach7d >= threshold).length;
   const ci = wilsonInterval(hitsCutline, cutlinePosts.length);
 
-  if (records.length < 12 || cutlinePosts.length < 6 || usualPosts.length < 4) {
+  if (calibrated.length < 12 || cutlinePosts.length < 6 || usualPosts.length < 4) {
+    const status = exploratory.length > 0 ? 'exploratory' : 'insufficient';
     return {
-      status: 'insufficient',
-      totalPosts: records.length,
+      status,
+      totalPosts: calibrated.length,
+      exploratoryPosts: exploratory.length,
       cutlinePosts: cutlinePosts.length,
       usualPosts: usualPosts.length,
       ci,
-      message: `Insufficient evidence (${records.length}/12 total posts · ${cutlinePosts.length}/6 Cutline · ${usualPosts.length}/4 Usual). Collect representative outcomes over real posting periods before claiming lift.`,
+      message: exploratory.length > 0
+        ? `Exploratory only (${calibrated.length}/12 calibrated 7d non-follower posts · ${exploratory.length} observational/total-reach post(s) excluded from calibration).`
+        : `Insufficient evidence (${calibrated.length}/12 calibrated 7d non-follower posts · ${cutlinePosts.length}/6 Cutline · ${usualPosts.length}/4 Usual).`,
     };
   }
 
@@ -121,16 +152,23 @@ export function evaluateReachStudy(plan, records = []) {
   const cutMean = mean(cutlinePosts);
   const usualMean = mean(usualPosts);
   const empiricalLiftPct = usualMean > 0 ? ((cutMean - usualMean) / usualMean) * 100 : 0;
+  const hasHoldout = holdoutCutline.length >= 2 && holdoutUsual.length >= 1;
+  const holdoutLiftPct = hasHoldout && mean(holdoutUsual) > 0
+    ? ((mean(holdoutCutline) - mean(holdoutUsual)) / mean(holdoutUsual)) * 100
+    : null;
+  const holdoutPasses = !hasHoldout || holdoutLiftPct >= plan.targetLiftPct * 0.5;
 
   return {
-    status: empiricalLiftPct >= plan.targetLiftPct && (ci.low ?? 0) >= 0.4 ? 'calibrated-positive' : 'mixed',
-    totalPosts: records.length,
+    status: empiricalLiftPct >= plan.targetLiftPct && (ci.low ?? 0) >= 0.4 && holdoutPasses ? 'calibrated-positive' : 'mixed',
+    totalPosts: calibrated.length,
+    exploratoryPosts: exploratory.length,
     cutlinePosts: cutlinePosts.length,
     usualPosts: usualPosts.length,
     cutMean: Math.round(cutMean),
     usualMean: Math.round(usualMean),
     empiricalLiftPct: Number(empiricalLiftPct.toFixed(1)),
+    holdoutLiftPct: holdoutLiftPct !== null ? Number(holdoutLiftPct.toFixed(1)) : null,
     ci,
-    message: `Empirical 7d reach: Cutline avg ${Math.round(cutMean)} vs Usual avg ${Math.round(usualMean)} (${empiricalLiftPct >= 0 ? '+' : ''}${empiricalLiftPct.toFixed(1)}% · ${hitsCutline}/${cutlinePosts.length} beat +${plan.targetLiftPct}% target, 95% CI ${Math.round((ci.low ?? 0) * 100)}%–${Math.round((ci.high ?? 0) * 100)}%).`,
+    message: `Calibrated 7d non-follower reach: Cutline avg ${Math.round(cutMean)} vs Usual avg ${Math.round(usualMean)} (${empiricalLiftPct >= 0 ? '+' : ''}${empiricalLiftPct.toFixed(1)}%${holdoutLiftPct !== null ? ` · holdout ${holdoutLiftPct >= 0 ? '+' : ''}${holdoutLiftPct.toFixed(1)}%` : ''} · ${hitsCutline}/${cutlinePosts.length} beat +${plan.targetLiftPct}%, 95% CI ${Math.round((ci.low ?? 0) * 100)}%–${Math.round((ci.high ?? 0) * 100)}%).`,
   };
 }

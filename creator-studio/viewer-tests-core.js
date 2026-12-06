@@ -36,17 +36,45 @@ export function allocateBalancedVariant(existingVariants = [], rand = Math.rando
   return rand() < 0.5 ? 'A' : 'B';
 }
 
+export function mergeWatchedIntervals(intervals = []) {
+  const valid = intervals
+    .map(iv => [Number(iv?.[0]), Number(iv?.[1])])
+    .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s && e <= 600)
+    .sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [s, e] of valid) {
+    if (!merged.length || s > merged[merged.length - 1][1] + 0.05) {
+      merged.push([Number(s.toFixed(3)), Number(e.toFixed(3))]);
+    } else {
+      merged[merged.length - 1][1] = Number(Math.max(merged[merged.length - 1][1], e).toFixed(3));
+    }
+  }
+  return merged;
+}
+
+export function sumWatchedIntervals(intervals = []) {
+  const merged = mergeWatchedIntervals(intervals);
+  return Number(merged.reduce((sum, [s, e]) => sum + (e - s), 0).toFixed(2));
+}
+
 export function validateWatchEvent(payload) {
   const token = String(payload?.token || '').trim();
   if (!/^[A-Za-z0-9_-]{16,96}$/.test(token)) {
     throw Error('Invalid viewer invite token.');
   }
-  const watchedSeconds = Number(payload?.watchedSeconds);
+  let watchedSeconds = Number(payload?.watchedSeconds);
   if (!Number.isFinite(watchedSeconds) || watchedSeconds < 0 || watchedSeconds > 600) {
     throw Error('Watch duration must be measured from playback.');
   }
+  if (Array.isArray(payload?.intervals)) {
+    const intervalTotal = sumWatchedIntervals(payload.intervals);
+    watchedSeconds = Math.min(watchedSeconds, intervalTotal);
+  }
+  const durationSeconds = Number(payload?.durationSeconds);
   const held3s = Boolean(payload?.held3s) && watchedSeconds >= 3;
-  const completed = Boolean(payload?.completed);
+  const completed = Boolean(payload?.completed) && (
+    !Number.isFinite(durationSeconds) || durationSeconds <= 0 || watchedSeconds >= durationSeconds * 0.9
+  );
   const understood = ['yes', 'unsure', 'no'].includes(payload?.understood) ? payload.understood : null;
   const clarityNote = String(payload?.clarityNote || '').trim().slice(0, 240);
   return {token, watchedSeconds: Number(watchedSeconds.toFixed(2)), held3s, completed, understood, clarityNote};
@@ -75,14 +103,15 @@ export function evaluateViewerTestResults({
   };
   const totalResponses = aList.length + bList.length;
   const minPerArm = 3;
+  const minTotal = targetInvites <= 8 ? targetInvites : Math.max(8, Math.ceil(targetInvites * 0.6));
 
   let status = 'inconclusive';
   let winner = null;
   let headline = 'Inconclusive — 95% confidence intervals overlap.';
 
-  if (aList.length < minPerArm || bList.length < minPerArm || totalResponses < Math.min(8, targetInvites)) {
+  if (aList.length < minPerArm || bList.length < minPerArm || totalResponses < minTotal) {
     status = 'insufficient';
-    headline = `Insufficient sample (${totalResponses}/${targetInvites} responses; need at least ${minPerArm} per version).`;
+    headline = `Insufficient sample (${totalResponses}/${targetInvites} responses; need at least ${minTotal} total and ${minPerArm} per version).`;
   } else if (aHold.low !== null && bHold.high !== null && aHold.low > bHold.high) {
     status = 'leader';
     winner = 'A';

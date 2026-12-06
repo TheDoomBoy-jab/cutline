@@ -1,5 +1,5 @@
 import {createPolicy,commitBatchWithSnapshot,rollbackPolicy,recommend,recommendUCB,parseOutcomes,newInstagramOutcomes,addOutcomes} from './learning-policy.js';
-import {loadReachStudy, freezeReachStudyPlan, addReachStudyOutcome, evaluateReachStudy} from './reach-study.js';
+import {loadReachStudy, freezeReachStudyPlan, resetReachStudy, addReachStudyOutcome, evaluateReachStudy} from './reach-study.js';
 
 export function setupLearning() {
   const section=document.createElement('section');
@@ -134,7 +134,8 @@ export function setupLearning() {
     <label class="small"><input id="rs-consent" type="checkbox"> I consent to freeze this evaluation plan for my own posts (private to this browser)</label>
     <div class="edit-actions">
       <button class="button" id="rs-freeze" type="button">Freeze evaluation plan</button>
-      <button class="button" id="rs-sync-connected" type="button" hidden>Sync connected Reels into study</button>
+      <button class="button" id="rs-reset" type="button">Reset study</button>
+      <button class="button" id="rs-sync-connected" type="button" hidden>Sync connected Reels (exploratory)</button>
     </div>
     <hr>
     <div class="edit-actions">
@@ -176,10 +177,11 @@ export function setupLearning() {
       if (liftInput) liftInput.value = String(plan.targetLiftPct);
       if (consentInput) consentInput.checked = Boolean(plan.consented);
     }
-    const total = records.length;
-    const cutCount = records.filter(r => r.arm === 'cutline').length;
-    const usualCount = records.filter(r => r.arm === 'usual').length;
-    if (progLabel) progLabel.textContent = `${total} / 12 real posts logged (${cutCount} Cutline · ${usualCount} Usual)`;
+    const total = evalResult.totalPosts ?? 0;
+    const cutCount = evalResult.cutlinePosts ?? 0;
+    const usualCount = evalResult.usualPosts ?? 0;
+    const expCount = evalResult.exploratoryPosts ?? 0;
+    if (progLabel) progLabel.textContent = `${total} / 12 calibrated 7d non-follower posts (${cutCount} Cutline · ${usualCount} Usual${expCount ? ` · ${expCount} exploratory` : ''})`;
     if (fill) fill.style.width = `${Math.min(100, Math.round((total / 12) * 100))}%`;
     const statusEl = studySection.querySelector('#rs-status');
     if (statusEl) statusEl.textContent = extra ? `${extra} ${evalResult.message}` : evalResult.message;
@@ -194,22 +196,39 @@ export function setupLearning() {
     }
   };
 
+  studySection.querySelector('#rs-reset').onclick = () => {
+    if (!confirm('Clear the current evaluation plan and logged outcomes to start a fresh study?')) return;
+    resetReachStudy();
+    renderStudy('Started a fresh study.');
+  };
+
   studySection.querySelector('#rs-sync-connected').onclick = () => {
     try {
       const {plan} = loadReachStudy();
       if (!plan?.consented) throw Error('Check consent and freeze your baseline evaluation plan first.');
       let added = 0;
+      let tooYoung = 0;
       for (const reel of latestConnectedReels) {
+        const pubMs = reel.publishedDate ? Date.parse(reel.publishedDate) : NaN;
+        const ageHours = Number.isFinite(pubMs) ? (Date.now() - pubMs) / 3_600_000 : 0;
+        if (!Number.isFinite(ageHours) || ageHours < 168) {
+          tooYoung++;
+          continue;
+        }
         const before = loadReachStudy().records.length;
         addReachStudyOutcome({
           arm: reel.uploadedByCutline ? 'cutline' : 'usual',
           reach7d: Math.round(reel.metrics.media_reach),
+          windowHours: Math.round(ageHours),
+          metricType: 'total-reach',
+          observational: true,
           topic: String(reel.caption || '').slice(0, 60),
           mediaId: String(reel.mediaId || ''),
         });
         if (loadReachStudy().records.length > before) added++;
       }
-      renderStudy(added ? `Synced ${added} real connected Reel(s) into the empirical study.` : 'All connected Reels with measured reach are already synced.');
+      const youngNote = tooYoung ? ` (${tooYoung} under 7 days skipped).` : '.';
+      renderStudy(added ? `Synced ${added} >=7d Reel(s) as exploratory total-reach context${youngNote}` : `No new >=7d Reels ready to sync${youngNote}`);
     } catch (err) { renderStudy(err.message); }
   };
 

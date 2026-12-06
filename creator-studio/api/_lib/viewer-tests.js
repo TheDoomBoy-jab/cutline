@@ -68,6 +68,9 @@ export default async function handleViewerTests(req, res) {
 
       const clipPath = invite.variant === 'B' ? test.clip_b_path : test.clip_a_path;
       const clipUrl = await signClipUrl(cfg, clipPath);
+      if (!clipUrl) {
+        return respond(res, 409, {error: 'Clip for this variant was not uploaded or has been deleted.'});
+      }
       return respond(res, 200, {
         title: test.title,
         question: test.question || '',
@@ -170,10 +173,18 @@ export default async function handleViewerTests(req, res) {
         return d?.url ? cfg.url + '/storage/v1' + d.url : null;
       };
       const [uploadUrlA, uploadUrlB] = await Promise.all([signUpload(clipAPath), signUpload(clipBPath)]);
-      await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?id=eq.${encodeURIComponent(created.id)}`, {
+      if (!uploadUrlA || !uploadUrlB) {
+        await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?id=eq.${encodeURIComponent(created.id)}`, {method: 'DELETE'}).catch(() => {});
+        return respond(res, 502, {error: 'Could not prepare private upload URLs in storage.'});
+      }
+      const patchTest = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?id=eq.${encodeURIComponent(created.id)}`, {
         method: 'PATCH',
         body: {clip_a_path: clipAPath, clip_b_path: clipBPath},
       });
+      if (!patchTest.ok) {
+        await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?id=eq.${encodeURIComponent(created.id)}`, {method: 'DELETE'}).catch(() => {});
+        return respond(res, 502, {error: 'Could not save clip paths for viewer test.'});
+      }
 
       return respond(res, 200, {
         testId: created.id,
@@ -186,9 +197,22 @@ export default async function handleViewerTests(req, res) {
     if (subAction === 'mintInvites') {
       const testId = String(body.testId || '');
       const count = Math.max(1, Math.min(25, Number(body.count) || 4));
-      const checkRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?select=id,owner,revoked&id=eq.${encodeURIComponent(testId)}&owner=eq.${encodeURIComponent(vault.owner)}&limit=1`);
+      const checkRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?select=id,owner,revoked,expires_at,clip_a_path,clip_b_path&id=eq.${encodeURIComponent(testId)}&owner=eq.${encodeURIComponent(vault.owner)}&limit=1`);
       const [owned] = checkRes.ok ? await checkRes.json() : [];
       if (!owned || owned.revoked) return respond(res, 404, {error: 'Active test not found for your account.'});
+      if (new Date(owned.expires_at).getTime() <= Date.now()) return respond(res, 410, {error: 'This viewer test has expired.'});
+
+      // Verify both clips actually exist in Supabase storage before issuing invite links
+      const objectExists = async (path) => {
+        if (!path) return false;
+        const clean = String(path).replace(/^\/+/, '');
+        const infoRes = await sbFetch(cfg, `/storage/v1/object/info/authenticated/${encodeURIComponent(cfg.bucket)}/${clean}`);
+        return infoRes.ok;
+      };
+      const [hasA, hasB] = await Promise.all([objectExists(owned.clip_a_path), objectExists(owned.clip_b_path)]);
+      if (!hasA || !hasB) {
+        return respond(res, 409, {error: 'Both Opening A and Opening B clips must finish uploading before creating invite links.'});
+      }
 
       const existingRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_invites?select=variant&test_id=eq.${encodeURIComponent(testId)}`);
       const existing = existingRes.ok ? (await existingRes.json()).map(r => r.variant) : [];
@@ -242,14 +266,29 @@ export default async function handleViewerTests(req, res) {
         prefer: 'return=representation',
         body: {revoked: true},
       });
-      const updated = delRes.ok ? await delRes.json() : [];
+      if (!delRes.ok) return respond(res, 502, {error: 'Could not revoke this viewer test. Please retry.'});
+      const updated = await delRes.json();
       if (!updated?.length) return respond(res, 404, {error: 'Viewer test not found.'});
       const [row] = updated;
+      const deleteErrors = [];
       for (const path of [row.clip_a_path, row.clip_b_path]) {
         if (!path) continue;
-        await sbFetch(cfg, `/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${String(path).replace(/^\/+/, '')}`, {method: 'DELETE'}).catch(() => {});
+        const clean = String(path).replace(/^\/+/, '');
+        try {
+          const objDel = await sbFetch(cfg, `/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${clean}`, {method: 'DELETE'});
+          if (!objDel.ok && objDel.status !== 404) deleteErrors.push(clean);
+        } catch {
+          deleteErrors.push(clean);
+        }
       }
-      return respond(res, 200, {revoked: true});
+      if (deleteErrors.length) {
+        return respond(res, 502, {
+          error: 'Invite links revoked, but hosted clip deletion failed. Click Close & delete test again to finish cleanup.',
+          revoked: true,
+          retryDelete: true,
+        });
+      }
+      return respond(res, 200, {revoked: true, clipsDeleted: true});
     }
 
     return respond(res, 400, {error: 'Unsupported viewer test action.'});

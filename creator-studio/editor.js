@@ -794,6 +794,7 @@ export function setupEditor(state, video) {
     getKey: draftKey, capture: captureSnapshot, ready: real, message,
     getAuth: () => vault?.auth?.().catch(() => null),
     getSourceClip: () => state.file ? {file: state.file, duration: state.duration} : null,
+    encodeVersionClip: version => encode(false, true, version?.snapshot || null),
     apply: snapshot => { recordHistory('Use saved version'); applyHistorySnapshot(snapshot); },
     applyPreset: preset => {
       recordHistory(`Preset: ${preset.name}`);
@@ -1381,24 +1382,33 @@ export function setupEditor(state, video) {
   $('.cancel').onclick=()=>{generation++;ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;message('Export cancelled.');summary()};
   $('.encode').onclick=()=>encode(false);
   $('.pack').onclick=()=>encode(true);
-  async function encode(pack, returnBytes=false){
+  async function encode(pack, returnBytes=false, overrideSnapshot=null){
     if(!real()||exporting)return;
     if(returnBytes && !state.audio && state.audioStatus==='unverified')throw Error('Audio could not be verified. Export this clip individually.');
-    if(!state.audio&&state.audioStatus!=='no-track'&&!confirm('Audio could not be decoded. Export a silent MP4?'))return;
-    if(cues.some(c=>!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.duration||!c.text.trim())) return message('Give each caption text and a valid start and end time before exporting.');
-    const exportSnapshot = structuredClone(captureSnapshot());
-    const exportVersionId = versionLibrary.matchSnapshot(exportSnapshot), exportSourceKey = draftKey();
+    if(!returnBytes && !state.audio&&state.audioStatus!=='no-track'&&!confirm('Audio could not be decoded. Export a silent MP4?'))return;
+    const exportSnapshot = overrideSnapshot ? structuredClone(overrideSnapshot) : structuredClone(captureSnapshot());
+    const activeCuts = exportSnapshot.cuts || cuts;
+    const activeCues = exportSnapshot.cues || cues;
+    if(activeCues.some(c=>!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.duration||!c.text.trim())) {
+      if (returnBytes) throw Error('Invalid captions in version snapshot.');
+      return message('Give each caption text and a valid start and end time before exporting.');
+    }
+    const exportVersionId = overrideSnapshot ? null : versionLibrary.matchSnapshot(exportSnapshot), exportSourceKey = draftKey();
     const exportAudio = Boolean(state.audio), exportLogo = logo;
     const exportWidth = video.videoWidth, exportHeight = video.videoHeight;
-    const exportMusicDuration = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
-    const ordered=exportSnapshot.cues.sort((a,b)=>a.start-b.start);
-    if(ordered.some((c,i)=>i>0&&ordered[i-1].end>c.start))return message('Adjust overlapping caption times before exporting.');
+    const soundtrack = overrideSnapshot ? (overrideSnapshot.musicFile ?? null) : musicFile;
+    const exportMusicDuration = soundtrack === musicFile ? (musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0)) : 0;
+    const ordered=activeCues.sort((a,b)=>a.start-b.start);
+    if(ordered.some((c,i)=>i>0&&ordered[i-1].end>c.start)) {
+      if (returnBytes) throw Error('Overlapping caption times in version snapshot.');
+      return message('Adjust overlapping caption times before exporting.');
+    }
     if (!returnBytes) $('.save-draft').click();
-    const soundtrack = musicFile;
-    const credit = musicCredit;
-    const copy = [$('.post-copy').value,credit].filter(Boolean).join('\n\n');
-    const color=$('.caption-color').value, burn=$('.burn').checked;
-    stop();const segments=retainedSegments(state.duration,cuts);if(!segments.length)return;
+    const credit = overrideSnapshot ? (exportSnapshot.musicCredit || '') : musicCredit;
+    const copy = [exportSnapshot.postCopy ?? $('.post-copy').value, credit].filter(Boolean).join('\n\n');
+    const color = exportSnapshot.captionColor ?? $('.caption-color').value;
+    const burn = typeof exportSnapshot.burn === 'boolean' ? exportSnapshot.burn : $('.burn').checked;
+    stop();const segments=retainedSegments(state.duration,activeCuts);if(!segments.length)return;
     const file=state.file, originalDuration=state.duration, version=++generation;exporting=true;summary();$('.cancel').disabled=false;
     try {
       message('Loading local video encoder…');
@@ -1485,21 +1495,24 @@ export function setupEditor(state, video) {
       }
       if(version!==generation)return;
       if(returnBytes)return payload;
+      let outputHash = '';
+      try {
+        const hash = await crypto.subtle.digest('SHA-256', data);
+        outputHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+      } catch {}
       document.dispatchEvent(new CustomEvent('cutline-publish-export', {
-        detail: {file:new File([data], 'cutline-edited.mp4', {type:'video/mp4'}), caption:copy},
+        detail: {file:new File([data], 'cutline-edited.mp4', {type:'video/mp4'}), caption:copy, outputHash},
       }));
       const url=URL.createObjectURL(new Blob([payload],{type:pack?'application/zip':'video/mp4'}));const link=document.createElement('a');link.href=url;link.download=pack?'cutline-posting-pack.zip':'cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
       message(soundtrack?'Edited MP4 with background music exported. Review it before publishing.':state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
-      try {
-        const hash = await crypto.subtle.digest('SHA-256', data);
-        const outputHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+      if (outputHash) {
         if (version === generation && state.file === file) {
           await versionLibrary.recordExport(exportVersionId, outputHash, exportSourceKey);
           const edit = normalizePublishedEdit({duration: originalDuration, segments, outputHash});
           if (edit) document.dispatchEvent(new CustomEvent('cutline-edit-exported', {detail: edit}));
         }
-      } catch {
-        if (version === generation) message('MP4 exported. The export receipt was unavailable for tracking.');
+      } else if (version === generation) {
+        message('MP4 exported. The export receipt was unavailable for tracking.');
       }
     } catch(error) {if(returnBytes)throw error;if(version===generation)message('Export failed: '+error.message)}
     finally {if(version===generation){ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true;summary()}}

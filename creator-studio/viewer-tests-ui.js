@@ -242,18 +242,48 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
         });
         if (res.ok) {
           const data = await res.json();
-          if (data.uploadUrlA && data.uploadUrlB && typeof encodeVersionClip === 'function') {
-            $('.vt-status').textContent = 'Uploading private test clips after your approval…';
-            const [bytesA, bytesB] = await Promise.all([encodeVersionClip(varA), encodeVersionClip(varB)]);
-            if (bytesA) await fetch(data.uploadUrlA, {method: 'PUT', headers: {'Content-Type': 'video/mp4'}, body: bytesA});
-            if (bytesB) await fetch(data.uploadUrlB, {method: 'PUT', headers: {'Content-Type': 'video/mp4'}, body: bytesB});
+          if (!data.uploadUrlA || !data.uploadUrlB || typeof encodeVersionClip !== 'function') {
+            await fetch('/api/viewer-tests', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json', Authorization: auth},
+              body: JSON.stringify({subAction: 'revoke', testId: data.testId}),
+            }).catch(() => {});
+            throw Error('Clip encoder or upload URLs are unavailable for remote viewer tests.');
+          }
+          $('.vt-status').textContent = 'Encoding Opening A clip privately before upload…';
+          const bytesA = await encodeVersionClip(varA);
+          $('.vt-status').textContent = 'Encoding Opening B clip privately before upload…';
+          const bytesB = await encodeVersionClip(varB);
+          if (!bytesA?.length || !bytesB?.length) {
+            await fetch('/api/viewer-tests', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json', Authorization: auth},
+              body: JSON.stringify({subAction: 'revoke', testId: data.testId}),
+            }).catch(() => {});
+            throw Error('Could not encode both edit versions for upload.');
+          }
+          $('.vt-status').textContent = 'Uploading both private clips after your approval…';
+          const [upA, upB] = await Promise.all([
+            fetch(data.uploadUrlA, {method: 'PUT', headers: {'Content-Type': 'video/mp4'}, body: bytesA}),
+            fetch(data.uploadUrlB, {method: 'PUT', headers: {'Content-Type': 'video/mp4'}, body: bytesB}),
+          ]);
+          if (!upA.ok || !upB.ok) {
+            await fetch('/api/viewer-tests', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json', Authorization: auth},
+              body: JSON.stringify({subAction: 'revoke', testId: data.testId}),
+            }).catch(() => {});
+            throw Error('Clip upload failed before invites could be issued.');
           }
           const mintRes = await fetch('/api/viewer-tests', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', Authorization: auth},
             body: JSON.stringify({subAction: 'mintInvites', testId: data.testId, count: Math.min(8, targetInvites)}),
           });
-          const mintData = mintRes.ok ? await mintRes.json() : {invites: []};
+          const mintData = await mintRes.json().catch(() => ({}));
+          if (!mintRes.ok) {
+            throw Error(mintData.error || 'Could not issue invite links after upload.');
+          }
           activeTest = {
             mode: 'remote',
             id: data.testId,
@@ -267,6 +297,9 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
             invites: mintData.invites || [],
           };
           createdRemote = true;
+        } else if (res.status !== 503) {
+          const errData = await res.json().catch(() => ({}));
+          throw Error(errData.error || 'Could not create remote viewer test.');
         }
       }
 
@@ -323,13 +356,22 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
     if (!activeTest) return;
     if (!confirm('Close this test and delete/revoke its invite links?')) return;
     if (activeTest.mode === 'remote') {
-      const auth = await getAuth().catch(() => null);
-      if (auth) {
-        await fetch('/api/viewer-tests', {
+      try {
+        const auth = await getAuth();
+        if (!auth) throw Error('Sign in again before revoking a remote viewer test.');
+        const res = await fetch('/api/viewer-tests', {
           method: 'POST',
           headers: {'Content-Type': 'application/json', Authorization: auth},
           body: JSON.stringify({subAction: 'revoke', testId: activeTest.id}),
-        }).catch(() => {});
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          $('.vt-status').textContent = data.error || 'Could not close test on server. Please retry deletion.';
+          return;
+        }
+      } catch (err) {
+        $('.vt-status').textContent = err?.message || 'Could not revoke remote viewer test. Please retry.';
+        return;
       }
     } else {
       const store = readLocalTests();

@@ -323,7 +323,14 @@ publish.addEventListener('submit', async event => {
     selection = undefined;
     pause();
     let savedMessage = '';
-    const uploaded = {...reel,accountId:draft.account,uploadedByCutline:true,source:'windsor'};
+    let exportHash = useExport.checked ? (latestExport?.outputHash || '') : '';
+    if (!exportHash && file && crypto?.subtle) {
+      try {
+        const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        exportHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+      } catch {}
+    }
+    const uploaded = {...reel, accountId:draft.account, uploadedByCutline:true, source:'windsor', ...(exportHash ? {outputHash: exportHash} : {})};
     await remember(uploaded).catch(() => { savedMessage = ' This browser could not save the Reel.'; });
     document.dispatchEvent(new CustomEvent('cutline-reel-published',{detail:uploaded}));
     publishStatus.textContent = 'Published Reel ' + reel.mediaId + '. Tracking insights below.' + savedMessage;
