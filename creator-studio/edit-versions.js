@@ -219,6 +219,26 @@ export function setupEditVersions(host, {getKey, capture, apply, ready, message,
       const version = selected();
       return version && snapshotSignature(version.snapshot) === snapshotSignature(snapshot) ? version.id : null;
     },
+    async saveOpeningPair({nameA, snapshotA, nameB, snapshotB, diffSummary = ''}) {
+      if (!ready()) throw Error('Load and analyze your own video before branching an A/B viewer test.');
+      let opened = false;
+      await action(async key => {
+        const filtered = versions.filter(v => v.name !== nameA && v.name !== nameB);
+        if (filtered.length > 10) throw Error('Delete old versions before branching a new A/B pair (12 max per clip).');
+        const vA = {id: crypto.randomUUID(), name: nameA, createdAt: new Date().toISOString(), snapshot: structuredClone(snapshotA), outcomes: []};
+        const vB = {id: crypto.randomUUID(), name: nameB, createdAt: new Date().toISOString(), snapshot: structuredClone(snapshotB), outcomes: []};
+        await persist([...filtered, vA, vB], key, vB.id);
+        const outer = host.querySelector('details');
+        if (outer) outer.open = true;
+        viewerTestsUI.syncVersionOptions(
+          vA.id,
+          vB.id,
+          `Branched A/B pair (${diffSummary || 'same body cuts, speed, music, and captions'}). Review and check consent below to create invite links.`,
+        );
+        opened = true;
+      });
+      return opened;
+    },
     async recordExport(id, outputHash, key) {
       if (!id || sourceKey !== key || !ready() || getKey() !== key) return;
       await action(async currentKey => {

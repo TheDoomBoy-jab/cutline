@@ -673,10 +673,14 @@ export function setupEditor(state, video) {
       video.currentTime = Math.max(0, Math.min(duration, ((event.clientX - rect.left) / rect.width) * duration));
     };
   }
+  let lastHookVariantsSig = '';
   function renderHookVariants() {
     const host = $('.hook-variants');
-    host.replaceChildren();
     const variants = generateHookVariants(state);
+    const sig = `${real()}:${state.duration || 0}:${variants.map(v => `${v.label}:${v.description}`).join('|')}`;
+    if (sig === lastHookVariantsSig) return;
+    lastHookVariantsSig = sig;
+    host.replaceChildren();
     if (!variants.length) {
       const empty = document.createElement('p');
       empty.className = 'small muted';
@@ -707,7 +711,29 @@ export function setupEditor(state, video) {
         if (real()) preview(`Previewing ${variant.label}`, 0);
         else message(`Applied ${variant.label}. Load a real video to preview playback.`);
       };
-      card.append(title, desc, btn);
+      const branchBtn = document.createElement('button');
+      branchBtn.type = 'button';
+      branchBtn.className = 'button';
+      branchBtn.textContent = 'Branch A/B viewer test';
+      branchBtn.onclick = async () => {
+        if (!real()) { message('Upload and analyze your own video to branch a blind viewer test.'); return; }
+        let nextCuts;
+        try { nextCuts = applyOpeningVariant(cuts, variant, getProtectedRanges()); }
+        catch (error) { message(error.message); return; }
+        const snapA = structuredClone(captureSnapshot());
+        const snapB = structuredClone({...snapA, cuts: nextCuts});
+        await versionLibrary.saveOpeningPair({
+          nameA: 'Opening A (Current)',
+          snapshotA: snapA,
+          nameB: `Opening B (${variant.label})`,
+          snapshotB: snapB,
+          diffSummary: variant.description,
+        }).catch(err => message(err?.message || 'Could not branch A/B opening test.'));
+      };
+      const rowActions = document.createElement('div');
+      rowActions.className = 'edit-actions';
+      rowActions.append(btn, branchBtn);
+      card.append(title, desc, rowActions);
       host.append(card);
     }
   }
@@ -1546,9 +1572,11 @@ export function setupEditor(state, video) {
 
     // 1. Captions generation & appropriateness verification FIRST so spoken speech is protected from auto-cuts
     let verified = null;
+    let captionsSkipped = false;
     if (directives.generateCaptions && real() && state.audioStatus === 'audible' && !cues.length) {
       verified = await runTranscribeAndVerify(true);
-      if (source !== state.file || !verified) return null;
+      if (source !== state.file) return null;
+      if (!verified) captionsSkipped = true;
       revision = editRevision;
     }
     if (directives.generateCaptions && cues.length && !verified) {
@@ -1587,7 +1615,8 @@ export function setupEditor(state, video) {
         })
       : (Array.isArray(directives.cameraAngles) ? directives.cameraAngles.map(a => ({...a})) : []);
     renderCameraAngles();
-    applyCameraPreview();
+    if (cameraAngles.length && $('.camera-panel')) $('.camera-panel').open = true;
+    applyCameraPreview(false);
 
     // 4. Music selection & mix levels
     if ($('.voice-volume') && Number.isFinite(directives.voiceVolume)) {
@@ -1599,11 +1628,18 @@ export function setupEditor(state, video) {
       if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(directives.musicVolume * 100)}%`;
     }
     renderCaptions();
-    previewOverlay();
     render();
+    const firstSeg = retainedSegments(state.duration, cuts)[0];
+    if (firstSeg && (video.currentTime < firstSeg.start || video.ended)) {
+      try { video.currentTime = firstSeg.start; } catch {}
+    }
+    applyCameraPreview(false);
+    previewOverlay();
+    updatePlayerBar();
     if (real()) $('.save-draft')?.click();
 
-    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${cues.length} captions (${verified?.verifiedBy === 'gemini' ? 'Google Gemini' : 'local checks'}).`;
+    const capText = captionsSkipped ? 'captions skipped (check engine)' : `${cues.length} captions`;
+    const statusText = `Auto-edited from stress test: ${appliedCuts} cuts · ${playbackSpeed()}× speed · ${cameraAngles.length} camera angles · ${capText}.`;
     if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
     message(statusText);
 
@@ -1613,6 +1649,7 @@ export function setupEditor(state, video) {
       musicLabel: musicLabel || null,
       cameraAnglesCount: cameraAngles.length,
       captionCount: cues.length,
+      captionsSkipped,
       verifiedBy: verified?.verifiedBy || 'local',
       appropriate: verified?.appropriate !== false,
     };
@@ -1626,6 +1663,7 @@ export function setupEditor(state, video) {
     encodePack:()=>encode(true,true),
     getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)}),
     applyStressTestEdit,
+    previewEditedTimeline:(label)=>preview(label || 'Previewing full edit on Reel.', 0),
     undoLastEdit: performUndo,
     redoLastEdit: performRedo,
     canUndo: () => history.canUndo(),

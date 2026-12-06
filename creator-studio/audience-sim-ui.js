@@ -182,9 +182,28 @@ export function setupAudienceSim(state, editor = null) {
       if (autoStatusEl) autoStatusEl.textContent = `Checking the current edit for quiet pauses…`;
       try {
         const result = await editor.trimQuietPauses(before.editDirectives);
-        if (autoStatusEl) autoStatusEl.textContent = !result ? 'Load and review your own video first.' :
-          result.appliedCuts ? `Trimmed ${result.appliedCuts} quiet pauses. Preview the edit or undo it in one step.` :
-          'No new pauses met the sound, motion and speech checks. Your edit is unchanged.';
+        if (!result) {
+          if (autoStatusEl) autoStatusEl.textContent = 'Load and review your own video first.';
+        } else {
+          const after = runSimulation();
+          if (autoStatusEl) {
+            const msg = result.appliedCuts
+              ? `Trimmed ${result.appliedCuts} quiet pauses · Sim 3s hold: ${before.holdPct}% → ${after.holdPct}%.`
+              : 'No new pauses met the sound, motion and speech checks. Your edit is unchanged.';
+            autoStatusEl.replaceChildren(document.createTextNode(msg + ' '));
+            if (result.appliedCuts) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'button';
+              btn.textContent = 'Preview on Reel →';
+              btn.onclick = () => {
+                document.querySelector('[data-stage="timeline"]')?.click();
+                editor.previewEditedTimeline?.(msg);
+              };
+              autoStatusEl.append(btn);
+            }
+          }
+        }
         if (undoEditBtn) undoEditBtn.disabled = !editor?.canUndo?.();
       } catch (err) {
         if (autoStatusEl) autoStatusEl.textContent = `Auto-edit failed: ${err?.message || 'Unexpected error'}`;
@@ -199,8 +218,29 @@ export function setupAudienceSim(state, editor = null) {
     autoEditBtn.disabled = true;
     autoStatusEl.textContent = 'Preparing captions, pacing, framing and sound…';
     try {
-      const result = await editor.applyStressTestEdit({...runSimulation().editDirectives, generateCaptions:document.getElementById('sim-generate-captions').checked});
-      autoStatusEl.textContent = result ? `Preview your full edit: ${result.appliedCuts} new cuts, ${result.cameraAnglesCount} camera angles and ${result.captionCount} captions.` : 'Load and review your video, then retry if the edit was interrupted.';
+      const before = runSimulation();
+      const result = await editor.applyStressTestEdit({
+        ...before.editDirectives,
+        generateCaptions: Boolean(document.getElementById('sim-generate-captions')?.checked),
+      });
+      if (!result) {
+        autoStatusEl.textContent = 'Load and analyze your own video first (Sample fixture cannot be auto-edited).';
+        return;
+      }
+      const after = runSimulation();
+      const msg = `Full edit applied · Sim 3s hold: ${before.holdPct}% → ${after.holdPct}% · ${result.appliedCuts} cuts · ${result.speed}× · ${result.cameraAnglesCount} camera angles · ${result.captionCount} captions${result.captionsSkipped ? ' (captions skipped)' : ''}.`;
+      autoStatusEl.replaceChildren(document.createTextNode(msg + ' '));
+      const watchBtn = document.createElement('button');
+      watchBtn.type = 'button';
+      watchBtn.className = 'button primary';
+      watchBtn.textContent = 'Watch full edit on Reel →';
+      const jumpAndPreview = () => {
+        document.querySelector('[data-stage="timeline"]')?.click();
+        editor.previewEditedTimeline?.(msg);
+      };
+      watchBtn.onclick = jumpAndPreview;
+      autoStatusEl.append(watchBtn);
+      jumpAndPreview();
     } catch {
       autoStatusEl.textContent = 'The full edit could not finish. Review the timeline before retrying.';
     } finally {

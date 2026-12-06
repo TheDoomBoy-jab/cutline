@@ -386,5 +386,18 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
     updateCreateButton();
   };
 
-  return {syncVersionOptions};
+  return {
+    syncVersionOptions(idA, idB, note) {
+      syncVersionOptions();
+      if (idA && [...$('.vt-var-a').options].some(o => o.value === idA)) $('.vt-var-a').value = idA;
+      if (idB && [...$('.vt-var-b').options].some(o => o.value === idB)) $('.vt-var-b').value = idB;
+      if (idA || idB) {
+        details.open = true;
+        checkRemoteStatus();
+        updateCreateButton();
+      }
+      if (note) $('.vt-status').textContent = note;
+      if (idA || idB) details.scrollIntoView({behavior: 'smooth', block: 'center'});
+    },
+  };
 }

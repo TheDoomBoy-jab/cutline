@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796572374.0665486,
-    "seen": 1796572521.046632,
-    "ast_hash": "a62303e70c98ae41b419e11fc84e64fd",
+    "mtime": 1796573673.5937483,
+    "seen": 1796573691.270209,
+    "ast_hash": "deff0dcfc46ee9a5058b2f54b388372f",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "creator-studio/audience-sim-ui.js": {
-    "mtime": 1796452188.5656219,
-    "seen": 1796549584.5358222,
-    "ast_hash": "4a37045650ae2675d400da9378c0b4ad",
+    "mtime": 1796573661.6048167,
+    "seen": 1796573691.269993,
+    "ast_hash": "805e00b7a7d258dc94bbea5e854bc752",
     "semantic_hash": ""
   },
   "creator-studio/audience-sim.js": {
@@ -1764,9 +1764,9 @@
     "semantic_hash": ""
   },
   "creator-studio/edit-versions.js": {
-    "mtime": 1796572442.131797,
-    "seen": 1796572521.0466309,
-    "ast_hash": "4351fdbaa9800eaf37a4b2387cd83dbd",
+    "mtime": 1796573661.714564,
+    "seen": 1796573691.270208,
+    "ast_hash": "2eddd7404d23fb2b7fa320c7380ed91b",
     "semantic_hash": ""
   },
   "tests/edit-drafts.test.mjs": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "creator-studio/viewer-tests-ui.js": {
-    "mtime": 1796572361.199288,
-    "seen": 1796572521.047745,
-    "ast_hash": "8d770751530074ce210bb2db3f3959db",
+    "mtime": 1796573661.6635303,
+    "seen": 1796573691.2713401,
+    "ast_hash": "ec7a6aa92fc3d7ac1229b046dd5c6ec6",
     "semantic_hash": ""
   },
   "tests/viewer-tests.test.mjs": {
