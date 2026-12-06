@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796468703.4347486,
-    "seen": 1796468748.8556318,
-    "ast_hash": "2b0d8c9f0f913cb2fb65b07748a6b2d6",
+    "mtime": 1796548574.7190473,
+    "seen": 1796548598.628972,
+    "ast_hash": "4e8acb4dce8dc68770859fdd9c2b51b7",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1476,15 +1476,15 @@
     "semantic_hash": ""
   },
   "creator-studio/edit-history.js": {
-    "mtime": 1796467076.952532,
-    "seen": 1796467824.4745789,
-    "ast_hash": "11f63379eee68d7a6e88397b4e5e7ba6",
+    "mtime": 1796547994.8680928,
+    "seen": 1796548521.300566,
+    "ast_hash": "4b1394d236d8dc7c67cac9b89c0a48eb",
     "semantic_hash": ""
   },
   "creator-studio/hook-variants.js": {
-    "mtime": 1796467076.956634,
-    "seen": 1796467824.474584,
-    "ast_hash": "8422b2c2ce899f90e819658af5dc8881",
+    "mtime": 1796547994.8668656,
+    "seen": 1796548521.300673,
+    "ast_hash": "b33f19efa0b5aecf96b3597d931228b2",
     "semantic_hash": ""
   },
   "creator-studio/llm-export.js": {
@@ -1626,9 +1626,9 @@
     "semantic_hash": ""
   },
   "tests/hook-variants.test.mjs": {
-    "mtime": 1796467077.1837003,
-    "seen": 1796467824.474667,
-    "ast_hash": "dd82134985727ce19849eab0e241aa7b",
+    "mtime": 1796547994.8684855,
+    "seen": 1796548521.302977,
+    "ast_hash": "b16feadf6f500248d5457927aa8ef732",
     "semantic_hash": ""
   },
   "tests/instagram-account-folders.test.mjs": {
@@ -1755,6 +1755,30 @@
     "mtime": 1796467076.945928,
     "seen": 1796467824.474698,
     "ast_hash": "20b88dbe778596ceb2667da227b5a4c3",
+    "semantic_hash": ""
+  },
+  "creator-studio/edit-drafts.js": {
+    "mtime": 1796547994.8670135,
+    "seen": 1796548521.300565,
+    "ast_hash": "8817743b40224579084cfcfb9596e940",
+    "semantic_hash": ""
+  },
+  "creator-studio/edit-versions.js": {
+    "mtime": 1796548574.7182868,
+    "seen": 1796548598.62897,
+    "ast_hash": "1bd3876400fb071498aadb89659bd328",
+    "semantic_hash": ""
+  },
+  "tests/edit-drafts.test.mjs": {
+    "mtime": 1796548203.3075812,
+    "seen": 1796548521.302936,
+    "ast_hash": "38f56e2a869e9205073d035aadea0adb",
+    "semantic_hash": ""
+  },
+  "docs/PRODUCT-ROADMAP-STATUS.md": {
+    "mtime": 1796548574.720061,
+    "seen": 1796548598.632032,
+    "ast_hash": "0509d78edfe1c04f7307cd67ca1188cd",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

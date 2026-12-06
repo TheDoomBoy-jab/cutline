@@ -13,6 +13,8 @@ function cloneState(s) {
     musicLabel: s?.musicLabel || '',
     musicCredit: s?.musicCredit || '',
     musicOffset: Number.isFinite(s?.musicOffset) ? s.musicOffset : 0,
+    protectCaptions: s?.protectCaptions !== false,
+    keepPhrases: s?.keepPhrases || '',
   };
 }
 

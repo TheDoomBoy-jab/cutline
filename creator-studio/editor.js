@@ -1,9 +1,10 @@
+import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
 import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
-import {generateHookVariants} from './hook-variants.js';
+import {generateHookVariants, applyOpeningVariant} from './hook-variants.js';
 import {patterns} from './catalog.js';
 import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
 import {waitForMusicSearch, waitForMusicPreparation} from './music-search.js';
@@ -11,6 +12,7 @@ import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
+import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
 import {planSpeakerCameraAngles, sampleCameraTransformAt} from './camera-plan.js';
 import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
 
@@ -19,16 +21,17 @@ export function setupEditor(state, video) {
   root.className = 'editor panel';
   root.innerHTML = `<h2>Review your cuts</h2>
     <div class="risk-heatmap-wrap">
-      <div class="risk-heatmap-head"><strong>Retention-risk heatmap &amp; story beats</strong><span class="small muted">Green: active · Amber: static &gt;2.5s · Red: quiet drop · Click to seek</span></div>
+      <div class="risk-heatmap-head"><strong>Moments to review</strong><span class="small muted">Green: movement · Amber: little movement · Red: quiet audio · Click to review</span></div>
       <div class="risk-heatmap" role="img" aria-label="Retention risk heatmap"></div>
       <div class="beat-snap-bar" aria-label="Story pattern beat timestamps"></div>
       <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>1× (Normal)</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><strong class="edited-duration-badge" aria-live="polite"></strong></div>
     </div>
     <div class="hook-variants-wrap">
-      <div class="edit-actions" style="justify-content:space-between;align-items:center;"><h3>3-second Hook A/B variants</h3><button class="button undo-edit-inline" type="button" disabled>Undo hook</button></div>
+      <div class="edit-actions" style="justify-content:space-between;align-items:center;"><h3>Try a different opening</h3><button class="button undo-edit-inline" type="button" disabled>Undo hook</button></div>
       <p class="small muted">Test different openings on the same body without re-editing from scratch.</p>
       <div class="hook-variants"></div>
     </div>
+    <div class="edit-versions"></div>
     <details class="studio-disclosure"><summary>Explore timing graphs</summary><p>Measured audio energy, sampled frame changes, and cut cadence. Click any graph to seek; shaded band marks the first 3 seconds.</p>
     <div class="telemetry-strip"></div>
     <label>Playhead <input class="scrub" type="range" min="0" step=".05" value="0"><output class="position">0.00s</output></label>
@@ -102,7 +105,7 @@ export function setupEditor(state, video) {
       <label>Caption engine <select class="caption-engine"><option value="meta">Meta multilingual</option><option value="classic">Gemini or lightweight Whisper</option></select></label>
       <div class="edit-actions"><button class="button transcribe">Generate captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Check caption text</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Meta downloads about 313 MB on first use and processes the audio on your device. Captions appear as each section finishes.</p>
       <p class="small caption-verify-status" role="status"></p>
-      <div class="caption-list"></div>
+      <p class="caption-review-summary" role="status"></p><div class="caption-list"></div>
       <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
       <label><input class="burn" type="checkbox" checked> Overlay Cutline captions on the video</label>
       <label>Brand logo <input class="brand-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="button clear-brand">Remove logo</button><button class="button save-brand">Remember this style</button>
@@ -177,6 +180,8 @@ export function setupEditor(state, video) {
       musicLabel,
       musicCredit,
       musicOffset,
+      protectCaptions: $('.protect-captions')?.checked !== false,
+      keepPhrases: $('.keep-phrases')?.value || '',
     };
   }
   function recordHistory(label) {
@@ -187,6 +192,8 @@ export function setupEditor(state, video) {
   function applyHistorySnapshot(snap) {
     if (!snap) return;
     stop();
+    if ($('.protect-captions')) $('.protect-captions').checked = snap.protectCaptions !== false;
+    if ($('.keep-phrases')) $('.keep-phrases').value = snap.keepPhrases || '';
     cuts = snap.cuts.map(c => ({...c}));
     if ($('.speed')) { $('.speed').value = snap.speed; previousSpeed = snap.speed; video.playbackRate = playbackSpeed(); }
     cameraAngles = snap.cameraAngles.map(a => ({...a}));
@@ -436,6 +443,8 @@ export function setupEditor(state, video) {
   };
   function renderCaptions() {
     const list = $('.caption-list');
+    const remaining = cues.filter(c => !c.reviewed).length;
+    $('.caption-review-summary').textContent = remaining ? `${remaining} lines still need your review. Generated captions can mishear words; listen before publishing.` : cues.length ? 'All lines marked reviewed by you.' : 'No captions yet.';
     list.replaceChildren();
     for (const cue of cues) {
       const row = document.createElement('div');
@@ -447,13 +456,24 @@ export function setupEditor(state, video) {
         input.step = '0.01'; input.maxLength = 240; input.value = cue[field];
         let editing = false;
         input.onchange = () => { editing = false; };
-        input.oninput = () => { if (!editing) { recordHistory('Edit caption'); editing = true; } else editRevision++; cue[field] = field === 'text' ? input.value : input.valueAsNumber; };
+        input.oninput = () => { if (!editing) { recordHistory('Edit caption'); editing = true; } else editRevision++; cue[field] = field === 'text' ? input.value : input.valueAsNumber; cue.reviewed = false; row.querySelector('.caption-reviewed').textContent = 'Mark reviewed'; $('.caption-review-summary').textContent = 'Caption changed. Listen and review it again before publishing.'; previewOverlay(); };
         label.append(input); row.append(label);
       }
       const remove = document.createElement('button');
       remove.className = 'button'; remove.textContent = 'Remove caption';
       remove.onclick = () => { recordHistory('Remove caption'); cues = cues.filter(item => item !== cue); renderCaptions(); previewOverlay(); };
-      row.append(remove); list.append(row);
+      const listen = document.createElement('button');
+      listen.className = 'button'; listen.textContent = 'Listen to this line';
+      listen.onclick = async () => {
+        if (!real() || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) || cue.end <= cue.start) return;
+        stop(); video.currentTime = Math.max(0, cue.start - .2);
+        captionReviewEnd = Math.min(state.duration, cue.end + .2);
+        try { await video.play(); } catch { message('Press play to listen to this line.'); }
+      };
+      const reviewed = document.createElement('button');
+      reviewed.className = 'button caption-reviewed'; reviewed.textContent = cue.reviewed ? 'Reviewed ✓' : 'Mark reviewed';
+      reviewed.onclick = () => { recordHistory('Review caption'); cue.reviewed = !cue.reviewed; renderCaptions(); };
+      row.append(listen, reviewed, remove); list.append(row);
     }
   }
   $('.clear-captions').onclick = () => {
@@ -485,23 +505,34 @@ export function setupEditor(state, video) {
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     message('Export the edited MP4 with caption overlay off, then run the JSX in After Effects.');
   };
-  $('.save-draft').onclick = () => {
+  $('.save-draft').onclick = async () => {
+    if (!real()) return;
+    const key = draftKey();
+    const snapshot = captureSnapshot();
     try {
-      localStorage.setItem(draftKey(),JSON.stringify({cuts,cues,copy:$('.post-copy').value,color:$('.caption-color').value,burn:$('.burn').checked}));
-      message('Edit saved. Reopen this source clip to restore it.');
+      await saveEditDraft(key, snapshot);
+      if (real() && draftKey() === key) message('Edit and music saved on this device. Reopen this source clip to restore them.');
     } catch {message('Could not save the edit on this device.');}
   };
-  function restoreDraft() {
+  async function restoreDraft() {
+    if (!real()) return;
+    const key = draftKey();
+    const revision = editRevision;
     try {
-      const draft = JSON.parse(localStorage.getItem(draftKey()));
-      if (!draft) return message('No saved edit for this clip yet.');
-      cuts=draft.cuts; cues=draft.cues; $('.post-copy').value=draft.copy;
-      $('.caption-color').value=draft.color; $('.burn').checked=draft.burn;
-      renderCaptions();render();message('Saved edit restored.');
+      const saved = await loadEditDraft(key);
+      if (!real() || draftKey() !== key || editRevision !== revision) return;
+      const legacy = saved ? null : JSON.parse(localStorage.getItem(key));
+      if (!saved && !legacy) return message('No saved edit for this clip yet.');
+      const snapshot = saved?.snapshot || restoreLegacyDraft(legacy, captureSnapshot());
+      recordHistory('Restore saved edit');
+      applyHistorySnapshot(snapshot);
+      message('Saved edit restored. Undo returns to your previous edit.');
     } catch {message('Could not restore the saved edit.');}
   };
   $('.restore-draft').onclick = restoreDraft;
-  function stop() { previewRequest++; previewing = false; if(previewFrame!==null)cancelAnimationFrame(previewFrame);previewFrame=null;video.pause(); }
+  let captionReviewEnd = null;
+  video.addEventListener('timeupdate', () => { if (captionReviewEnd !== null && video.currentTime >= captionReviewEnd) stop(); });
+  function stop() { captionReviewEnd = null; previewRequest++; previewing = false; if(previewFrame!==null)cancelAnimationFrame(previewFrame);previewFrame=null;video.pause(); }
   function followCuts() {
     if(!previewing)return;
     if(video.paused){stop();return;}
@@ -644,7 +675,7 @@ export function setupEditor(state, video) {
     if (!variants.length) {
       const empty = document.createElement('p');
       empty.className = 'small muted';
-      empty.textContent = 'Analyze a clip over 1.5s to generate 3 opening variants.';
+      empty.textContent = 'No evidence-based opening changes found. Your original opening is still available.';
       host.append(empty);
       return;
     }
@@ -661,9 +692,12 @@ export function setupEditor(state, video) {
       btn.className = 'button';
       btn.textContent = real() ? 'Apply & preview hook' : 'Apply hook plan';
       btn.onclick = () => {
+        let nextCuts;
+        try { nextCuts = applyOpeningVariant(cuts, variant, getProtectedRanges()); }
+        catch (error) { message(error.message); return; }
         recordHistory(variant.label);
         stop();
-        cuts = variant.cuts.map(c => ({...c}));
+        cuts = nextCuts;
         render();
         if (real()) preview(`Previewing ${variant.label}`, 0);
         else message(`Applied ${variant.label}. Load a real video to preview playback.`);
@@ -751,7 +785,12 @@ export function setupEditor(state, video) {
     });
     summary();
   }
+  const versionLibrary = setupEditVersions($('.edit-versions'), {
+    getKey: draftKey, capture: captureSnapshot, ready: real, message,
+    apply: snapshot => { recordHistory('Use saved version'); applyHistorySnapshot(snapshot); },
+  });
   function refresh() {
+    versionLibrary.refresh();
     if (draftFile !== state.file) { stopCaptionWorker?.(); partialCaptions=null; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
@@ -1275,7 +1314,12 @@ export function setupEditor(state, video) {
     if(returnBytes && !state.audio && state.audioStatus==='unverified')throw Error('Audio could not be verified. Export this clip individually.');
     if(!state.audio&&state.audioStatus!=='no-track'&&!confirm('Audio could not be decoded. Export a silent MP4?'))return;
     if(cues.some(c=>!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.duration||!c.text.trim())) return message('Give each caption text and a valid start and end time before exporting.');
-    const ordered=[...cues].sort((a,b)=>a.start-b.start);
+    const exportSnapshot = structuredClone(captureSnapshot());
+    const exportVersionId = versionLibrary.matchSnapshot(exportSnapshot), exportSourceKey = draftKey();
+    const exportAudio = Boolean(state.audio), exportLogo = logo;
+    const exportWidth = video.videoWidth, exportHeight = video.videoHeight;
+    const exportMusicDuration = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
+    const ordered=exportSnapshot.cues.sort((a,b)=>a.start-b.start);
     if(ordered.some((c,i)=>i>0&&ordered[i-1].end>c.start))return message('Adjust overlapping caption times before exporting.');
     if (!returnBytes) $('.save-draft').click();
     const soundtrack = musicFile;
@@ -1298,31 +1342,31 @@ export function setupEditor(state, video) {
         ]);
       } finally {clearTimeout(startupTimer)}
       await encoder.writeFile('input',new Uint8Array(await file.arrayBuffer()));
-      const speed=playbackSpeed();
+      const speed=Number(exportSnapshot.speed);
       const tempo=speed===1?'':`,atempo=${speed}`;
       const audio=segments.map((s,i)=>`[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS${tempo}[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[outa]`;
       const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed});
       const base=['-i','input'];
-      let filter=exportFilter(segments,speed,cameraAngles,{width:video.videoWidth,height:video.videoHeight}), output='outv';
+      let filter=exportFilter(segments,speed,exportSnapshot.cameraAngles,{width:exportWidth,height:exportHeight}), output='outv';
       let nextInputIndex = 1;
       if(burn){
         for(const [i,cue] of subtitles.entries()){
           const name='caption-'+i+'.png';
-          await encoder.writeFile(name,await png(captionImage(cue.text,video.videoWidth,video.videoHeight,color)));
+          await encoder.writeFile(name,await png(captionImage(cue.text,exportWidth,exportHeight,color)));
           base.push('-i',name);
           filter+=';['+output+']['+(nextInputIndex++)+":v]overlay=enable='gte(t,"+cue.start+")*lt(t,"+cue.end+")'[caption"+i+']';
           output='caption'+i;
         }
       }
-      if(logo){
-        const stamp=document.createElement('canvas');stamp.width=Math.max(1,Math.round(video.videoWidth*.15));
-        stamp.height=Math.max(1,Math.round(stamp.width*logo.height/logo.width));
-        stamp.getContext('2d').drawImage(logo,0,0,stamp.width,stamp.height);
+      if(exportLogo){
+        const stamp=document.createElement('canvas');stamp.width=Math.max(1,Math.round(exportWidth*.15));
+        stamp.height=Math.max(1,Math.round(stamp.width*exportLogo.height/exportLogo.width));
+        stamp.getContext('2d').drawImage(exportLogo,0,0,stamp.width,stamp.height);
         await encoder.writeFile('logo.png',await png(stamp));base.push('-i','logo.png');
         filter+=';['+output+']['+(nextInputIndex++)+':v]overlay=x=main_w*0.05:y=main_h*0.05[branded]';output='branded';
       }
-      const voiceVol = Number($('.voice-volume')?.value ?? 1);
-      const musicVol = Number($('.music-volume')?.value ?? 0.35);
+      const voiceVol = Number(exportSnapshot.voiceVolume);
+      const musicVol = Number(exportSnapshot.musicVolume);
       const editedDuration = Math.max(0.1, segments.reduce((sum, s) => sum + s.end - s.start, 0) / speed);
       if (soundtrack) {
         const musicExt = (soundtrack.name.split('.').pop() || 'wav').toLowerCase().replace(/[^a-z0-9]/g, '') || 'wav';
@@ -1330,22 +1374,22 @@ export function setupEditor(state, video) {
         await encoder.writeFile(musicFileName, new Uint8Array(await soundtrack.arrayBuffer()));
         base.push('-i', musicFileName);
         const musicIdx = nextInputIndex++;
-        const musicTrackDur = musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0);
-        if (state.audio && voiceVol > 0) {
+        const musicTrackDur = exportMusicDuration;
+        if (exportAudio && voiceVol > 0) {
           const musicTrim = musicAudioTrimFilter({
             musicIdx,
-            offset: musicOffset,
+            offset: exportSnapshot.musicOffset,
             reelDuration: editedDuration,
             trackDuration: musicTrackDur,
-            volume: musicVol * 1.4,
+            volume: musicVol,
             outputLabel: 'ma',
           });
-          filter += `;${audio};[outa]volume=${(voiceVol * 1.4).toFixed(2)}[va];${musicTrim};[va][ma]amix=inputs=2:duration=first:dropout_transition=2[mixeda]`;
+          filter += `;${audio};[outa]volume=${voiceVol.toFixed(2)}[va];${musicTrim};[va][ma]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[mixeda]`;
           base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         } else {
           const musicTrim = musicAudioTrimFilter({
             musicIdx,
-            offset: musicOffset,
+            offset: exportSnapshot.musicOffset,
             reelDuration: editedDuration,
             trackDuration: musicTrackDur,
             volume: musicVol,
@@ -1355,8 +1399,8 @@ export function setupEditor(state, video) {
           base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         }
       } else {
-        base.push('-filter_complex',filter+(state.audio?';'+audio:''),'-map','['+output+']');
-        if(state.audio)base.push('-map','[outa]','-c:a','aac');
+        base.push('-filter_complex',filter+(exportAudio?';'+audio+`;[outa]volume=${voiceVol}[voiceout]`:''),'-map','['+output+']');
+        if(exportAudio)base.push('-map','[voiceout]','-c:a','aac');
       }
       const result=await encoder.exec([...base,...(credit ? ['-metadata', 'comment=' + credit] : []),'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
       if(result!==0)throw Error('The encoder could not export this file.');
@@ -1378,6 +1422,7 @@ export function setupEditor(state, video) {
         const hash = await crypto.subtle.digest('SHA-256', data);
         const outputHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
         if (version === generation && state.file === file) {
+          await versionLibrary.recordExport(exportVersionId, outputHash, exportSourceKey);
           const edit = normalizePublishedEdit({duration: originalDuration, segments, outputHash});
           if (edit) document.dispatchEvent(new CustomEvent('cutline-edit-exported', {detail: edit}));
         }

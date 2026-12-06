@@ -1,0 +1,131 @@
+import {saveEditDraft, loadEditDraft} from './edit-drafts.js';
+
+export function validateOutcome({reach, plays, saves, shares, hours}) {
+  const values = {reach, plays, saves, shares, hours};
+  for (const [key, value] of Object.entries(values)) {
+    if (!Number.isFinite(value) || value < 0 || (key !== 'hours' && !Number.isInteger(value))) throw Error('Enter whole, nonnegative counts and a valid measurement age.');
+  }
+  if (hours <= 0) throw Error('Measurement age must be greater than zero.');
+  return {...values, source: 'creator-reported', recordedAt: new Date().toISOString()};
+}
+
+export function describeOutcome(outcome) {
+  if (!outcome) return 'No real-world results recorded yet.';
+  const rate = outcome.reach > 0 ? `${((outcome.saves + outcome.shares) / outcome.reach * 100).toFixed(1)} saves + shares per 100 accounts reached` : 'Engagement rate unavailable without reach';
+  return `${outcome.reach} accounts reached · ${outcome.plays} plays after ${outcome.hours} hours. ${rate}. Creator-reported; this does not prove the edit caused the result.`;
+}
+
+export function snapshotSignature(snapshot) {
+  const file = snapshot.musicFile;
+  return JSON.stringify({...snapshot, musicFile: file ? {name:file.name,size:file.size,lastModified:file.lastModified,type:file.type} : null});
+}
+
+export function setupEditVersions(host, {getKey, capture, apply, ready, message}) {
+  host.innerHTML = `<details class="studio-disclosure"><summary>Saved versions &amp; results</summary>
+    <p>Keep different edits of this video on this device. Saving a version includes its captions, framing and music. Reopen the original video to use them later.</p>
+    <label>Version name <input class="version-name" maxlength="80" placeholder="Opening with the question"></label>
+    <button class="button version-save" type="button">Save this version</button>
+    <label>Saved versions <select class="version-list"><option value="">Choose a version</option></select></label>
+    <div class="edit-actions"><button class="button version-load" type="button">Use this version</button><button class="button version-delete" type="button">Delete version</button></div>
+    <p class="version-result" role="status"></p>
+    <details><summary>Record published results</summary><p>Enter the actual results for the selected version. Compare at the same age after posting; topic and audience differences can affect results.</p>
+    <label>Hours since posting <input class="result-hours" type="number" min="0.1" step="0.1" value="24"></label>
+    <label>Accounts reached <input class="result-reach" type="number" min="0" step="1"></label>
+    <label>Plays <input class="result-plays" type="number" min="0" step="1"></label>
+    <label>Saves <input class="result-saves" type="number" min="0" step="1"></label>
+    <label>Shares <input class="result-shares" type="number" min="0" step="1"></label>
+    <button class="button result-save" type="button">Save results</button>
+    <button class="button result-export" type="button">Download experiment history</button></details></details>`;
+  const $ = s => host.querySelector(s);
+  let versions = [], sourceKey = null, busy = false;
+  const selected = () => versions.find(v => v.id === $('.version-list').value);
+  function render(id = '') {
+    const select = $('.version-list');
+    select.replaceChildren(new Option('Choose a version', ''));
+    for (const version of versions) select.add(new Option(version.name, version.id));
+    select.value = id;
+    showResult();
+  }
+  function showResult() {
+    const version = selected();
+    $('.version-result').textContent = version ? describeOutcome(version.outcomes?.at(-1)) : 'Select a saved version to review or record its results.';
+    for (const name of ['reach', 'plays', 'saves', 'shares']) $(`.result-${name}`).value = '';
+  }
+  async function refresh() {
+    const key = ready() ? getKey() : null;
+    sourceKey = key; versions = []; render();
+    if (!key) return;
+    try {
+      const record = await loadEditDraft(`versions:${key}`);
+      if (sourceKey !== key || getKey() !== key) return;
+      versions = record?.snapshot?.versions || []; render();
+    } catch { message('Saved versions are unavailable. Check browser storage permissions.'); }
+  }
+  async function action(work) {
+    if (!ready() || busy) return;
+    if (sourceKey !== getKey()) { await refresh(); return; }
+    busy = true;
+    const key = sourceKey;
+    try { await work(key); }
+    catch (error) { message(error.message || 'Could not save this version.'); }
+    finally { busy = false; }
+  }
+  async function persist(next, key, id) {
+    await saveEditDraft(`versions:${key}`, {versions: next});
+    if (sourceKey !== key || getKey() !== key) return;
+    versions = next; render(id); message('Saved on this device.');
+  }
+  $('.version-save').onclick = () => action(async key => {
+    const name = $('.version-name').value.trim();
+    if (!name) throw Error('Give this version a name first.');
+    if (versions.length >= 12) throw Error('Delete an old version before saving another (12 per video).');
+    const version = {id: crypto.randomUUID(), name, createdAt: new Date().toISOString(), snapshot: structuredClone(capture()), outcomes: []};
+    await persist([...versions, version], key, version.id);
+  });
+  $('.version-load').onclick = () => action(() => {
+    const version = selected();
+    if (!version) throw Error('Choose a saved version first.');
+    apply(structuredClone(version.snapshot)); message(`Using ${version.name}. Undo returns to your previous edit.`);
+  });
+  $('.version-delete').onclick = () => action(async key => {
+    const version = selected();
+    if (!version) throw Error('Choose a saved version first.');
+    if (!confirm(`Delete “${version.name}” and its recorded results from this device?`)) return;
+    await persist(versions.filter(v => v.id !== version.id), key, '');
+  });
+  $('.version-list').onchange = showResult;
+  $('.result-save').onclick = () => action(async key => {
+    const version = selected();
+    if (!version) throw Error('Choose the version you published first.');
+    const values = {};
+    for (const name of ['reach', 'plays', 'saves', 'shares', 'hours']) {
+      const input = $(`.result-${name}`);
+      if (input.value === '') throw Error('Fill in every result; use 0 only for a measured zero.');
+      values[name] = input.valueAsNumber;
+    }
+    const outcome = validateOutcome(values);
+    await persist(versions.map(v => v.id === version.id ? {...v, outcomes: [...v.outcomes, outcome]} : v), key, version.id);
+  });
+  $('.result-export').onclick = () => action(() => {
+    const data = {schema: 'cutline-experiments/v1', sourceKey, versions: versions.map(({snapshot, ...v}) => ({...v, editPlan: {...snapshot, musicFile: undefined}, musicFilename: snapshot.musicFile?.name || null}))};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
+    const link = document.createElement('a'); link.href = url; link.download = 'cutline-experiment-history.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  return {
+    refresh,
+    matchSnapshot(snapshot) {
+      const version = selected();
+      return version && snapshotSignature(version.snapshot) === snapshotSignature(snapshot) ? version.id : null;
+    },
+    async recordExport(id, outputHash, key) {
+      if (!id || sourceKey !== key || !ready() || getKey() !== key) return;
+      await action(async currentKey => {
+        const version = versions.find(v => v.id === id);
+        if (!version) return;
+        const exports = [...(version.exports || []), {outputHash, exportedAt: new Date().toISOString()}];
+        await persist(versions.map(v => v.id === id ? {...v, exports} : v), currentKey, id);
+      });
+    },
+  };
+}

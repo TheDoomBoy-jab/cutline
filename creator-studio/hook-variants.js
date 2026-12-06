@@ -1,3 +1,4 @@
+import {findProtectedOverlap} from './cut-plan.js';
 function roundTime(value) {
   return Math.round(value * 100) / 100;
 }
@@ -10,7 +11,7 @@ export function generateHookVariants({duration = 0, audio = null, frames = null}
   if (!Number.isFinite(duration) || duration <= 1.5) return [];
   const variants = [];
   const silent = Array.isArray(audio?.silent) ? audio.silent : [];
-  const cuts = Array.isArray(frames?.cuts) ? frames.cuts : [];
+  const cuts = Array.isArray(frames?.cuts) ? frames.cuts.map(c => typeof c === 'number' ? c : c?.at) : [];
 
   const openingSilence = silent.find(s => Number.isFinite(s.start) && Number.isFinite(s.end) && s.start <= 0.4 && s.end > 0.25);
   if (openingSilence) {
@@ -36,29 +37,15 @@ export function generateHookVariants({duration = 0, audio = null, frames = null}
     });
   }
 
-  const midSilence = silent.find(s => Number.isFinite(s.start) && Number.isFinite(s.end) && s.start > 3.0 && (s.end - s.start) >= 0.35 && s.end < duration - 0.3);
-  if (openingSilence && midSilence) {
-    const leadEnd = roundTime(Math.min(openingSilence.end, 3.0, duration - 1));
-    const midStart = roundTime(midSilence.start);
-    const midEnd = roundTime(midSilence.end);
-    variants.push({
-      id: 'tight-pace',
-      label: 'Hook C · Tight start + mid-trim',
-      description: `Remove opening quietness and the ${midStart.toFixed(2)}s–${midEnd.toFixed(2)}s pause.`,
-      cuts: [
-        {start: 0, end: leadEnd, enabled: true, reason: 'Tight start'},
-        {start: midStart, end: midEnd, enabled: true, reason: 'Remove mid-clip quiet pause'},
-      ],
-    });
-  } else if (variants.length < 2 && duration > 4.0) {
-    const fallbackEnd = roundTime(Math.min(1.0, duration * 0.12));
-    variants.push({
-      id: 'cold-open-trim',
-      label: 'Hook C · Cold-open 1s trim',
-      description: `Skip the first ${fallbackEnd.toFixed(2)}s lead-in for an immediate cold open.`,
-      cuts: [{start: 0, end: fallbackEnd, enabled: true, reason: 'Cold-open lead-in trim'}],
-    });
-  }
-
   return variants.slice(0, 3);
+}
+
+/** Only replace cuts previously added by this control; preserve manual/body edits. */
+export function applyOpeningVariant(currentCuts, variant, protectedRanges = []) {
+  if (!variant?.cuts?.length) throw Error('No opening change is available.');
+  if (variant.cuts.some(c => findProtectedOverlap(c, protectedRanges))) {
+    throw Error('This opening would remove protected speech. Review your captions and protected phrases first.');
+  }
+  return [...currentCuts.filter(c => !c.openingVariant).map(c => ({...c})),
+    ...variant.cuts.map(c => ({...c, openingVariant: variant.id}))];
 }
