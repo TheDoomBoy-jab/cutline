@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co">
+  <title>Cutline · Invited Viewer Check</title>
+  <link rel="stylesheet" href="garden.css">
+</head>
+<body>
+  <main style="max-width:520px;margin:2rem auto;padding:0 1rem;">
+    <section class="panel">
+      <p class="eyebrow">PRIVATE INVITE PREVIEW</p>
+      <h1 id="vt-title" style="font-size:1.6rem;">Loading viewer invite…</h1>
+      <p id="vt-status" class="small muted" role="status">Checking invite token…</p>
+      <div class="video-wrap" id="vt-video-wrap" hidden>
+        <video id="vt-video" playsinline controls></video>
+      </div>
+      <form id="vt-form" hidden style="margin-top:1rem;">
+        <p id="vt-watch-summary" class="small muted">Watched 0.0s (play at least 3s before submitting).</p>
+        <label id="vt-question-wrap">
+          <span id="vt-question-label">Did the opening make you want to keep watching and understand the point?</span>
+          <select id="vt-understood" name="understood">
+            <option value="yes">Yes — clear and kept my attention</option>
+            <option value="unsure">Somewhat / unsure</option>
+            <option value="no">No — lost interest or unclear</option>
+          </select>
+        </label>
+        <label>Short note for the creator (optional)
+          <textarea id="vt-note" rows="2" maxlength="240" placeholder="What caught your attention or felt confusing?"></textarea>
+        </label>
+        <button id="vt-submit" class="button primary" type="submit">Submit one-time feedback</button>
+      </form>
+      <p id="vt-done" class="small" role="status" hidden></p>
+    </section>
+  </main>
+  <script type="module" src="viewer-test.js"></script>
+</body>
+</html>

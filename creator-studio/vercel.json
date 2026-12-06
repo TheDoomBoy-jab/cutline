@@ -7,6 +7,10 @@
     {
       "source": "/api/music",
       "destination": "/api/vault?action=music"
+    },
+    {
+      "source": "/api/viewer-tests",
+      "destination": "/api/vault?action=viewer-test"
     }
   ],
   "headers": [

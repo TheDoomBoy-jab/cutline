@@ -1,4 +1,7 @@
 import {saveEditDraft, loadEditDraft} from './edit-drafts.js';
+import {setupViewerTestsUI} from './viewer-tests-ui.js';
+import {normalizePlatformOutcome, parseVersionResultsCsv, matchPublishedReelToExport, compareMatchedAgeVersions} from './published-links.js';
+import {loadCreatorPresets, saveCreatorPreset, deleteCreatorPreset} from './reach-study.js';
 
 export function validateOutcome({reach, plays, saves, shares, hours}) {
   const values = {reach, plays, saves, shares, hours};
@@ -11,8 +14,11 @@ export function validateOutcome({reach, plays, saves, shares, hours}) {
 
 export function describeOutcome(outcome) {
   if (!outcome) return 'No real-world results recorded yet.';
-  const rate = outcome.reach > 0 ? `${((outcome.saves + outcome.shares) / outcome.reach * 100).toFixed(1)} saves + shares per 100 accounts reached` : 'Engagement rate unavailable without reach';
-  return `${outcome.reach} accounts reached · ${outcome.plays} plays after ${outcome.hours} hours. ${rate}. Creator-reported; this does not prove the edit caused the result.`;
+  const reachText = outcome.reach === null || outcome.reach === undefined ? 'missing reach' : `${outcome.reach} accounts reached`;
+  const playsText = outcome.plays === null || outcome.plays === undefined ? 'missing plays' : `${outcome.plays} plays`;
+  const hasRates = Number.isFinite(outcome.reach) && outcome.reach > 0 && Number.isFinite(outcome.saves) && Number.isFinite(outcome.shares);
+  const rate = hasRates ? `${((outcome.saves + outcome.shares) / outcome.reach * 100).toFixed(1)} saves + shares per 100 accounts reached` : 'Engagement rate unavailable';
+  return `${reachText} · ${playsText} after ${outcome.hours} hours (${outcome.source || 'recorded'}). ${rate}. Platform differences and audience context can affect results; this does not prove the edit caused the result.`;
 }
 
 export function snapshotSignature(snapshot) {
@@ -20,7 +26,7 @@ export function snapshotSignature(snapshot) {
   return JSON.stringify({...snapshot, musicFile: file ? {name:file.name,size:file.size,lastModified:file.lastModified,type:file.type} : null});
 }
 
-export function setupEditVersions(host, {getKey, capture, apply, ready, message}) {
+export function setupEditVersions(host, {getKey, capture, apply, ready, message, getAuth = async () => null, applyPreset = null}) {
   host.innerHTML = `<details class="studio-disclosure"><summary>Saved versions &amp; results</summary>
     <p>Keep different edits of this video on this device. Saving a version includes its captions, framing and music. Reopen the original video to use them later.</p>
     <label>Version name <input class="version-name" maxlength="80" placeholder="Opening with the question"></label>
@@ -28,23 +34,55 @@ export function setupEditVersions(host, {getKey, capture, apply, ready, message}
     <label>Saved versions <select class="version-list"><option value="">Choose a version</option></select></label>
     <div class="edit-actions"><button class="button version-load" type="button">Use this version</button><button class="button version-delete" type="button">Delete version</button></div>
     <p class="version-result" role="status"></p>
-    <details><summary>Record published results</summary><p>Enter the actual results for the selected version. Compare at the same age after posting; topic and audience differences can affect results.</p>
+    <p class="version-comparison small muted" role="status"></p>
+    <details><summary>Record published results</summary><p>Enter or import the actual results for the selected version. Compare at the same age after posting; topic and audience differences can affect results.</p>
     <label>Hours since posting <input class="result-hours" type="number" min="0.1" step="0.1" value="24"></label>
     <label>Accounts reached <input class="result-reach" type="number" min="0" step="1"></label>
     <label>Plays <input class="result-plays" type="number" min="0" step="1"></label>
-    <label>Saves <input class="result-saves" type="number" min="0" step="1"></label>
+    <label>Saves <input class="result-saves" type="number" step="1"></label>
     <label>Shares <input class="result-shares" type="number" min="0" step="1"></label>
     <button class="button result-save" type="button">Save results</button>
-    <button class="button result-export" type="button">Download experiment history</button></details></details>`;
+    <label class="small">Or import Insights CSV (hours,reach,plays,saves,shares) <input class="result-csv" type="file" accept=".csv,text/csv"></label>
+    <button class="button result-export" type="button">Download experiment history</button></details>
+    <details><summary>Reusable presets (This device only)</summary>
+      <p class="small">Save your pacing, framing, and caption style to reuse on future clips. Cutline never trains on your private edits.</p>
+      <div class="edit-actions"><input class="preset-name" maxlength="60" placeholder="Fast hook + speaker glide"><button class="button preset-save" type="button">Save preset</button></div>
+      <div class="edit-actions"><select class="preset-select"><option value="">Choose preset…</option></select><button class="button preset-apply" type="button">Apply preset</button><button class="button preset-delete" type="button">Delete</button></div>
+    </details></details>`;
   const $ = s => host.querySelector(s);
   let versions = [], sourceKey = null, busy = false;
   const selected = () => versions.find(v => v.id === $('.version-list').value);
+  const viewerTestsUI = setupViewerTestsUI(host.querySelector('details'), {
+    getVersions: () => versions,
+    applyVersion: id => {
+      const v = versions.find(item => item.id === id);
+      if (!v) return message('Save or select that version on this clip first.');
+      apply(structuredClone(v.snapshot));
+      message(`Applied ${v.name}. Undo returns to your previous edit.`);
+    },
+    getAuth,
+    message,
+  });
+
+  function renderPresets(selectedId = '') {
+    const sel = $('.preset-select');
+    if (!sel) return;
+    const presets = loadCreatorPresets();
+    sel.replaceChildren(new Option('Choose preset…', ''));
+    for (const p of presets) sel.add(new Option(`${p.name} (${p.speed}×)`, p.id));
+    if (selectedId && presets.some(p => p.id === selectedId)) sel.value = selectedId;
+  }
+  renderPresets();
+
   function render(id = '') {
     const select = $('.version-list');
     select.replaceChildren(new Option('Choose a version', ''));
     for (const version of versions) select.add(new Option(version.name, version.id));
     select.value = id;
     showResult();
+    const cmp = compareMatchedAgeVersions(versions);
+    if ($('.version-comparison')) $('.version-comparison').textContent = cmp.summary;
+    viewerTestsUI.syncVersionOptions();
   }
   function showResult() {
     const version = selected();
@@ -105,6 +143,67 @@ export function setupEditVersions(host, {getKey, capture, apply, ready, message}
     }
     const outcome = validateOutcome(values);
     await persist(versions.map(v => v.id === version.id ? {...v, outcomes: [...v.outcomes, outcome]} : v), key, version.id);
+  });
+  $('.result-csv')?.addEventListener('change', event => {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    action(async key => {
+      const version = selected();
+      if (!version) throw Error('Choose the version to attach CSV results to first.');
+      const imported = parseVersionResultsCsv(await file.text());
+      await persist(versions.map(v => v.id === version.id ? {...v, outcomes: [...(v.outcomes || []), ...imported]} : v), key, version.id);
+      message(`Imported ${imported.length} result row(s) onto ${version.name}.`);
+    });
+  });
+  $('.preset-save')?.addEventListener('click', () => {
+    try {
+      const snap = capture();
+      const saved = saveCreatorPreset({
+        name: $('.preset-name')?.value || 'Custom Reel preset',
+        speed: snap.speed,
+        captionColor: snap.captionColor,
+        burn: snap.burn,
+        evidenceNote: selected()?.outcomes?.at(-1) ? describeOutcome(selected().outcomes.at(-1)) : '',
+      });
+      renderPresets(saved.id);
+      message(`Saved local preset “${saved.name}”.`);
+    } catch (err) { message(err.message); }
+  });
+  $('.preset-apply')?.addEventListener('click', () => {
+    const preset = loadCreatorPresets().find(p => p.id === $('.preset-select')?.value);
+    if (!preset) return message('Choose a saved preset first.');
+    applyPreset?.(preset);
+  });
+  $('.preset-delete')?.addEventListener('click', () => {
+    const id = $('.preset-select')?.value;
+    if (!id) return;
+    deleteCreatorPreset(id);
+    renderPresets();
+    message('Deleted preset from this device.');
+  });
+  document.addEventListener('cutline-reels-updated', ({detail}) => {
+    if (!ready() || !versions.length || !Array.isArray(detail?.reels)) return;
+    for (const reel of detail.reels) {
+      if (!reel?.uploadedByCutline || !reel?.mediaId) continue;
+      for (const v of versions) {
+        if (!v.exports?.length) continue;
+        const alreadyLinked = v.outcomes?.some(o => o.mediaId === reel.mediaId);
+        const match = matchPublishedReelToExport(v.exports, {publishedDate: reel.publishedDate, caption: reel.caption});
+        if (match && !alreadyLinked) {
+          const outcome = normalizePlatformOutcome({
+            mediaId: reel.mediaId,
+            permalink: reel.permalink,
+            publishedDate: reel.publishedDate,
+            metrics: reel.metrics || {},
+            source: 'instagram-insights',
+          });
+          action(async key => {
+            await persist(versions.map(item => item.id === v.id ? {...item, outcomes: [...(item.outcomes || []), outcome]} : item), key, v.id);
+          });
+          break;
+        }
+      }
+    }
   });
   $('.result-export').onclick = () => action(() => {
     const data = {schema: 'cutline-experiments/v1', sourceKey, versions: versions.map(({snapshot, ...v}) => ({...v, editPlan: {...snapshot, musicFile: undefined}, musicFilename: snapshot.musicFile?.name || null}))};

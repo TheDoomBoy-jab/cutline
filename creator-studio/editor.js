@@ -787,7 +787,17 @@ export function setupEditor(state, video) {
   }
   const versionLibrary = setupEditVersions($('.edit-versions'), {
     getKey: draftKey, capture: captureSnapshot, ready: real, message,
+    getAuth: () => vault?.auth?.().catch(() => null),
     apply: snapshot => { recordHistory('Use saved version'); applyHistorySnapshot(snapshot); },
+    applyPreset: preset => {
+      recordHistory(`Preset: ${preset.name}`);
+      if ($('.speed')) { $('.speed').value = String(preset.speed || '1'); previousSpeed = $('.speed').value; video.playbackRate = playbackSpeed(); }
+      if ($('.caption-color') && preset.captionColor) $('.caption-color').value = preset.captionColor;
+      if ($('.burn')) $('.burn').checked = preset.burn !== false;
+      previewOverlay();
+      summary();
+      message(`Applied preset “${preset.name}”.`);
+    },
   });
   function refresh() {
     versionLibrary.refresh();

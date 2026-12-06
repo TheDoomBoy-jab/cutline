@@ -1,4 +1,5 @@
 import {createPolicy,commitBatchWithSnapshot,rollbackPolicy,recommend,recommendUCB,parseOutcomes,newInstagramOutcomes,addOutcomes} from './learning-policy.js';
+import {loadReachStudy, freezeReachStudyPlan, addReachStudyOutcome, evaluateReachStudy} from './reach-study.js';
 
 export function setupLearning() {
   const section=document.createElement('section');
@@ -116,4 +117,61 @@ export function setupLearning() {
       finish({error: error.message});
     }
   });
+
+  const studySection = document.createElement('section');
+  studySection.className = 'panel';
+  studySection.innerHTML = `<h2>Reach study &amp; empirical calibration</h2>
+    <p>Validate whether Cutline improves 7-day non-follower reach before relying on reach probabilities. Outcomes require real elapsed posting time.</p>
+    <div class="edit-actions">
+      <label class="small">Usual 7-day baseline reach <input id="rs-baseline" type="number" min="1" step="1" placeholder="500"></label>
+      <label class="small">Target lift (%) <input id="rs-lift" type="number" min="5" max="200" step="1" value="25"></label>
+    </div>
+    <label class="small"><input id="rs-consent" type="checkbox"> I consent to freeze this evaluation plan for my own posts (private to this browser)</label>
+    <button class="button" id="rs-freeze" type="button">Freeze evaluation plan</button>
+    <hr>
+    <div class="edit-actions">
+      <label class="small">Workflow arm <select id="rs-arm"><option value="cutline">Cutline</option><option value="usual">Usual workflow</option></select></label>
+      <label class="small">Measured 7-day reach <input id="rs-reach" type="number" min="0" step="1"></label>
+      <button class="button primary" id="rs-log" type="button">Log 7-day outcome</button>
+    </div>
+    <p id="rs-status" class="small muted" role="status"></p>`;
+  document.querySelector('#history').append(studySection);
+
+  function renderStudy(extra = '') {
+    const {plan, records} = loadReachStudy();
+    const evalResult = evaluateReachStudy(plan, records);
+    const baselineInput = studySection.querySelector('#rs-baseline');
+    const liftInput = studySection.querySelector('#rs-lift');
+    const consentInput = studySection.querySelector('#rs-consent');
+    if (plan) {
+      if (baselineInput) baselineInput.value = String(plan.baseline7dReach);
+      if (liftInput) liftInput.value = String(plan.targetLiftPct);
+      if (consentInput) consentInput.checked = Boolean(plan.consented);
+    }
+    const statusEl = studySection.querySelector('#rs-status');
+    if (statusEl) statusEl.textContent = extra ? `${extra} ${evalResult.message}` : evalResult.message;
+  }
+  renderStudy();
+
+  studySection.querySelector('#rs-freeze').onclick = () => {
+    try {
+      freezeReachStudyPlan({
+        baseline7dReach: studySection.querySelector('#rs-baseline').valueAsNumber,
+        targetLiftPct: studySection.querySelector('#rs-lift').valueAsNumber,
+        consented: studySection.querySelector('#rs-consent').checked,
+      });
+      renderStudy('Evaluation plan frozen.');
+    } catch (err) { renderStudy(err.message); }
+  };
+
+  studySection.querySelector('#rs-log').onclick = () => {
+    try {
+      addReachStudyOutcome({
+        arm: studySection.querySelector('#rs-arm').value,
+        reach7d: studySection.querySelector('#rs-reach').valueAsNumber,
+      });
+      studySection.querySelector('#rs-reach').value = '';
+      renderStudy('Recorded real 7-day outcome.');
+    } catch (err) { renderStudy(err.message); }
+  };
 }
