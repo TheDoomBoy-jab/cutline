@@ -196,32 +196,40 @@ export function vertical916Target(size) {
 }
 
 export function exportFilter(segments, speed = 1, cameraAngles = [], size = null) {
-  // One decode and encode pass. Audio is handled separately when present.
   const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
-  const pts = safeSpeed === 1 ? '' : `,setpts=PTS/${safeSpeed}`;
   const target916 = vertical916Target(size);
   const hasAngles = Array.isArray(cameraAngles) && cameraAngles.some(a => a && a.zoom > 1);
-  if (!hasAngles && !target916) {
-    return segments.map(({start,end}, i) =>
-      `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`).join(';') +
-      ';' + segments.map((_,i) => `[v${i}]`).join('') +
-      `concat=n=${segments.length}:v=1:a=0[outv]`;
-  }
-  const pieces = splitSegmentsByAngles(segments, cameraAngles);
-  return pieces.map(({start, end, zoom, panX, panY}, i) => {
-    const z = zoom > 1.0005 ? zoom : 1;
-    const cx = Math.min(0.95, Math.max(0.05, 0.5 + panX));
-    const cy = Math.min(0.95, Math.max(0.05, 0.5 + panY));
-    const cropW = `min(iw,ih*9/16)/${z}`;
-    const cropH = `min(ih,iw*16/9)/${z}`;
-    const scaleExpr = target916
-      ? `scale=${target916.width}:${target916.height}:flags=bicubic`
-      : `scale=ceil(iw*${z}/2)*2:ceil(ih*${z}/2)*2:flags=bicubic`;
-    const angleFilter = `,crop='${cropW}':'${cropH}':(iw-ow)*${cx}:(ih-oh)*${cy},${scaleExpr}`;
-    return `[0:v]trim=start=${start}:end=${end},setpts=PTS-STARTPTS${pts}${angleFilter},pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}]`;
-  }).join(';') +
-    ';' + pieces.map((_, i) => `[v${i}]`).join('') +
-    `concat=n=${pieces.length}:v=1:a=0[outv]`;
+  const pieces = hasAngles ? splitSegmentsByAngles(segments, cameraAngles)
+    : segments.map(s => ({...s, zoom: 1, panX: 0, panY: 0}));
+  // Keep absolute edited timestamps: concatenating tiny camera slices infers a
+  // duration from their last frame and accumulates rounding error against audio.
+  let elapsed = 0;
+  const filters = pieces.map(({start, end, zoom, panX, panY}, i) => {
+    const offset = elapsed - start;
+    elapsed += end - start;
+    let geometry = '';
+    if (hasAngles || target916) {
+      const z = zoom > 1.0005 ? zoom : 1;
+      const cx = Math.min(0.95, Math.max(0.05, 0.5 + panX));
+      const cy = Math.min(0.95, Math.max(0.05, 0.5 + panY));
+      const scale = target916 ? `scale=${target916.width}:${target916.height}:flags=bicubic`
+        : `scale=ceil(iw*${z}/2)*2:ceil(ih*${z}/2)*2:flags=bicubic`;
+      geometry = `,crop='min(iw,ih*9/16)/${z}':'min(ih,iw*16/9)/${z}':(iw-ow)*${cx}:(ih-oh)*${cy},${scale}`;
+    }
+    return `[0:v]trim=start=${start}:end=${end},settb=AVTB,setpts=(PTS+(${offset})/TB)/${safeSpeed}${geometry},pad=ceil(iw/2)*2:ceil(ih/2)*2,setsar=1[v${i}]`;
+  });
+  return filters.join(';') + ';' + pieces.map((_, i) => `[v${i}]`).join('') +
+    `interleave=nb_inputs=${pieces.length}:duration=longest,fps=30:start_time=0[outv]`;
+}
+
+export function exportAudioFilter(segments, speed = 1) {
+  const rate = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
+  const duration = segments.reduce((sum, s) => sum + s.end - s.start, 0) / rate;
+  // Tempo once, after joining source intervals, avoids restarting its window at
+  // each cut. Pad only its short filter tail to the shared exact edit duration.
+  return segments.map((s, i) => `[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS[a${i}]`).join(';') +
+    ';' + segments.map((_, i) => `[a${i}]`).join('') +
+    `concat=n=${segments.length}:v=0:a=1,atempo=${rate},apad,atrim=duration=${duration},asetpts=N/SR/TB[outa]`;
 }
 
 /** Extend the current edit using quiet intervals with sampled visual continuity. */

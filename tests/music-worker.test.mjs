@@ -114,3 +114,9 @@ test('search waits for actual track titles instead of returning early with an em
   await assert.rejects(waitForTrackResults({locator(){return {first(){return {waitFor:async()=>{throw Error('Timeout 1200ms exceeded');}};}};}},1200),
     /did not finish loading track results/);
 });
+
+test('full-song conversion never applies the Reel-length trim', () => {
+  const full=ffmpegArgs('source','output',30,true);
+  assert.ok(!full.includes('-t'));
+  assert.ok(ffmpegArgs('source','output',30).includes('-t'));
+});

@@ -7,7 +7,7 @@ function searchInput(body) {
   const query=String(body?.query || '').trim().replace(/\s+/g,' ');
   const service=String(body?.service || 'soundcloud').toLowerCase();
   if(!query || query.length>100 || !musicServices.has(service)) throw Error('Enter a song or artist and choose a supported music source.');
-  return {query,service};
+  return {query,service,fullTrack:body.fullTrack===true};
 }
 function clipSeconds(value) {
   const seconds=Number(value);
@@ -91,8 +91,9 @@ export default async function handler(req,res) {
 
     if (action === 'search') {
       const input = searchInput(body);
-      const fastPromise = fastCatalogSearch(input.query).then(sanitizeFastTracks).catch(() => []);
+      const fastPromise = input.fullTrack ? Promise.resolve([]) : fastCatalogSearch(input.query).then(sanitizeFastTracks).catch(() => []);
       if (!config) {
+        if(input.fullTrack) return respond(res,503,{error:'Full-song search needs the connected music worker. Upload your audio or choose short previews.'});
         const fastTracks = await fastPromise;
         return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
       }
@@ -111,12 +112,14 @@ export default async function handler(req,res) {
 
         const [fastTracks, jobId] = await Promise.all([fastPromise, workerSearch]);
         // Amazon Music & flaky scrapes fail frequently on Lucida; prefer fast catalog when available or when worker didn't accept cleanly
-        if (input.service === 'amazon' && fastTracks.length) {
+        if (!input.fullTrack && input.service === 'amazon' && fastTracks.length) {
           return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
         }
         if (jobId) return respond(res, 202, {jobId});
+        if(input.fullTrack) throw Error('Full-song search is unavailable. Please retry or upload your audio.');
         return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
-      } catch {
+      } catch(error) {
+        if(input.fullTrack) throw error;
         const fastTracks = await fastPromise;
         return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
       }
@@ -128,7 +131,7 @@ export default async function handler(req,res) {
     if (action==='prepare') {
       if (typeof body?.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) throw Error('Select a track from the search results.');
       path='/prepare';
-      payload={id:body.id,duration:clipSeconds(body.duration)};
+      payload={id:body.id,duration:clipSeconds(body.duration),fullTrack:body.fullTrack===true};
     } else if (action==='status') {
       if (typeof body?.jobId!=='string' || !/^[a-f0-9-]{36}$/.test(body.jobId)) throw Error('Invalid music job.');
       path='/jobs/'+body.jobId;

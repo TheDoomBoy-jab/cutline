@@ -23,7 +23,7 @@ test('exportFilter applies setpts speed scaling only when speed != 1', () => {
   const normal = exportFilter([{start: 0, end: 5}], 1);
   assert.doesNotMatch(normal, /setpts=PTS\//);
   const fast = exportFilter([{start: 0, end: 5}], 1.25);
-  assert.match(fast, /setpts=PTS-STARTPTS,setpts=PTS\/1\.25/);
+  assert.match(fast, /setpts=\(PTS\+\(0\)\/TB\)\/1\.25/);
 });
 
 test('opening changes preserve body cuts and protect speech', () => {

@@ -22,3 +22,16 @@ test('extractTrendingSounds ranks extracted Reel audio by views', () => {
   assert.equal(sounds.length, 2);
   assert.equal(sounds[0].title, 'Track B');
 });
+
+test('song advisor sends video evidence and validates model suggestions', async () => {
+  const {recommendSongs}=await import('../creator-studio/music-advisor.js');
+  let sent;
+  const result=await recommendSongs({context:{transcript:'A quiet walk in the rain',mood:'nostalgic'},frame:'data:image/jpeg;base64,test',fetchImpl:async(url,init)=>{
+    sent=JSON.parse(init.body);return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({summary:'Quiet, reflective clip',songs:[{title:'Example',artist:'Artist',reason:'Gentle backing for the quiet pacing'},{title:42}]})}}]})};
+  }});
+  assert.equal(result.songs.length,1);
+  assert.match(sent.messages[1].content[0].text,/nostalgic/);
+  assert.equal(sent.messages[1].content[1].type,'image_url');
+  await assert.rejects(recommendSongs({fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{content:'not json'}}]})})}),/unreadable/);
+  await assert.rejects(recommendSongs({fetchImpl:async()=>({ok:false,json:async()=>({error:{message:'Unavailable'}})})}),/Unavailable/);
+});

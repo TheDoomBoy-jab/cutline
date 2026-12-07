@@ -131,7 +131,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== 'POST') return respond(res, 405, {error:'Use GET or POST.'}, {Allow:'GET, POST'});
   let body;
-  try { body = await readJsonBody(req); }
+  try { body = await readJsonBody(req, action === 'chat' ? 262144 : 16384); }
   catch { return respond(res, 400, {error:'Invalid vault request.'}); }
   if (action === 'chat') return handleChat(req, res, body);
   if (action === 'transcribe') return handleTranscribe(req, res, body);

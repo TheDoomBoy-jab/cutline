@@ -1,12 +1,12 @@
 import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
-import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
+import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, exportAudioFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants, applyOpeningVariant} from './hook-variants.js';
 import {patterns} from './catalog.js';
-import {buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
+import {recommendSongs, buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
 import {waitForMusicSearch, waitForMusicPreparation} from './music-search.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
@@ -56,7 +56,12 @@ export function setupEditor(state, video) {
     <details class="studio-disclosure music-panel"><summary>Background music</summary>
       <div class="lucida-reference">
         <h3>Find music for your Reel</h3>
-        <p class="small">Find a track and preview it with your Reel. Quick results may be short excerpts; add your own audio file for a full song.</p>
+        <p class="small">Find a track and preview it with your Reel. Choose full songs to select any section. Short previews are a separate option. Availability depends on the source.</p>
+        <label>What should it feel like? <input class="music-mood" maxlength="160" placeholder="Optional: nostalgic, playful, tense…"></label>
+        <button class="button music-recommend" type="button">Suggest songs for my video</button>
+        <p class="small">Uses your captions, pacing and one preview frame with Cutline’s AI. Suggestions are checked in the music source when you search.</p>
+        <div class="music-recommendations" aria-live="polite"></div>
+        <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (faster)</option></select></label>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
           <label>Music source <select class="lucida-service"><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="deezer">Deezer</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
           <button class="button primary lucida-search" type="button">Find tracks</button></div>
@@ -1195,6 +1200,22 @@ export function setupEditor(state, video) {
     return true;
   }
 
+  $('.music-recommend').onclick=async()=>{
+    const button=$('.music-recommend'), host=$('.music-recommendations');
+    if(!real()){host.textContent='Upload a video first so recommendations fit your clip.';return;}
+    const source=state.file; button.disabled=true;host.textContent='Finding music that fits your video…';
+    try {
+      let frame;
+      if(video.readyState>=2){const canvas=document.createElement('canvas');canvas.width=384;canvas.height=Math.max(1,Math.round(384*video.videoHeight/video.videoWidth));canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);frame=canvas.toDataURL('image/jpeg',.5);if(frame.length>120000)frame=undefined;}
+      const result=await recommendSongs({context:{topic:document.getElementById('niche')?.value,goal:document.getElementById('goal')?.value,mood:$('.music-mood').value,
+        transcript:cues.map(c=>c.text).join(' ').slice(0,6000),transcriptMayContainErrors:true,telemetry:summarizeTelemetry(state),duration:state.duration,audioStatus:state.audioStatus},frame,signal:AbortSignal.timeout(30000)});
+      if(state.file!==source){host.textContent='Your video changed. Request fresh suggestions.';return;}
+      host.replaceChildren();const summary=document.createElement('p');summary.textContent=result.summary;host.append(summary);
+      for(const song of result.songs){const row=document.createElement('div');row.className='lucida-track';const text=document.createElement('p');text.textContent=`${song.title} — ${song.artist}. ${song.reason}`;
+        const search=document.createElement('button');search.type='button';search.className='button';search.textContent='Find this song';search.onclick=()=>{$('.lucida-query').value=`${song.title} ${song.artist}`.slice(0,100);$('.lucida-search').click();};row.append(text,search);host.append(row);}
+    }catch(error){host.textContent=error.message || 'Could not suggest songs. Try again.';}finally{button.disabled=false;}
+  };
+
   $('.lucida-search')?.addEventListener('click', async () => {
     const status=$('.lucida-status');
     const results=$('.lucida-results');
@@ -1208,6 +1229,7 @@ export function setupEditor(state, video) {
     const brief=buildMusicBrief({niche:document.getElementById('niche')?.value || '',
       goal:document.getElementById('goal')?.value || '',cutsPer10Seconds:telemetry?.cutsPer10Seconds ?? null,
       audioStatus:state.audioStatus || 'unknown',duration:state.duration});
+    const fullTrack=$('.music-length').value==='full';
     const query=$('.lucida-query').value.trim() || brief.searchTopic;
     $('.lucida-query').value=query;
     button.disabled=true;
@@ -1215,7 +1237,7 @@ export function setupEditor(state, video) {
     try {
       const auth=await vault.auth();
       const response=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-        body:JSON.stringify({action:'search',query,service:$('.lucida-service').value}),signal:AbortSignal.timeout(35000)});
+        body:JSON.stringify({action:'search',query,service:$('.lucida-service').value,fullTrack}),signal:AbortSignal.timeout(35000)});
       let data=await response.json();
       if(!response.ok) throw Error(data.error || 'Music search is unavailable.');
       if(data.jobId) data=await waitForMusicSearch({jobId:data.jobId,auth,onProgress:elapsed=>{
@@ -1225,34 +1247,37 @@ export function setupEditor(state, video) {
       for(const track of data.tracks || []) {
         const row=document.createElement('div');row.className='lucida-track';
         const name=document.createElement('span');name.textContent=(track.artist?`${track.title} · ${track.artist}`:track.title)+(track.previewOnly?' · short preview':'');
-        const use=document.createElement('button');use.type='button';use.className='button';use.textContent='Use track';
+        const use=document.createElement('button');use.type='button';use.className='button';use.textContent=track.previewOnly?'Use short preview':'Use song';
         use.onclick=async()=>{
           if(!$('.music-rights').checked){status.textContent='Confirm your rights to use this recording before adding it.';return;}
           use.disabled=true;status.textContent=`Preparing “${track.title}” for this Reel…`;
           try {
             const auth=await vault.auth();
+            if(fullTrack && track.previewOnly) throw Error('Only a short preview is available. Choose another source or upload the full song.');
             if (track.previewUrl) {
               await streamPreviewTrack(track, auth);
               status.textContent = 'Short preview added. Choose a song section above, preview your Reel, or upload your full audio file.';
               return;
             }
             const prepared=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-              body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration}),signal:AbortSignal.timeout(20000)});
+              body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration,fullTrack}),signal:AbortSignal.timeout(20000)});
             const job=await prepared.json();
             if(!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
             const info=await waitForMusicPreparation({jobId:job.jobId,auth,onProgress:elapsed=>{
-              if(elapsed>=12000) status.textContent=`Still preparing “${track.title}” — switching to fast catalog if Lucida stalls…`;
+              if(elapsed>=12000) status.textContent=`Still preparing “${track.title}” — waiting for the selected source…`;
             }});
+            if(fullTrack && info.previewOnly) throw Error('The source returned a short preview instead of the full song. It has not been added.');
             const audio=await fetch(info.downloadUrl,{cache:'no-store',signal:AbortSignal.timeout(30000)});
             if(!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again or upload an MP3/WAV below.');
             const blob=await audio.blob();
-            if(!blob.size || blob.size>5_000_000) throw Error('Prepared audio was too large.');
+            if(!blob.size || blob.size>(fullTrack?25_000_000:5_000_000)) throw Error('Prepared audio was too large.');
             const file=new File([blob],`${(info.title || 'cutline-music').replace(/[^a-z0-9 -]/gi,'').slice(0,80)}.mp3`,{type:'audio/mpeg'});
             setMusicFile(file,(info.artist?`${info.title} · ${info.artist}`:info.title)+(info.previewOnly?' · short preview':''));
             status.textContent=info.previewOnly
               ? 'Short preview added. Preview the Reel and choose a section within this excerpt, or upload your full audio file.'
               : 'Track added. Preview the Reel, choose a section, adjust volumes, then export.';
           } catch(error) {
+            if(fullTrack){status.textContent=error.message || 'Full song unavailable. Try another source or upload your audio.';return;}
             try {
               const auth = await vault.auth();
               const fbRes = await fetch('/api/music', {
@@ -1452,8 +1477,7 @@ export function setupEditor(state, video) {
       } finally {clearTimeout(startupTimer)}
       await encoder.writeFile('input',new Uint8Array(await file.arrayBuffer()));
       const speed=Number(exportSnapshot.speed);
-      const tempo=speed===1?'':`,atempo=${speed}`;
-      const audio=segments.map((s,i)=>`[0:a]atrim=start=${s.start}:end=${s.end},asetpts=PTS-STARTPTS${tempo}[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[outa]`;
+      const audio=exportAudioFilter(segments,speed);
       const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed});
       const base=['-i','input'];
       let filter=exportFilter(segments,speed,exportSnapshot.cameraAngles,{width:exportWidth,height:exportHeight}), output='outv';
@@ -1511,7 +1535,7 @@ export function setupEditor(state, video) {
         base.push('-filter_complex',filter+(exportAudio?';'+audio+`;[outa]volume=${voiceVol}[voiceout]`:''),'-map','['+output+']');
         if(exportAudio)base.push('-map','[voiceout]','-c:a','aac');
       }
-      const result=await encoder.exec([...base,...(credit ? ['-metadata', 'comment=' + credit] : []),'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
+      const result=await encoder.exec([...base,...(credit ? ['-metadata', 'comment=' + credit] : []),'-t',String(editedDuration),'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);
       if(result!==0)throw Error('The encoder could not export this file.');
       const data=await encoder.readFile('output.mp4');if(version!==generation)return;
       let payload=data;

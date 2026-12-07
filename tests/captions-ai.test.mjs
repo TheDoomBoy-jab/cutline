@@ -115,7 +115,7 @@ test('exportFilter with cameraAngles splits segments and applies crop+scale zoom
   const filter = exportFilter(segments, 1, angles, {width: 1080, height: 1920});
   assert.match(filter, /crop='min\(iw,ih\*9\/16\)\/1\.12':'min\(ih,iw\*16\/9\)\/1\.12'/);
   assert.match(filter, /scale=1080:1920/);
-  assert.match(filter, new RegExp(`concat=n=${pieces.length}:v=1:a=0\\[outv\\]`));
+  assert.match(filter, new RegExp(`interleave=nb_inputs=${pieces.length}:duration=longest,fps=30:start_time=0\\[outv\\]`));
 });
 
 test('digital silence skips the transcription service', async () => {

@@ -70,7 +70,7 @@ async function downloadPreviewToFile(previewUrl, destPath) {
 async function search(input) {
   const {query} = searchInput(input);
   const targetUrl = searchUrl(input);
-  const fastPromise = fastCatalogSearch(query).catch(() => []);
+  const fastPromise = input.fullTrack ? Promise.resolve([]) : fastCatalogSearch(query).catch(() => []);
   const lucidaPromise = withPage(async page => {
     await page.goto(targetUrl,{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
     await waitForLucida(page,browserConfig.mode);
@@ -98,9 +98,9 @@ async function search(input) {
   for (const track of tracks) found.set(track.id,{...track,expires:Date.now()+clipLifetimeMs});
   return {tracks:tracks.map(({id,title,artist,previewUrl})=>({id,title,artist,previewOnly:Boolean(previewUrl)}))};
 }
-function transcode(input,output,duration) {
+function transcode(input,output,duration,fullTrack=false) {
   return new Promise((resolve,reject)=>{
-    const proc=spawn('ffmpeg',ffmpegArgs(input,output,duration),{stdio:['ignore','ignore','pipe']});
+    const proc=spawn('ffmpeg',ffmpegArgs(input,output,duration,fullTrack),{stdio:['ignore','ignore','pipe']});
     let error='';
     proc.stderr.on('data',chunk=>{error=(error+chunk).slice(-1000);});
     const timer=setTimeout(()=>proc.kill('SIGKILL'),45000);
@@ -111,6 +111,7 @@ function transcode(input,output,duration) {
 async function prepare(input) {
   const item=found.get(String(input?.id || ''));
   if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
+  if(input.fullTrack && item.previewUrl) throw Error("This source only provides a preview. Search full songs or upload your audio.");
   const requestedDuration=clipSeconds(input.duration);
   const duration=Math.min(180, Math.max(requestedDuration + 30, 60));
   const dir=await mkdtemp(join(temp,'clip-'));
@@ -136,10 +137,10 @@ async function prepare(input) {
             } catch {}
           };
           page.on('response', onResponse);
-          const download=page.waitForEvent('download',{timeout:12000});
+          const download=page.waitForEvent('download',{timeout:input.fullTrack?60000:12000}).catch(()=>null);
           await page.getByRole('button',{name:/download track/i}).click({timeout:10000});
           let transfer;
-          try { transfer=await download; }
+          try { transfer=await download;if(!transfer)throw Error('Timeout waiting for download'); }
           catch (error) {
             if (capturedAudio) {
               await writeFile(original, capturedAudio);
@@ -154,6 +155,7 @@ async function prepare(input) {
           catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
         });
       } catch (lucidaErr) {
+        if(input.fullTrack) throw lucidaErr;
         const fallbackPreview = await findFastPreviewUrl(item.title, item.artist).catch(() => null);
         if (!fallbackPreview) throw lucidaErr;
         await downloadPreviewToFile(fallbackPreview, original);
@@ -162,9 +164,9 @@ async function prepare(input) {
     }
     if ((await stat(original)).size>100_000_000) throw Error('Source track is too large.');
     const output=join(dir,'music.mp3');
-    await transcode(original,output,duration);
+    await transcode(original,output,duration,input.fullTrack===true);
     const size=(await stat(output)).size;
-    if (!size || size>5_000_000) throw Error('Converted track is too large.');
+    if (!size || size>(input.fullTrack?25_000_000:5_000_000)) throw Error('Converted track is too large.');
     await rm(original,{force:true});
     const ticket=newTicket();
     clips.set(ticket,{file:output,dir,expires:Date.now()+clipLifetimeMs});
