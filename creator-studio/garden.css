@@ -98,7 +98,7 @@ main { border-inline: 0; }
 .studio-disclosure > summary { padding:.7rem .2rem; cursor:pointer; font-weight:700; }
 .studio-disclosure > summary:focus-visible { outline-offset:0; }
 #timeline > .grid { grid-template-columns:minmax(0,1fr); }
-#timeline > .grid[hidden], #timeline > [hidden], .studio-cursor[hidden] { display:none; }
+#timeline > .grid[hidden], #timeline > [hidden], .studio-cursor[hidden], .lucida-cancel[hidden] { display:none; }
 #timeline .verdict-panel { background:#e1efd9; border-color:#42675a; }
 #timeline .verdict-panel h2 { font-family:Georgia,serif; font-style:italic; }
 #studio-name { overflow-wrap:anywhere; }

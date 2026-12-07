@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs, fastCatalogSearch, fastDeezerFullSearch, isAllowedPreviewUrl, resolvePrepareItem} from '../music-worker/lib.mjs';
 import {browserMode, brightDataEndpoint, waitForTrackResults} from '../music-worker/browser.mjs';
-import {readyMusicStatus, readySearchStatus} from '../creator-studio/api/_lib/music.js';
+import {readyMusicStatus, readySearchStatus, fetchWorker} from '../creator-studio/api/_lib/music.js';
 import {fastDeezerFullSearch as studioDeezerFullSearch} from '../creator-studio/music-catalog.js';
 import {createWorkQueue} from '../music-worker/queue.mjs';
 
@@ -172,4 +172,26 @@ test('studio fastDeezerFullSearch preserves canonical full-track URLs for Vercel
   assert.equal(tracks.length, 1);
   assert.equal(tracks[0].previewOnly, false);
   assert.equal(tracks[0].url, 'https://www.deezer.com/track/3135556');
+});
+
+test('fetchWorker retries idempotent GET status polls once and marks network errors as 502', async () => {
+  let calls = 0;
+  const recovered = await fetchWorker({url: 'https://worker.test', token: 'x'.repeat(32)}, '/jobs/1', {
+    method: 'GET',
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) throw TypeError('fetch failed');
+      return {ok: true, json: async () => ({state: 'preparing'})};
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(recovered.result.state, 'preparing');
+
+  await assert.rejects(
+    () => fetchWorker({url: 'https://worker.test', token: 'x'.repeat(32)}, '/jobs/1', {
+      method: 'GET',
+      fetchImpl: async () => { throw TypeError('fetch failed'); },
+    }),
+    err => err.status === 502 && /connection hiccup/i.test(err.message),
+  );
 });

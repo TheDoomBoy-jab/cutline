@@ -1370,7 +1370,7 @@ export function setupEditor(state, video) {
               jobId: job.jobId,
               auth,
               signal: prepController.signal,
-              intervalMs: 900,
+              intervalMs: fullTrack ? 1400 : 900,
               timeoutMs: fullTrack ? 90000 : 45000,
               onProgress: elapsed => {
                 if (prepSeq !== searchSeq || prepController.signal.aborted) return;

@@ -83,6 +83,29 @@ async function probeWorker(config) {
   }
 }
 
+export async function fetchWorker(config, path, {method = 'GET', body, timeoutMs = 10000, fetchImpl = globalThis.fetch} = {}) {
+  const attempts = method === 'GET' ? 2 : 1;
+  let lastError;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const upstream = await fetchImpl(config.url + path, {
+        method,
+        headers: {Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json'},
+        body: method === 'POST' ? JSON.stringify(body) : undefined,
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const result = await upstream.json().catch(() => ({}));
+      return {upstream, result};
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  const err = Error(lastError?.name === 'TimeoutError' ? 'Music worker request timed out.' : 'Music worker connection hiccup. Retrying…');
+  err.status = 502;
+  throw err;
+}
+
 export default async function handler(req,res) {
   const config=workerConfig();
   if (req.method==='GET') {
@@ -189,11 +212,7 @@ export default async function handler(req,res) {
       path='/jobs/'+body.jobId;
       method='GET';
     } else throw Error('Choose search, prepare, status, cancel, stream, or fastFallback.');
-    const upstream=await fetch(config.url+path,{
-      method,headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},
-      body:method==='POST'?JSON.stringify(payload):undefined,redirect:'error',signal:AbortSignal.timeout(10000),
-    });
-    const result=await upstream.json();
+    const {upstream, result} = await fetchWorker(config, path, {method, body: payload, timeoutMs: 12000});
     if (!upstream.ok) {
       const workerErr = result?.error || 'Music worker unavailable.';
       if (action === 'prepare' && payload.url && /search for the track again/i.test(workerErr)) {
@@ -212,6 +231,6 @@ export default async function handler(req,res) {
     return respond(res,200,readyMusicStatus(result,config.url));
   } catch(error) {
     if (error instanceof VaultError) return respond(res,error.status,{error:error.message});
-    return respond(res,400,{error:error?.message || 'Could not prepare music.'});
+    return respond(res,error?.status || 400,{error:error?.message || 'Could not prepare music.'});
   }
 }
