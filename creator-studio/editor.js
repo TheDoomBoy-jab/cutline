@@ -16,7 +16,7 @@ import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
-import {planSpeakerCameraAngles, sampleCameraTransformAt} from './camera-plan.js';
+import {planSpeakerCameraAngles, recommendCameraAnglesWithLlm, sampleCameraTransformAt} from './camera-plan.js';
 import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
 import {STUDIO_MUSIC_BEDS, synthesizeStudioBedFile} from './studio-music-beds.js';
 
@@ -62,7 +62,7 @@ export function setupEditor(state, video) {
         <p class="small">Find a track and preview it with your Reel. Choose full songs to select any section. Short previews are a separate option. Availability depends on the source.</p>
         <label>What should it feel like? <input class="music-mood" maxlength="160" placeholder="Optional: nostalgic, playful, tense…"></label>
         <button class="button music-recommend" type="button">Suggest songs for my video</button>
-        <p class="small">Uses your captions, pacing and one preview frame with the AI provider saved in your settings (a vision-capable model is needed). Suggestions are checked in the music source when you search.</p>
+        <p class="small">Uses your captions, pacing and one preview frame with Cutline’s configured Gemini AI (or your saved AI settings). Suggestions are checked in the music source when you search.</p>
         <div class="music-recommendations" aria-live="polite"></div>
         <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (faster)</option></select></label>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
@@ -319,21 +319,53 @@ export function setupEditor(state, video) {
     }
     host.textContent=cameraAngles.map(a=>`${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`).join(' · ');
   }
-  $('.auto-angles')?.addEventListener('click', () => {
-    recordHistory('Plan speaker camera angles');
-    const keepPhrases = ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
-    const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 18;
-    const longestStatic = summarizeTelemetry(state)?.longestStaticSeconds ?? 3.5;
-    cameraAngles = planSpeakerCameraAngles({
-      duration: dur,
-      cues,
-      peaks: state.audio?.peaks || [],
-      keepPhrases,
-      longestStatic,
-    });
-    renderCameraAngles();
-    applyCameraPreview(false);
-    message(`Planned ${cameraAngles.length} fluid 9:16 camera spans aligned to speech points.`);
+  async function resolveAiTransport() {
+    const setup = loadTabByokSetup();
+    if (setup.router && setup.model && setup.key && setup.key !== 'demo') {
+      const client = new LlmClient({baseUrl: setup.router, apiKey: setup.key});
+      return {
+        complete: async (messages, signal) => (await client.chat({model: setup.model, messages, signal})).content,
+        auth: null,
+      };
+    }
+    const auth = await vault.auth().catch(() => null);
+    return {complete: null, auth};
+  }
+  $('.auto-angles')?.addEventListener('click', async () => {
+    const btn = $('.auto-angles');
+    const source = state.file;
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = cues.length ? 'Analyzing speech emotion…' : 'Planning camera glides…';
+    try {
+      recordHistory('Plan smart camera angles');
+      const keepPhrases = ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+      const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 18;
+      const longestStatic = summarizeTelemetry(state)?.longestStaticSeconds ?? 3.5;
+      const transport = await resolveAiTransport();
+      const planned = await recommendCameraAnglesWithLlm({
+        duration: dur,
+        cues,
+        segments: retainedSegments(state.duration || dur, cuts),
+        peaks: state.audio?.peaks || [],
+        keepPhrases,
+        longestStatic,
+        niche: document.getElementById('niche')?.value || '',
+        goal: document.getElementById('goal')?.value || '',
+        ...transport,
+        signal: AbortSignal.timeout(25000),
+      });
+      if (state.file !== source) return;
+      cameraAngles = planned.angles;
+      renderCameraAngles();
+      applyCameraPreview(false);
+      message(planned.summary);
+    } catch (error) {
+      message(error?.message || 'Could not plan camera angles.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
   });
   $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];applyCameraPreview(false);renderCameraAngles();message('Camera angles reset to 1× framing.');};
   function previewOverlay(){
@@ -1213,11 +1245,8 @@ export function setupEditor(state, video) {
     try {
       let frame;
       if(video.readyState>=2){const canvas=document.createElement('canvas');canvas.width=384;canvas.height=Math.max(1,Math.round(384*video.videoHeight/video.videoWidth));canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);frame=canvas.toDataURL('image/jpeg',.5);if(frame.length>120000)frame=undefined;}
-      const setup=loadTabByokSetup();
-      if(!setup.router || !setup.model || !setup.key || setup.key==='demo')throw Error('Open AI settings, choose your saved provider and select Save and start, then try again.');
-      const client=new LlmClient({baseUrl:setup.router,apiKey:setup.key});
-      const complete=async(messages,signal)=>(await client.chat({model:setup.model,messages,signal})).content;
-      const result=await recommendSongs({complete,context:{topic:document.getElementById('niche')?.value,goal:document.getElementById('goal')?.value,mood:$('.music-mood').value,
+      const transport=await resolveAiTransport();
+      const result=await recommendSongs({...transport,context:{topic:document.getElementById('niche')?.value,goal:document.getElementById('goal')?.value,mood:$('.music-mood').value,
         transcript:cues.map(c=>c.text).join(' ').slice(0,6000),transcriptMayContainErrors:true,telemetry:summarizeTelemetry(state),duration:state.duration,audioStatus:state.audioStatus},frame,signal:AbortSignal.timeout(30000)});
       if(state.file!==source){host.textContent='Your video changed. Request fresh suggestions.';return;}
       host.replaceChildren();const summary=document.createElement('p');summary.textContent=result.summary;host.append(summary);
@@ -1638,18 +1667,36 @@ export function setupEditor(state, video) {
       video.playbackRate = playbackSpeed();
     }
 
-    // 3. Fluid speaker-aware 9:16 camera angles (re-planned using final cues & key points)
+    // 3. Sentence/emotion-aware 9:16 camera angles (LLM with caption cues, or local fallback)
     const keepPhrases = ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
     const longestStatic = summarizeTelemetry(state)?.longestStaticSeconds ?? 3.5;
-    cameraAngles = cues.length || state.audio?.peaks?.length
-      ? planSpeakerCameraAngles({
-          duration: dur,
-          cues,
-          peaks: state.audio?.peaks || [],
-          keepPhrases,
-          longestStatic,
-        })
-      : (Array.isArray(directives.cameraAngles) ? directives.cameraAngles.map(a => ({...a})) : []);
+    if (cues.length) {
+      const transport = await resolveAiTransport();
+      const planned = await recommendCameraAnglesWithLlm({
+        duration: dur,
+        cues,
+        segments: retainedSegments(dur, cuts),
+        peaks: state.audio?.peaks || [],
+        keepPhrases,
+        longestStatic,
+        niche,
+        goal,
+        ...transport,
+        signal: AbortSignal.timeout(25000),
+      });
+      if (source !== state.file) return null;
+      cameraAngles = planned.angles;
+    } else if (state.audio?.peaks?.length) {
+      cameraAngles = planSpeakerCameraAngles({
+        duration: dur,
+        cues,
+        peaks: state.audio?.peaks || [],
+        keepPhrases,
+        longestStatic,
+      });
+    } else {
+      cameraAngles = Array.isArray(directives.cameraAngles) ? directives.cameraAngles.map(a => ({...a})) : [];
+    }
     renderCameraAngles();
     if (cameraAngles.length && $('.camera-panel')) $('.camera-panel').open = true;
     applyCameraPreview(false);

@@ -61,7 +61,7 @@ export function extractTrendingSounds(reels = []) {
 }
 
 /** AI suggestions are search candidates, never claims of availability or licensing. */
-export async function recommendSongs({context, frame, fetchImpl = fetch, signal, complete} = {}) {
+export async function recommendSongs({context, frame, auth = null, fetchImpl = fetch, signal, complete} = {}) {
   const content=[{type:'text',text:JSON.stringify(context)}];
   if(frame) content.push({type:'image_url',image_url:{url:frame}});
   const messages=[
@@ -70,7 +70,7 @@ export async function recommendSongs({context, frame, fetchImpl = fetch, signal,
   let raw;
   if(complete){raw=await complete(messages,signal);}
   else {
-    const res=await fetchImpl('/api/vault?action=chat',{method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({stream:false,messages})});
+    const res=await fetchImpl('/api/vault?action=chat',{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:auth}:{})},signal,body:JSON.stringify({stream:false,messages})});
     const data=await res.json();
     if(!res.ok)throw Error(data.error?.message || 'Song recommendations are unavailable. Try again shortly.');
     raw=data.choices?.[0]?.message?.content || '';

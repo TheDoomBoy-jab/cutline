@@ -14,6 +14,14 @@ async function handleChat(req, res, body) {
   if (!sameOriginChat(req)) {
     return respond(res, 403, {error: {message: 'Cross-origin chat requests are not allowed.'}});
   }
+  if (req.headers.authorization?.startsWith('Vault ')) {
+    try { await openVault(req); }
+    catch (error) {
+      return respond(res, error instanceof VaultError ? error.status : 401, {
+        error: {message: error?.message || 'Sign in to use Cutline AI.'},
+      });
+    }
+  }
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (!geminiKey) {
     return respond(res, 503, {
