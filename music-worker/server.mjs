@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
-import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, findFastPreviewUrl, isAllowedPreviewUrl} from './lib.mjs';
+import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl} from './lib.mjs';
 import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
 import {createWorkQueue} from './queue.mjs';
 
@@ -77,7 +77,14 @@ async function downloadPreviewToFile(previewUrl, destPath) {
 }
 
 async function search(input, signal = null) {
-  const {query} = searchInput(input);
+  const {query, service} = searchInput(input);
+  if (service === 'deezer' && input.fullTrack) {
+    const deezerFull = await fastDeezerFullSearch(query);
+    if (deezerFull.length) {
+      for (const track of deezerFull) found.set(track.id, {...track, expires: Date.now() + clipLifetimeMs});
+      return {tracks: deezerFull.map(({id, title, artist}) => ({id, title, artist, previewOnly: false}))};
+    }
+  }
   const targetUrl = searchUrl(input);
   const fastPromise = input.fullTrack ? Promise.resolve([]) : fastCatalogSearch(query).catch(() => []);
   const lucidaPromise = withPage(async page => {

@@ -107,3 +107,23 @@ export async function findFastPreviewUrl(title, artist = '', fetchImpl = globalT
   const tracks = await fastCatalogSearch(q, fetchImpl);
   return tracks[0]?.previewUrl || null;
 }
+
+export async function fastDeezerFullSearch(query, fetchImpl = globalThis.fetch) {
+  const clean = String(query || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  if (!clean || typeof fetchImpl !== 'function') return [];
+  try {
+    const res = await fetchImpl(`https://api.deezer.com/search?q=${encodeURIComponent(clean)}&limit=12`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    if (!Array.isArray(json?.data)) return [];
+    return parseTracks(json.data.map(r => ({
+      title: r.title,
+      artist: r.artist?.name || '',
+      url: r.link,
+    })));
+  } catch {
+    return [];
+  }
+}

@@ -64,9 +64,9 @@ export function setupEditor(state, video) {
         <button class="button music-recommend" type="button">Suggest songs for my video</button>
         <p class="small">Uses your captions, pacing and one preview frame with Cutline’s configured Gemini AI (or your saved AI settings). Suggestions are checked in the music source when you search.</p>
         <div class="music-recommendations" aria-live="polite"></div>
-        <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (faster)</option></select></label>
+        <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (&lt;1s, instant)</option></select></label>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
-          <label>Music source <select class="lucida-service"><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="deezer">Deezer</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
+          <label>Music source <select class="lucida-service"><option value="deezer">Deezer (fastest)</option><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
           <button class="button primary lucida-search" type="button">Find tracks</button><button class="button lucida-cancel" type="button" hidden>Cancel</button></div>
         <p class="small lucida-status" role="status">Choose a song to search.</p>
         <div class="lucida-results"></div>

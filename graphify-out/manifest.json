@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796637627.6825442,
-    "seen": 1796637652.6036701,
-    "ast_hash": "7e020eec5408b75ba349231f7595f46c",
+    "mtime": 1796638090.062023,
+    "seen": 1796638107.0516539,
+    "ast_hash": "03d7aac3144322618d0ef77779f25618",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1266,9 +1266,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/vault.js": {
-    "mtime": 1796637032.812648,
-    "seen": 1796637047.880497,
-    "ast_hash": "ea63a8de24319653b9d8863fb30b43cd",
+    "mtime": 1796638054.178031,
+    "seen": 1796638107.051404,
+    "ast_hash": "f3ffe35ac38b8f3f64550bdde9525952",
     "semantic_hash": ""
   },
   "creator-studio/reel-vault.js": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/_lib/music.js": {
-    "mtime": 1796637627.5873303,
-    "seen": 1796637652.603174,
-    "ast_hash": "c933bc191de8cddb1ee2a29e6e3b38e6",
+    "mtime": 1796638054.1186016,
+    "seen": 1796638107.051169,
+    "ast_hash": "a4bb248e5be8b7c824902113d53634ef",
     "semantic_hash": ""
   },
   "creator-studio/api/_lib/spotify.js": {
@@ -1554,9 +1554,9 @@
     "semantic_hash": ""
   },
   "music-worker/lib.mjs": {
-    "mtime": 1796636772.9882593,
-    "seen": 1796636951.638935,
-    "ast_hash": "96dcedb0625b82123463384c7e56419c",
+    "mtime": 1796638081.2926364,
+    "seen": 1796638107.0528681,
+    "ast_hash": "5fe280b06143c7660cc93246559056cd",
     "semantic_hash": ""
   },
   "music-worker/package.json": {
@@ -1572,9 +1572,9 @@
     "semantic_hash": ""
   },
   "music-worker/server.mjs": {
-    "mtime": 1796637598.5370162,
-    "seen": 1796637652.60495,
-    "ast_hash": "41ce52cdeff86425c756028b3e62c28c",
+    "mtime": 1796638081.413349,
+    "seen": 1796638107.05289,
+    "ast_hash": "7e980cc5e2365881b7ae546af5d7aaed",
     "semantic_hash": ""
   },
   "scripts/generate-motion-image.py": {
@@ -1668,9 +1668,9 @@
     "semantic_hash": ""
   },
   "tests/music-worker.test.mjs": {
-    "mtime": 1796636772.9923584,
-    "seen": 1796636951.638979,
-    "ast_hash": "9246700eae42dfdc4cb3b68443e79d9e",
+    "mtime": 1796638090.2421994,
+    "seen": 1796638107.05381,
+    "ast_hash": "686c1356119a27c56f5b9dfadb753427",
     "semantic_hash": ""
   },
   "tests/omni-captions.test.mjs": {

@@ -107,36 +107,32 @@ export default async function handler(req,res) {
     if (action === 'search') {
       const input = searchInput(body);
       const fastPromise = input.fullTrack ? Promise.resolve([]) : fastCatalogSearch(input.query).then(sanitizeFastTracks).catch(() => []);
-      if (!config) {
-        if(input.fullTrack) return respond(res,503,{error:'Full-song search needs the connected music worker. Upload your audio or choose short previews.'});
+      if (!input.fullTrack) {
         const fastTracks = await fastPromise;
-        return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
+        if (fastTracks.length) {
+          return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
+        }
+      }
+      if (!config) {
+        if (input.fullTrack) return respond(res, 503, {error: 'Full-song search needs the connected music worker. Upload your audio or choose short previews.'});
+        return respond(res, 200, {state: 'ready', kind: 'search', tracks: []});
       }
       try {
-        const workerSearch = fetch(config.url + '/search', {
+        const workerRes = await fetch(config.url + '/search', {
           method: 'POST',
           headers: {Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json'},
           body: JSON.stringify({...input, limit: 12}),
           redirect: 'error',
           signal: AbortSignal.timeout(4000),
-        }).then(async upstream => {
-          const result = await upstream.json().catch(() => ({}));
-          if (!upstream.ok || !/^[a-f0-9-]{36}$/.test(result.jobId || '')) return null;
-          return result.jobId;
-        }).catch(() => null);
-
-        const [fastTracks, jobId] = await Promise.all([fastPromise, workerSearch]);
-        // Amazon Music & flaky scrapes fail frequently on Lucida; prefer fast catalog when available or when worker didn't accept cleanly
-        if (!input.fullTrack && input.service === 'amazon' && fastTracks.length) {
-          return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
+        });
+        const result = await workerRes.json().catch(() => ({}));
+        if (!workerRes.ok || !/^[a-f0-9-]{36}$/.test(result.jobId || '')) {
+          throw Error(result?.error || 'Full-song search is unavailable. Please retry or upload your audio.');
         }
-        if (jobId) return respond(res, 202, {jobId});
-        if(input.fullTrack) throw Error('Full-song search is unavailable. Please retry or upload your audio.');
-        return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
-      } catch(error) {
-        if(input.fullTrack) throw error;
-        const fastTracks = await fastPromise;
-        return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
+        return respond(res, 202, {jobId: result.jobId});
+      } catch (error) {
+        if (input.fullTrack) throw error;
+        return respond(res, 200, {state: 'ready', kind: 'search', tracks: []});
       }
     }
 

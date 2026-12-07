@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs, fastCatalogSearch, isAllowedPreviewUrl} from '../music-worker/lib.mjs';
+import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs, fastCatalogSearch, fastDeezerFullSearch, isAllowedPreviewUrl} from '../music-worker/lib.mjs';
 import {browserMode, brightDataEndpoint, waitForTrackResults} from '../music-worker/browser.mjs';
 import {readyMusicStatus, readySearchStatus} from '../creator-studio/api/_lib/music.js';
 import {createWorkQueue} from '../music-worker/queue.mjs';
@@ -113,6 +113,21 @@ test('search waits for actual track titles instead of returning early with an em
   assert.equal(selector,'a[href^="/?url="] h1');
   await assert.rejects(waitForTrackResults({locator(){return {first(){return {waitFor:async()=>{throw Error('Timeout 1200ms exceeded');}};}};}},1200),
     /did not finish loading track results/);
+});
+
+test('fastDeezerFullSearch resolves full-track deezer URLs without launching a browser', async () => {
+  const tracks = await fastDeezerFullSearch('daft punk', async () => ({
+    ok: true,
+    json: async () => ({
+      data: [
+        {title: 'One More Time', artist: {name: 'Daft Punk'}, link: 'https://www.deezer.com/track/3135556'},
+        {title: 'Bad Host', artist: {name: 'Evil'}, link: 'http://127.0.0.1/track/1'},
+      ],
+    }),
+  }));
+  assert.equal(tracks.length, 1);
+  assert.equal(tracks[0].title, 'One More Time');
+  assert.equal(tracks[0].url, 'https://www.deezer.com/track/3135556');
 });
 
 test('full-song conversion never applies the Reel-length trim', () => {
