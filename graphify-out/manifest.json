@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "creator-studio/site.js": {
-    "mtime": 1796569874.306711,
-    "seen": 1796636951.638922,
-    "ast_hash": "b222dcbb18618996216a4084adf34a1f",
+    "mtime": 1796637032.8800287,
+    "seen": 1796637047.881647,
+    "ast_hash": "1813b4263942351af83fadfd0503f943",
     "semantic_hash": ""
   },
   "pattern-atlas/.well-known/nsdeploy-agent.json": {
@@ -1266,9 +1266,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/vault.js": {
-    "mtime": 1796636901.164263,
-    "seen": 1796636951.638867,
-    "ast_hash": "f8f5d0fc56c92aa2e5f2f5757c333394",
+    "mtime": 1796637032.812648,
+    "seen": 1796637047.880497,
+    "ast_hash": "ea63a8de24319653b9d8863fb30b43cd",
     "semantic_hash": ""
   },
   "creator-studio/reel-vault.js": {
@@ -1698,9 +1698,9 @@
     "semantic_hash": ""
   },
   "tests/vault-chat.test.mjs": {
-    "mtime": 1796196346.2173798,
-    "seen": 1796636951.6389859,
-    "ast_hash": "ec9a9fab5535c5d606b94b040742c97a",
+    "mtime": 1796637032.9482143,
+    "seen": 1796637047.882996,
+    "ast_hash": "fb9c56c554bcdf0c5740b1f94ebe6448",
     "semantic_hash": ""
   },
   "tests/wav-utils.test.mjs": {

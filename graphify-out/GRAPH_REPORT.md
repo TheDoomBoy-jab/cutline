@@ -1,7 +1,7 @@
 # Graph Report - cutline-agentic-studio  (2026-12-07)
 
 ## Corpus Check
-- 272 files · ~303,956 words
+- 272 files · ~304,019 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 30 file(s) not represented in the graph (top: (none) 11, .css 11, .woff2 4)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ccda87e5`
+- Built from commit: `e3fd50ff`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -226,14 +226,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `config()` --calls--> `handler()`  [EXTRACTED]
   tests/vault-config.test.mjs → creator-studio/api/vault.js
-- `gt()` --indirect_call--> `j()`  [INFERRED]
-  creator-studio/gentle-rain/vendor/three.min.js → creator-studio/vendor/framer-motion-14.14.0/dom-mini.js
 - `fixture()` --calls--> `seal()`  [EXTRACTED]
   tests/reel-workflow.test.mjs → creator-studio/api/_lib/instagram.js
 - `reviewStoredVideo()` --calls--> `summarizeTelemetry()`  [EXTRACTED]
   batch-service/media.mjs → creator-studio/analyzer.js
 - `reviewStoredVideo()` --calls--> `classifyPacingStyle()`  [EXTRACTED]
   batch-service/media.mjs → creator-studio/provenance.js
+- `gt()` --indirect_call--> `j()`  [INFERRED]
+  creator-studio/gentle-rain/vendor/three.min.js → creator-studio/vendor/framer-motion-14.14.0/dom-mini.js
 
 ## Import Cycles
 - None detected.
@@ -865,16 +865,16 @@ Nodes (5): _environ_get(), _environ_sizes_get(), getEnvStrings(), getExecutableN
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `ns()` connect `gt` to `three.min.js`?**
-  _High betweenness centrality (0.374) - this node is a cross-community bridge._
+  _High betweenness centrality (0.375) - this node is a cross-community bridge._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Why does `renderHistory()` connect `reel-dashboard.js` to `gt`?**
-  _High betweenness centrality (0.374) - this node is a cross-community bridge._
+  _High betweenness centrality (0.375) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004221330365473902 - nodes in this community are weakly interconnected._
 - **Why does `draw()` connect `gt` to `reel-dashboard.js`?**
-  _High betweenness centrality (0.374) - this node is a cross-community bridge._
+  _High betweenness centrality (0.375) - this node is a cross-community bridge._
 - **Should `creator-studio/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004206720803091193 - nodes in this community are weakly interconnected._

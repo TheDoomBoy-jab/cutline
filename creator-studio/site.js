@@ -15,7 +15,7 @@ try{
    const badge=document.querySelector('#agent-app .ns-llmbadge');
    const hasByok=Boolean(engine?.byokKey || engine?.top?.llm?.apiKey);
    if(info?.configured){
-    if(badge){badge.className='ns-llmbadge real';badge.textContent=`Gemini connected · ${info.model||'gemini-2.5-flash'}`;}
+    if(badge){badge.className='ns-llmbadge real';badge.textContent=`Gemini connected · ${info.model||'gemini-3.5-flash-lite'}`;}
     status.textContent='Edit assistant connected via Gemini. Messages only share details you approve; your video stays on this device.';
    }else if(!hasByok){
     if(badge){badge.className='ns-llmbadge pending';badge.textContent='Connect API key in Chat settings';}

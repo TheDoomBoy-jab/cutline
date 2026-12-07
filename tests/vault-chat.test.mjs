@@ -49,7 +49,7 @@ test('vault chat proxy forwards same-origin chat to Gemini OpenAI-compatible end
     assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
     assert.equal(options.headers.Authorization, 'Bearer test-gemini-key');
     const parsed = JSON.parse(options.body);
-    assert.equal(parsed.model, 'gemini-2.5-flash');
+    assert.equal(parsed.model, 'gemini-3.5-flash-lite');
     assert.equal(parsed.messages[0].content, 'Review my opening');
     return new Response(JSON.stringify({choices: [{message: {role: 'assistant', content: 'Trim 0.5s'}}]}), {
       status: 200,

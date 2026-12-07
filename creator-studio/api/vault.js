@@ -31,23 +31,39 @@ async function handleChat(req, res, body) {
   if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 40) {
     return respond(res, 400, {error: {message: 'Provide between 1 and 40 chat messages.'}});
   }
-  const payload = {
-    model: process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-2.5-flash',
-    messages: body.messages,
-    stream: Boolean(body.stream),
+  const primaryModel = process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-3.5-flash-lite';
+  const fallbackModel = primaryModel === 'gemini-3-flash-preview' ? 'gemini-3.5-flash-lite' : 'gemini-3-flash-preview';
+  const buildBody = model => {
+    const payload = {
+      model,
+      messages: body.messages,
+      stream: Boolean(body.stream),
+    };
+    if (Array.isArray(body.tools) && body.tools.length) {
+      payload.tools = body.tools;
+      payload.tool_choice = body.tool_choice || 'auto';
+    }
+    return payload;
   };
-  if (Array.isArray(body.tools) && body.tools.length) {
-    payload.tools = body.tools;
-    payload.tool_choice = body.tool_choice || 'auto';
-  }
   try {
-    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    let payload = buildBody(primaryModel);
+    let upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', Authorization: `Bearer ${geminiKey}`},
       body: JSON.stringify(payload),
       redirect: 'error',
       signal: AbortSignal.timeout(45000),
     });
+    if ((upstream.status === 404 || upstream.status === 503) && fallbackModel !== primaryModel) {
+      payload = buildBody(fallbackModel);
+      upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Authorization: `Bearer ${geminiKey}`},
+        body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: AbortSignal.timeout(45000),
+      });
+    }
     const contentType = upstream.headers.get('content-type') || (payload.stream ? 'text/event-stream' : 'application/json');
     res.writeHead(upstream.status, {'Content-Type': contentType, 'Cache-Control': 'no-store'});
     if (upstream.body) {
@@ -76,7 +92,7 @@ async function handleTranscribe(req, res, body) {
   if (!audioBase64 || audioBase64.length > 18_000_000) {
     return respond(res, 400, {error: {message: 'Provide a valid audio payload under 13 MB.'}});
   }
-  const model = process.env.CUTLINE_STT_MODEL?.trim() || 'gemini-2.5-flash';
+  const model = process.env.CUTLINE_STT_MODEL?.trim() || 'gemini-3.5-flash-lite';
   const duration = Number.isFinite(Number(body?.duration)) ? Number(body.duration) : 60;
   try {
     const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -120,7 +136,7 @@ export default async function handler(req, res) {
   if (action === 'viewer-test') return handleViewerTests(req, res);
   if (req.method === 'GET') {
     if (action === 'spotify') return spotifyLookup(req, res);
-    if (action === 'chat') return respond(res, 200, {configured: Boolean(process.env.GEMINI_API_KEY?.trim()), model: process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-2.5-flash'});
+    if (action === 'chat') return respond(res, 200, {configured: Boolean(process.env.GEMINI_API_KEY?.trim()), model: process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-3.5-flash-lite'});
     const config = vaultConfig();
     if (!config) return respond(res, 200, {configured:false});
     try {
