@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796635881.5898566,
-    "seen": 1796635887.765215,
-    "ast_hash": "350550e0594732eac452d8100f8c755c",
+    "mtime": 1796636116.1216238,
+    "seen": 1796636152.226783,
+    "ast_hash": "aad2f803719b9784a0539f4518ef4758",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1494,9 +1494,9 @@
     "semantic_hash": ""
   },
   "creator-studio/music-advisor.js": {
-    "mtime": 1796635760.097929,
-    "seen": 1796635812.372278,
-    "ast_hash": "f2aba23be3c2747718cfe56da5280a9a",
+    "mtime": 1796636116.1210792,
+    "seen": 1796636152.2269921,
+    "ast_hash": "66e52ff964dab1387dd010a04677ba4f",
     "semantic_hash": ""
   },
   "creator-studio/music-search.js": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "creator-studio/music-window.js": {
-    "mtime": 1796635564.6744726,
-    "seen": 1796635812.372279,
-    "ast_hash": "b23be8d94103e324183c443014efa232",
+    "mtime": 1796636048.3727965,
+    "seen": 1796636152.227021,
+    "ast_hash": "5fb31471143b065dc74d4a6df7795835",
     "semantic_hash": ""
   },
   "creator-studio/omni-captions.js": {
@@ -1650,9 +1650,9 @@
     "semantic_hash": ""
   },
   "tests/music-advisor.test.mjs": {
-    "mtime": 1796635799.6070898,
-    "seen": 1796635812.372362,
-    "ast_hash": "a3c98203ef6a432cf83f8d064fc6541a",
+    "mtime": 1796636147.3173563,
+    "seen": 1796636152.229365,
+    "ast_hash": "e557024862a74c44488bf7e6926ab521",
     "semantic_hash": ""
   },
   "tests/music-search.test.mjs": {
@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "tests/music-window.test.mjs": {
-    "mtime": 1796635564.7875066,
-    "seen": 1796635812.372363,
-    "ast_hash": "fbafeac64ed5e443ce725ffdd8a9c6e6",
+    "mtime": 1796636048.3731282,
+    "seen": 1796636152.229378,
+    "ast_hash": "ac6cef0aaaae3659122fe47347ac2ba7",
     "semantic_hash": ""
   },
   "tests/music-worker.test.mjs": {
@@ -1857,6 +1857,18 @@
     "mtime": 1796635613.663753,
     "seen": 1796635812.3723562,
     "ast_hash": "2ebeb81044dae0f403b054ce946f2c98",
+    "semantic_hash": ""
+  },
+  "creator-studio/preview-volume.js": {
+    "mtime": 1796636048.3316317,
+    "seen": 1796636152.227089,
+    "ast_hash": "7d5bea77254e6a531e5bc6d8220ead7b",
+    "semantic_hash": ""
+  },
+  "tests/preview-volume.test.mjs": {
+    "mtime": 1796636116.126727,
+    "seen": 1796636152.22943,
+    "ast_hash": "3481d05755174545b7efcce25b9094e3",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {

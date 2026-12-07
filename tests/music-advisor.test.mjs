@@ -35,3 +35,12 @@ test('song advisor sends video evidence and validates model suggestions', async 
   await assert.rejects(recommendSongs({fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{content:'not json'}}]})})}),/unreadable/);
   await assert.rejects(recommendSongs({fetchImpl:async()=>({ok:false,json:async()=>({error:{message:'Unavailable'}})})}),/Unavailable/);
 });
+
+test('song advisor uses the selected-provider completion without contacting the server proxy', async()=>{
+ const {recommendSongs}=await import('../creator-studio/music-advisor.js');
+ const result=await recommendSongs({context:{mood:'calm'},fetchImpl:()=>assert.fail('Unexpected server request'),complete:async(messages)=>{
+  assert.match(messages[1].content[0].text,/calm/);
+  return JSON.stringify({summary:'Calm',songs:[{title:'Song',artist:'Artist',reason:'Gentle pacing'}]});
+ }});
+ assert.equal(result.songs[0].title,'Song');
+});

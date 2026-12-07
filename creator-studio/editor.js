@@ -1,3 +1,6 @@
+import {loadTabByokSetup} from './runtime/byok.js';
+import {LlmClient} from './runtime/llm.js';
+import {createPreviewVolume,volumeGain,volumePercent} from './preview-volume.js';
 import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
 import {editedCaptions,captionImage,png,makePack} from './finish.js';
@@ -59,7 +62,7 @@ export function setupEditor(state, video) {
         <p class="small">Find a track and preview it with your Reel. Choose full songs to select any section. Short previews are a separate option. Availability depends on the source.</p>
         <label>What should it feel like? <input class="music-mood" maxlength="160" placeholder="Optional: nostalgic, playful, tense…"></label>
         <button class="button music-recommend" type="button">Suggest songs for my video</button>
-        <p class="small">Uses your captions, pacing and one preview frame with Cutline’s AI. Suggestions are checked in the music source when you search.</p>
+        <p class="small">Uses your captions, pacing and one preview frame with the AI provider saved in your settings (a vision-capable model is needed). Suggestions are checked in the music source when you search.</p>
         <div class="music-recommendations" aria-live="polite"></div>
         <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (faster)</option></select></label>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
@@ -101,8 +104,9 @@ export function setupEditor(state, video) {
         <p class="small music-window-help">Drag the highlighted section, then preview it with your Reel.</p>
       </div>
       <label>Or use audio from your own MP3, WAV, M4A, or MP4 <input class="music-file" type="file" accept="audio/*,video/mp4,.mp4"></label>
-      <label>Music volume <input class="music-volume" type="range" min="0" max="1" step="0.05" value="0.35"><output class="music-volume-out">35%</output></label>
-      <label>Original video volume <input class="voice-volume" type="range" min="0" max="1" step="0.05" value="1"><output class="voice-volume-out">100%</output></label>
+      <label>Music volume <input class="music-volume" type="range" min="0" max="2" step="0.025" value="0.35"><output class="music-volume-out">35%</output></label>
+      <p class="small">100% is the original level. Boost up to 200% for quiet recordings; high levels can distort.</p>
+      <label>Original video volume <input class="voice-volume" type="range" min="0" max="2" step="0.025" value="1"><output class="voice-volume-out">100%</output></label>
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Preview Reel with music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
     </details>
     <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
@@ -140,6 +144,8 @@ export function setupEditor(state, video) {
   const history = createEditHistory(40);
   let editRevision = 0;
   let previousSpeed = '1';
+  const previewVolume=createPreviewVolume();
+  for(const target of [root,video])for(const event of ['pointerdown','keydown'])target.addEventListener(event,()=>previewVolume.resume());
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
   let partialCaptions = null, stopCaptionWorker = null;
   let worker, transcribing=false, logo=null;
@@ -213,8 +219,8 @@ export function setupEditor(state, video) {
     if ($('.caption-color')) $('.caption-color').value = snap.captionColor;
     if ($('.burn')) $('.burn').checked = snap.burn;
     if ($('.post-copy')) $('.post-copy').value = snap.postCopy;
-    if ($('.voice-volume')) { $('.voice-volume').value = snap.voiceVolume; if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(Number(snap.voiceVolume) * 100)}%`; }
-    if ($('.music-volume')) { $('.music-volume').value = snap.musicVolume; if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(Number(snap.musicVolume) * 100)}%`; }
+    if ($('.voice-volume')) { $('.voice-volume').value = snap.voiceVolume; if ($('.voice-volume-out')) $('.voice-volume-out').textContent = volumePercent(snap.voiceVolume); }
+    if ($('.music-volume')) { $('.music-volume').value = snap.musicVolume; if ($('.music-volume-out')) $('.music-volume-out').textContent = volumePercent(snap.musicVolume); }
     if (snap.musicFile) {
       musicOffset = Number.isFinite(snap.musicOffset) ? snap.musicOffset : 0;
       setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true, musicOffset);
@@ -1069,9 +1075,8 @@ export function setupEditor(state, video) {
     waveWrap.addEventListener('pointercancel', () => { draggingWave = false; });
   }
   function syncMusicState() {
-    if (!musicAudio) return;
-    musicAudio.volume = Number($('.music-volume')?.value ?? 0.35);
-    video.volume = Number($('.voice-volume')?.value ?? 1);
+    previewVolume.set(video,$('.voice-volume')?.value ?? 1);
+    previewVolume.set(musicAudio,$('.music-volume')?.value ?? .35);
   }
   function syncMusicToVideo(force = false) {
     if (!musicAudio || !real()) return;
@@ -1100,6 +1105,7 @@ export function setupEditor(state, video) {
     const rev = ++musicRevision;
     showMusicCredit(credit);
     musicAudio?.pause();
+    previewVolume.remove(musicAudio);
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicStartPending = false;
     musicStartBlocked = false;
@@ -1207,7 +1213,11 @@ export function setupEditor(state, video) {
     try {
       let frame;
       if(video.readyState>=2){const canvas=document.createElement('canvas');canvas.width=384;canvas.height=Math.max(1,Math.round(384*video.videoHeight/video.videoWidth));canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);frame=canvas.toDataURL('image/jpeg',.5);if(frame.length>120000)frame=undefined;}
-      const result=await recommendSongs({context:{topic:document.getElementById('niche')?.value,goal:document.getElementById('goal')?.value,mood:$('.music-mood').value,
+      const setup=loadTabByokSetup();
+      if(!setup.router || !setup.model || !setup.key || setup.key==='demo')throw Error('Open AI settings, choose your saved provider and select Save and start, then try again.');
+      const client=new LlmClient({baseUrl:setup.router,apiKey:setup.key});
+      const complete=async(messages,signal)=>(await client.chat({model:setup.model,messages,signal})).content;
+      const result=await recommendSongs({complete,context:{topic:document.getElementById('niche')?.value,goal:document.getElementById('goal')?.value,mood:$('.music-mood').value,
         transcript:cues.map(c=>c.text).join(' ').slice(0,6000),transcriptMayContainErrors:true,telemetry:summarizeTelemetry(state),duration:state.duration,audioStatus:state.audioStatus},frame,signal:AbortSignal.timeout(30000)});
       if(state.file!==source){host.textContent='Your video changed. Request fresh suggestions.';return;}
       host.replaceChildren();const summary=document.createElement('p');summary.textContent=result.summary;host.append(summary);
@@ -1392,17 +1402,18 @@ export function setupEditor(state, video) {
     setMusicFile(file);
   });
   $('.music-volume')?.addEventListener('input', event => {
-    $('.music-volume-out').textContent = Math.round(Number(event.currentTarget.value) * 100) + '%';
+    $('.music-volume-out').textContent = volumePercent(event.currentTarget.value);
     syncMusicState();
   });
   $('.voice-volume')?.addEventListener('input', event => {
-    $('.voice-volume-out').textContent = Math.round(Number(event.currentTarget.value) * 100) + '%';
+    $('.voice-volume-out').textContent = volumePercent(event.currentTarget.value);
     syncMusicState();
   });
   $('.clear-music')?.addEventListener('click', () => {
     if (!musicFile) return;
     recordHistory('Remove music');
     musicAudio?.pause();
+    previewVolume.remove(musicAudio);
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicStartPending = false;
     musicStartBlocked = false;
@@ -1413,7 +1424,7 @@ export function setupEditor(state, video) {
     if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
     if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Preview Reel with music'; }
     if ($('.clear-music')) $('.clear-music').disabled = true;
-    video.volume = Number($('.voice-volume')?.value ?? 1);
+    syncMusicState();
     message('Background music removed.');
   });
   video.addEventListener('play', () => {
@@ -1498,8 +1509,8 @@ export function setupEditor(state, video) {
         await encoder.writeFile('logo.png',await png(stamp));base.push('-i','logo.png');
         filter+=';['+output+']['+(nextInputIndex++)+':v]overlay=x=main_w*0.05:y=main_h*0.05[branded]';output='branded';
       }
-      const voiceVol = Number(exportSnapshot.voiceVolume);
-      const musicVol = Number(exportSnapshot.musicVolume);
+      const voiceVol = volumeGain(exportSnapshot.voiceVolume);
+      const musicVol = volumeGain(exportSnapshot.musicVolume);
       const editedDuration = Math.max(0.1, segments.reduce((sum, s) => sum + s.end - s.start, 0) / speed);
       if (soundtrack) {
         const musicExt = (soundtrack.name.split('.').pop() || 'wav').toLowerCase().replace(/[^a-z0-9]/g, '') || 'wav';
@@ -1517,7 +1528,7 @@ export function setupEditor(state, video) {
             volume: musicVol,
             outputLabel: 'ma',
           });
-          filter += `;${audio};[outa]volume=${voiceVol.toFixed(2)}[va];${musicTrim};[va][ma]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[mixeda]`;
+          filter += `;${audio};[outa]volume=${voiceVol.toFixed(3)}[va];${musicTrim};[va][ma]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[mixeda]`;
           base.push('-filter_complex', filter, '-map', '[' + output + ']', '-map', '[mixeda]', '-c:a', 'aac');
         } else {
           const musicTrim = musicAudioTrimFilter({
@@ -1646,11 +1657,11 @@ export function setupEditor(state, video) {
     // 4. Music selection & mix levels
     if ($('.voice-volume') && Number.isFinite(directives.voiceVolume)) {
       $('.voice-volume').value = String(directives.voiceVolume);
-      if ($('.voice-volume-out')) $('.voice-volume-out').textContent = `${Math.round(directives.voiceVolume * 100)}%`;
+      if ($('.voice-volume-out')) $('.voice-volume-out').textContent = volumePercent(directives.voiceVolume);
     }
     if ($('.music-volume') && Number.isFinite(directives.musicVolume)) {
       $('.music-volume').value = String(directives.musicVolume);
-      if ($('.music-volume-out')) $('.music-volume-out').textContent = `${Math.round(directives.musicVolume * 100)}%`;
+      if ($('.music-volume-out')) $('.music-volume-out').textContent = volumePercent(directives.musicVolume);
     }
     renderCaptions();
     render();

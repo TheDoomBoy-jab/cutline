@@ -50,7 +50,7 @@ test('musicAudioTrimFilter trims from selected offset without looping when track
     volume: 0.4,
     outputLabel: 'ma',
   });
-  assert.match(direct, /\[2:a\]atrim=start=42\.500:end=57\.500,asetpts=PTS-STARTPTS,volume=0\.40\[ma\]/);
+  assert.match(direct, /\[2:a\]atrim=start=42\.500:end=57\.500,asetpts=PTS-STARTPTS,volume=0\.400\[ma\]/);
 
   const clamped = musicAudioTrimFilter({
     musicIdx: 2,

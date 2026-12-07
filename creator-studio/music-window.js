@@ -54,7 +54,7 @@ export function musicAudioTrimFilter({
   const safeDur = Math.max(0.1, Number.isFinite(reelDuration) ? reelDuration : 12);
   const window = clampMusicOffset(offset, trackDuration, safeDur);
   const safeOffset = window.offset;
-  const vol = Math.max(0, Number.isFinite(volume) ? volume : 0.35).toFixed(2);
+  const vol = Math.max(0, Number.isFinite(volume) ? volume : 0.35).toFixed(3);
   const needsLoop = trackDuration > 0 && window.windowDuration + 0.05 < safeDur;
   if (needsLoop) {
     const end = (safeOffset + window.windowDuration).toFixed(3);
