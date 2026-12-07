@@ -45,3 +45,22 @@ test('preparation survives transient poll timeouts and surfaces real worker fail
     request:async()=>({ok:true,json:async()=>({state:'failed',error:'Lucida did not deliver the selected track.'})}),
   }),/Lucida did not deliver the selected track/);
 });
+
+test('music search cancels immediately when user switches to another song', async () => {
+  const controller = new AbortController();
+  let polls = 0;
+  const searchPromise = waitForMusicSearch({
+    jobId: 'job-cancel',
+    auth: 'Bearer test',
+    signal: controller.signal,
+    intervalMs: 5000,
+    timeoutMs: 35000,
+    request: async () => {
+      polls++;
+      return {ok: true, json: async () => ({state: 'searching'})};
+    },
+  });
+  setTimeout(() => controller.abort(), 15);
+  await assert.rejects(searchPromise, /cancelled/i);
+  assert.equal(polls, 0);
+});

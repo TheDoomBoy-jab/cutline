@@ -82,6 +82,21 @@ export default async function handler(req,res) {
       return res.end(bytes);
     }
 
+    if (action === 'cancel') {
+      if (typeof body?.jobId !== 'string' || !/^[a-f0-9-]{36}$/.test(body.jobId)) {
+        return respond(res, 200, {cancelled: false});
+      }
+      if (config) {
+        await fetch(config.url + '/cancel/' + body.jobId, {
+          method: 'POST',
+          headers: {Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json'},
+          redirect: 'error',
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return respond(res, 200, {cancelled: true});
+    }
+
     if (action === 'fastFallback') {
       const query = String(body?.query || '').trim().slice(0, 100);
       const fastTracks = sanitizeFastTracks(await fastCatalogSearch(query).catch(() => []));
@@ -136,7 +151,7 @@ export default async function handler(req,res) {
       if (typeof body?.jobId!=='string' || !/^[a-f0-9-]{36}$/.test(body.jobId)) throw Error('Invalid music job.');
       path='/jobs/'+body.jobId;
       method='GET';
-    } else throw Error('Choose search, prepare, status, stream, or fastFallback.');
+    } else throw Error('Choose search, prepare, status, cancel, stream, or fastFallback.');
     const upstream=await fetch(config.url+path,{
       method,headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},
       body:method==='POST'?JSON.stringify(payload):undefined,redirect:'error',signal:AbortSignal.timeout(10000),

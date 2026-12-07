@@ -46,16 +46,25 @@ async function body(req) {
   }
   return JSON.parse(text || '{}');
 }
-async function withPage(task) {
+async function withPage(task, signal = null) {
+  if (signal?.aborted) throw Error('Search cancelled.');
   return browserQueue.run(async()=>{
+    if (signal?.aborted) throw Error('Search cancelled.');
     let page, remote;
+    const onAbort = () => { page?.close().catch(()=>{}); remote?.close().catch(()=>{}); };
+    signal?.addEventListener('abort', onAbort, {once: true});
     try {
       if (browserConfig.mode === 'brightdata') {
         remote=await openRemotePage(browserConfig.endpoint);
         page=remote.page;
       } else page=await context.newPage();
+      if (signal?.aborted) throw Error('Search cancelled.');
       return await task(page);
-    } finally { await page?.close().catch(()=>{}); await remote?.close().catch(()=>{}); }
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      await page?.close().catch(()=>{});
+      await remote?.close().catch(()=>{});
+    }
   });
 }
 async function downloadPreviewToFile(previewUrl, destPath) {
@@ -67,13 +76,15 @@ async function downloadPreviewToFile(previewUrl, destPath) {
   await writeFile(destPath, bytes);
 }
 
-async function search(input) {
+async function search(input, signal = null) {
   const {query} = searchInput(input);
   const targetUrl = searchUrl(input);
   const fastPromise = input.fullTrack ? Promise.resolve([]) : fastCatalogSearch(query).catch(() => []);
   const lucidaPromise = withPage(async page => {
-    await page.goto(targetUrl,{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
+    await page.goto(targetUrl,{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?25000:15000});
+    if (signal?.aborted) throw Error('Search cancelled.');
     await waitForLucida(page,browserConfig.mode);
+    if (signal?.aborted) throw Error('Search cancelled.');
     await waitForTrackResults(page);
     const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
       url:new URL(a.getAttribute('href'),location.origin).searchParams.get('url'),
@@ -81,7 +92,7 @@ async function search(input) {
       artist:a.querySelector('h2')?.textContent || a.parentElement?.querySelector('h2')?.textContent || '',
     })));
     return parseTracks(rows);
-  });
+  }, signal);
 
   const fastTracks = await fastPromise;
   let tracks = [];
@@ -153,7 +164,7 @@ async function prepare(input) {
           }
           try { await transfer.saveAs(original); }
           catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
-        });
+        }, signal);
       } catch (lucidaErr) {
         if(input.fullTrack) throw lucidaErr;
         const fallbackPreview = await findFastPreviewUrl(item.title, item.artist).catch(() => null);
@@ -188,9 +199,18 @@ function startPrepare(input) {
 function startSearch(input) {
   searchUrl(input);
   const jobId=randomUUID();
-  jobs.set(jobId,{state:'searching',kind:'search',expires:Date.now()+10*60*1000});
-  search(input).then(result=>jobs.set(jobId,{state:'ready',kind:'search',...result,expires:Date.now()+clipLifetimeMs}))
-    .catch(error=>jobs.set(jobId,{state:'failed',kind:'search',error:error?.message || 'Music search failed.',expires:Date.now()+clipLifetimeMs}));
+  const controller=new AbortController();
+  jobs.set(jobId,{state:'searching',kind:'search',controller,expires:Date.now()+10*60*1000});
+  search(input, controller.signal).then(result=>{
+    if(controller.signal.aborted) return;
+    jobs.set(jobId,{state:'ready',kind:'search',...result,expires:Date.now()+clipLifetimeMs});
+  }).catch(error=>{
+    if(controller.signal.aborted) {
+      jobs.set(jobId,{state:'failed',kind:'search',error:'Search cancelled.',expires:Date.now()+60*1000});
+      return;
+    }
+    jobs.set(jobId,{state:'failed',kind:'search',error:error?.message || 'Music search failed.',expires:Date.now()+clipLifetimeMs});
+  });
   return {jobId};
 }
 
@@ -233,12 +253,18 @@ const server=createServer(async(req,res)=>{
     if(req.method==='GET' && /^\/jobs\/[a-f0-9-]{36}$/.test(req.url || '')) {
       const job=jobs.get(req.url.slice(6));
       if(!job || job.expires<Date.now()) return json(res,404,{error:'Music job expired.'});
-      const {expires,...publicJob}=job;
+      const {expires,controller,...publicJob}=job;
       return json(res,200,publicJob);
     }
     if(req.method!=='POST') return json(res,405,{error:'Use POST.'});
     if(req.url==='/search') return json(res,202,startSearch(await body(req)));
     if(req.url==='/prepare') return json(res,202,startPrepare(await body(req)));
+    if(/^\/cancel\/[a-f0-9-]{36}$/.test(req.url || '')) {
+      const job=jobs.get(req.url.slice(8));
+      job?.controller?.abort();
+      if(job && job.state==='searching') jobs.set(req.url.slice(8),{state:'failed',kind:'search',error:'Search cancelled.',expires:Date.now()+60*1000});
+      return json(res,200,{cancelled:Boolean(job)});
+    }
     return json(res,404,{error:'Not found.'});
   } catch(error) {
     const message=error?.message || 'Music worker failed.';

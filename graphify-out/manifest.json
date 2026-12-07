@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796636910.4121299,
-    "seen": 1796636951.63888,
-    "ast_hash": "efc0d018a0a536e8b329f8fd332e130b",
+    "mtime": 1796637627.6825442,
+    "seen": 1796637652.6036701,
+    "ast_hash": "7e020eec5408b75ba349231f7595f46c",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/_lib/music.js": {
-    "mtime": 1796636772.9653826,
-    "seen": 1796636951.638855,
-    "ast_hash": "4e240476241c74c77448e2f78e1cae17",
+    "mtime": 1796637627.5873303,
+    "seen": 1796637652.603174,
+    "ast_hash": "c933bc191de8cddb1ee2a29e6e3b38e6",
     "semantic_hash": ""
   },
   "creator-studio/api/_lib/spotify.js": {
@@ -1500,9 +1500,9 @@
     "semantic_hash": ""
   },
   "creator-studio/music-search.js": {
-    "mtime": 1796449700.227275,
-    "seen": 1796636951.63889,
-    "ast_hash": "ada8572317d05e69252b5ea050c31ceb",
+    "mtime": 1796637571.7123406,
+    "seen": 1796637652.6038668,
+    "ast_hash": "fa904bfc26b2b7b07fd1c3399365ad92",
     "semantic_hash": ""
   },
   "creator-studio/music-window.js": {
@@ -1548,9 +1548,9 @@
     "semantic_hash": ""
   },
   "music-worker/browser.mjs": {
-    "mtime": 1796448347.7302837,
-    "seen": 1796636951.638934,
-    "ast_hash": "99cfd38af06f20ce8e6c2dda7c275649",
+    "mtime": 1796637584.4118586,
+    "seen": 1796637652.604915,
+    "ast_hash": "56752ff13f46f3bccb1ad9b933d7cff2",
     "semantic_hash": ""
   },
   "music-worker/lib.mjs": {
@@ -1572,9 +1572,9 @@
     "semantic_hash": ""
   },
   "music-worker/server.mjs": {
-    "mtime": 1796636772.9892485,
-    "seen": 1796636951.638936,
-    "ast_hash": "410587064d550d316a016659dc777f26",
+    "mtime": 1796637598.5370162,
+    "seen": 1796637652.60495,
+    "ast_hash": "41ce52cdeff86425c756028b3e62c28c",
     "semantic_hash": ""
   },
   "scripts/generate-motion-image.py": {
@@ -1656,9 +1656,9 @@
     "semantic_hash": ""
   },
   "tests/music-search.test.mjs": {
-    "mtime": 1796449700.2352178,
-    "seen": 1796636951.638978,
-    "ast_hash": "7b0651242d081224816fb677e053e821",
+    "mtime": 1796637636.070745,
+    "seen": 1796637652.605851,
+    "ast_hash": "441bdc7c0775464546f1d0fb33144009",
     "semantic_hash": ""
   },
   "tests/music-window.test.mjs": {

@@ -46,7 +46,7 @@ export async function waitForLucida(page, mode) {
   }
 }
 
-export async function waitForTrackResults(page, timeout=45000) {
+export async function waitForTrackResults(page, timeout=15000) {
   try {
     await page.locator('a[href^="/?url="] h1').first().waitFor({timeout});
   } catch(error) {

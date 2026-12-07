@@ -67,7 +67,7 @@ export function setupEditor(state, video) {
         <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (faster)</option></select></label>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
           <label>Music source <select class="lucida-service"><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="deezer">Deezer</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
-          <button class="button primary lucida-search" type="button">Find tracks</button></div>
+          <button class="button primary lucida-search" type="button">Find tracks</button><button class="button lucida-cancel" type="button" hidden>Cancel</button></div>
         <p class="small lucida-status" role="status">Choose a song to search.</p>
         <div class="lucida-results"></div>
         <label class="small"><input class="music-rights" type="checkbox"> I have the rights to use the selected recording in this Reel.</label>
@@ -1238,85 +1238,136 @@ export function setupEditor(state, video) {
     return true;
   }
 
-  $('.music-recommend').onclick=async()=>{
-    const button=$('.music-recommend'), host=$('.music-recommendations');
-    if(!real()){host.textContent='Upload a video first so recommendations fit your clip.';return;}
-    const source=state.file; button.disabled=true;host.textContent='Finding music that fits your video…';
-    try {
-      let frame;
-      if(video.readyState>=2){const canvas=document.createElement('canvas');canvas.width=384;canvas.height=Math.max(1,Math.round(384*video.videoHeight/video.videoWidth));canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);frame=canvas.toDataURL('image/jpeg',.5);if(frame.length>120000)frame=undefined;}
-      const transport=await resolveAiTransport();
-      const result=await recommendSongs({...transport,context:{topic:document.getElementById('niche')?.value,goal:document.getElementById('goal')?.value,mood:$('.music-mood').value,
-        transcript:cues.map(c=>c.text).join(' ').slice(0,6000),transcriptMayContainErrors:true,telemetry:summarizeTelemetry(state),duration:state.duration,audioStatus:state.audioStatus},frame,signal:AbortSignal.timeout(30000)});
-      if(state.file!==source){host.textContent='Your video changed. Request fresh suggestions.';return;}
-      host.replaceChildren();const summary=document.createElement('p');summary.textContent=result.summary;host.append(summary);
-      for(const song of result.songs){const row=document.createElement('div');row.className='lucida-track';const text=document.createElement('p');text.textContent=`${song.title} — ${song.artist}. ${song.reason}`;
-        const search=document.createElement('button');search.type='button';search.className='button';search.textContent='Find this song';search.onclick=()=>{$('.lucida-query').value=`${song.title} ${song.artist}`.slice(0,100);$('.lucida-search').click();};row.append(text,search);host.append(row);}
-    }catch(error){host.textContent=error.message || 'Could not suggest songs. Try again.';}finally{button.disabled=false;}
-  };
+  let searchSeq = 0;
+  let searchController = null;
+  let activeSearchJobId = null;
 
-  $('.lucida-search')?.addEventListener('click', async () => {
-    const status=$('.lucida-status');
-    const results=$('.lucida-results');
-    const button=$('.lucida-search');
+  async function cancelActiveMusicSearch(notifyUser = false) {
+    searchSeq++;
+    const jobId = activeSearchJobId;
+    activeSearchJobId = null;
+    searchController?.abort();
+    searchController = null;
+    if ($('.lucida-cancel')) $('.lucida-cancel').hidden = true;
+    if (jobId) {
+      vault.auth().then(auth => fetch('/api/music', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Authorization: auth},
+        body: JSON.stringify({action: 'cancel', jobId}),
+      })).catch(() => {});
+    }
+    if (notifyUser && $('.lucida-status')) $('.lucida-status').textContent = 'Search cancelled.';
+  }
+
+  async function runMusicSearch(explicitQuery = null) {
+    const status = $('.lucida-status');
+    const results = $('.lucida-results');
+    const cancelBtn = $('.lucida-cancel');
+    await cancelActiveMusicSearch(false);
     results.replaceChildren();
-    if (!real() || !Number.isFinite(state.duration) || state.duration<3 || state.duration>180) {
-      status.textContent='Upload and analyze a Reel between 3 seconds and 3 minutes first.';
+    if (!real() || !Number.isFinite(state.duration) || state.duration < 3 || state.duration > 180) {
+      status.textContent = 'Upload and analyze a Reel between 3 seconds and 3 minutes first.';
       return;
     }
-    const telemetry=summarizeTelemetry(state);
-    const brief=buildMusicBrief({niche:document.getElementById('niche')?.value || '',
-      goal:document.getElementById('goal')?.value || '',cutsPer10Seconds:telemetry?.cutsPer10Seconds ?? null,
-      audioStatus:state.audioStatus || 'unknown',duration:state.duration});
-    const fullTrack=$('.music-length').value==='full';
-    const query=$('.lucida-query').value.trim() || brief.searchTopic;
-    $('.lucida-query').value=query;
-    button.disabled=true;
-    status.textContent=`Searching for “${query}”…`;
+    const telemetry = summarizeTelemetry(state);
+    const brief = buildMusicBrief({
+      niche: document.getElementById('niche')?.value || '',
+      goal: document.getElementById('goal')?.value || '',
+      cutsPer10Seconds: telemetry?.cutsPer10Seconds ?? null,
+      audioStatus: state.audioStatus || 'unknown',
+      duration: state.duration,
+    });
+    const fullTrack = $('.music-length').value === 'full';
+    if (typeof explicitQuery === 'string' && explicitQuery.trim()) {
+      $('.lucida-query').value = explicitQuery.trim().slice(0, 100);
+    }
+    const query = $('.lucida-query').value.trim() || brief.searchTopic;
+    $('.lucida-query').value = query;
+
+    const mySeq = searchSeq;
+    const controller = new AbortController();
+    searchController = controller;
+    if (cancelBtn) cancelBtn.hidden = false;
+    status.textContent = fullTrack
+      ? `Searching ${$('.lucida-service')?.selectedOptions?.[0]?.textContent || 'source'} for full “${query}”…`
+      : `Searching fast previews for “${query}”…`;
+
+    const requestSignal = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([controller.signal, AbortSignal.timeout(18000)])
+      : controller.signal;
+
     try {
-      const auth=await vault.auth();
-      const response=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-        body:JSON.stringify({action:'search',query,service:$('.lucida-service').value,fullTrack}),signal:AbortSignal.timeout(35000)});
-      let data=await response.json();
-      if(!response.ok) throw Error(data.error || 'Music search is unavailable.');
-      if(data.jobId) data=await waitForMusicSearch({jobId:data.jobId,auth,onProgress:elapsed=>{
-        if(elapsed>=15000) status.textContent=`Still searching Lucida for “${query}”…`;
-      }});
-      status.textContent=data.tracks?.length?`${data.tracks.length} tracks found. Choose one to add to your Reel.`:'No tracks found. Try another search, load a Studio bed below, or upload your own MP3/WAV.';
-      for(const track of data.tracks || []) {
-        const row=document.createElement('div');row.className='lucida-track';
-        const name=document.createElement('span');name.textContent=(track.artist?`${track.title} · ${track.artist}`:track.title)+(track.previewOnly?' · short preview':'');
-        const use=document.createElement('button');use.type='button';use.className='button';use.textContent=track.previewOnly?'Use short preview':'Use song';
-        use.onclick=async()=>{
-          if(!$('.music-rights').checked){status.textContent='Confirm your rights to use this recording before adding it.';return;}
-          use.disabled=true;status.textContent=`Preparing “${track.title}” for this Reel…`;
+      const auth = await vault.auth();
+      if (mySeq !== searchSeq || controller.signal.aborted) return;
+      const response = await fetch('/api/music', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Authorization: auth},
+        body: JSON.stringify({action: 'search', query, service: $('.lucida-service').value, fullTrack}),
+        signal: requestSignal,
+      });
+      let data = await response.json();
+      if (mySeq !== searchSeq || controller.signal.aborted) return;
+      if (!response.ok) throw Error(data.error || 'Music search is unavailable.');
+      if (data.jobId) {
+        activeSearchJobId = data.jobId;
+        data = await waitForMusicSearch({
+          jobId: data.jobId,
+          auth,
+          signal: controller.signal,
+          timeoutMs: fullTrack ? 28000 : 18000,
+          onProgress: elapsed => {
+            if (mySeq !== searchSeq || controller.signal.aborted) return;
+            if (elapsed >= 9000) status.textContent = `Still searching for “${query}” — click Cancel or pick another song anytime…`;
+          },
+        });
+      }
+      if (mySeq !== searchSeq || controller.signal.aborted) return;
+      activeSearchJobId = null;
+      status.textContent = data.tracks?.length
+        ? `${data.tracks.length} tracks found. Choose one to add to your Reel.`
+        : 'No tracks found. Try another search, switch to SoundCloud/Short previews, or upload your own MP3/WAV.';
+      for (const track of data.tracks || []) {
+        const row = document.createElement('div'); row.className = 'lucida-track';
+        const name = document.createElement('span'); name.textContent = (track.artist ? `${track.title} · ${track.artist}` : track.title) + (track.previewOnly ? ' · short preview' : '');
+        const use = document.createElement('button'); use.type = 'button'; use.className = 'button'; use.textContent = track.previewOnly ? 'Use short preview' : 'Use song';
+        use.onclick = async () => {
+          if (!$('.music-rights').checked) { status.textContent = 'Confirm your rights to use this recording before adding it.'; return; }
+          use.disabled = true; status.textContent = `Preparing “${track.title}” for this Reel…`;
           try {
-            const auth=await vault.auth();
-            if(fullTrack && track.previewOnly) throw Error('Only a short preview is available. Choose another source or upload the full song.');
+            const auth = await vault.auth();
+            if (fullTrack && track.previewOnly) throw Error('Only a short preview is available. Choose another source or upload the full song.');
             if (track.previewUrl) {
               await streamPreviewTrack(track, auth);
               status.textContent = 'Short preview added. Choose a song section above, preview your Reel, or upload your full audio file.';
               return;
             }
-            const prepared=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-              body:JSON.stringify({action:'prepare',id:track.id,duration:state.duration,fullTrack}),signal:AbortSignal.timeout(20000)});
-            const job=await prepared.json();
-            if(!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
-            const info=await waitForMusicPreparation({jobId:job.jobId,auth,onProgress:elapsed=>{
-              if(elapsed>=12000) status.textContent=`Still preparing “${track.title}” — waiting for the selected source…`;
-            }});
-            if(fullTrack && info.previewOnly) throw Error('The source returned a short preview instead of the full song. It has not been added.');
-            const audio=await fetch(info.downloadUrl,{cache:'no-store',signal:AbortSignal.timeout(30000)});
-            if(!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again or upload an MP3/WAV below.');
-            const blob=await audio.blob();
-            if(!blob.size || blob.size>(fullTrack?25_000_000:5_000_000)) throw Error('Prepared audio was too large.');
-            const file=new File([blob],`${(info.title || 'cutline-music').replace(/[^a-z0-9 -]/gi,'').slice(0,80)}.mp3`,{type:'audio/mpeg'});
-            setMusicFile(file,(info.artist?`${info.title} · ${info.artist}`:info.title)+(info.previewOnly?' · short preview':''));
-            status.textContent=info.previewOnly
+            const prepared = await fetch('/api/music', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json', Authorization: auth},
+              body: JSON.stringify({action: 'prepare', id: track.id, duration: state.duration, fullTrack}),
+              signal: AbortSignal.timeout(20000),
+            });
+            const job = await prepared.json();
+            if (!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
+            const info = await waitForMusicPreparation({
+              jobId: job.jobId,
+              auth,
+              onProgress: elapsed => {
+                if (elapsed >= 12000) status.textContent = `Still preparing “${track.title}” — waiting for the selected source…`;
+              },
+            });
+            if (fullTrack && info.previewOnly) throw Error('The source returned a short preview instead of the full song. It has not been added.');
+            const audio = await fetch(info.downloadUrl, {cache: 'no-store', signal: AbortSignal.timeout(30000)});
+            if (!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again or upload an MP3/WAV below.');
+            const blob = await audio.blob();
+            if (!blob.size || blob.size > (fullTrack ? 25_000_000 : 5_000_000)) throw Error('Prepared audio was too large.');
+            const file = new File([blob], `${(info.title || 'cutline-music').replace(/[^a-z0-9 -]/gi, '').slice(0, 80)}.mp3`, {type: 'audio/mpeg'});
+            setMusicFile(file, (info.artist ? `${info.title} · ${info.artist}` : info.title) + (info.previewOnly ? ' · short preview' : ''));
+            status.textContent = info.previewOnly
               ? 'Short preview added. Preview the Reel and choose a section within this excerpt, or upload your full audio file.'
               : 'Track added. Preview the Reel, choose a section, adjust volumes, then export.';
-          } catch(error) {
-            if(fullTrack){status.textContent=error.message || 'Full song unavailable. Try another source or upload your audio.';return;}
+          } catch (error) {
+            if (fullTrack) { status.textContent = error.message || 'Full song unavailable. Try another source or upload your audio.'; return; }
             try {
               const auth = await vault.auth();
               const fbRes = await fetch('/api/music', {
@@ -1337,14 +1388,58 @@ export function setupEditor(state, video) {
               ? 'Music source timed out. Load an instant Studio Beat Bed above or upload an MP3/WAV below.'
               : (error?.message || 'Could not add this track. Load an instant Studio Beat Bed above or upload an MP3/WAV below.');
             status.textContent = msg;
-          }
-          finally {use.disabled=false;}
+          } finally { use.disabled = false; }
         };
-        row.append(name,use);results.append(row);
+        row.append(name, use); results.append(row);
       }
-    } catch(error) {status.textContent=error.message || 'Music search is unavailable. Load an instant Studio Beat Bed above or upload an MP3/WAV below.';}
-    finally {button.disabled=false;}
-  });
+    } catch (error) {
+      if (mySeq !== searchSeq || controller.signal.aborted || error?.aborted || error?.name === 'AbortError') return;
+      activeSearchJobId = null;
+      const errText = error?.name === 'TimeoutError'
+        ? `${$('.lucida-service')?.selectedOptions?.[0]?.textContent || 'Music source'} took too long.`
+        : (error.message || 'Music search is unavailable.');
+      status.replaceChildren(document.createTextNode(errText + ' '));
+      if (fullTrack) {
+        const scBtn = document.createElement('button');
+        scBtn.type = 'button'; scBtn.className = 'button';
+        scBtn.textContent = 'Try SoundCloud';
+        scBtn.onclick = () => { $('.lucida-service').value = 'soundcloud'; runMusicSearch(query); };
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button'; prevBtn.className = 'button';
+        prevBtn.textContent = 'Short previews (<2s)';
+        prevBtn.onclick = () => { $('.music-length').value = 'preview'; runMusicSearch(query); };
+        status.append(scBtn, document.createTextNode(' '), prevBtn);
+      }
+    } finally {
+      if (mySeq === searchSeq && cancelBtn) cancelBtn.hidden = true;
+    }
+  }
+
+  $('.music-recommend').onclick = async () => {
+    const button = $('.music-recommend'), host = $('.music-recommendations');
+    if (!real()) { host.textContent = 'Upload a video first so recommendations fit your clip.'; return; }
+    const source = state.file; button.disabled = true; host.textContent = 'Finding music that fits your video…';
+    try {
+      let frame;
+      if (video.readyState >= 2) { const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = Math.max(1, Math.round(384 * video.videoHeight / video.videoWidth)); canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height); frame = canvas.toDataURL('image/jpeg', .5); if (frame.length > 120000) frame = undefined; }
+      const transport = await resolveAiTransport();
+      const result = await recommendSongs({...transport, context: {topic: document.getElementById('niche')?.value, goal: document.getElementById('goal')?.value, mood: $('.music-mood').value,
+        transcript: cues.map(c => c.text).join(' ').slice(0, 6000), transcriptMayContainErrors: true, telemetry: summarizeTelemetry(state), duration: state.duration, audioStatus: state.audioStatus}, frame, signal: AbortSignal.timeout(30000)});
+      if (state.file !== source) { host.textContent = 'Your video changed. Request fresh suggestions.'; return; }
+      host.replaceChildren(); const summary = document.createElement('p'); summary.textContent = result.summary; host.append(summary);
+      for (const song of result.songs) {
+        const row = document.createElement('div'); row.className = 'lucida-track';
+        const text = document.createElement('p'); text.textContent = `${song.title} — ${song.artist}. ${song.reason}`;
+        const search = document.createElement('button'); search.type = 'button'; search.className = 'button'; search.textContent = 'Find this song';
+        search.onclick = () => runMusicSearch(`${song.title} ${song.artist}`.slice(0, 100));
+        row.append(text, search); host.append(row);
+      }
+    } catch (error) { host.textContent = error.message || 'Could not suggest songs. Try again.'; } finally { button.disabled = false; }
+  };
+
+  $('.lucida-search')?.addEventListener('click', () => runMusicSearch());
+  $('.lucida-cancel')?.addEventListener('click', () => cancelActiveMusicSearch(true));
+  $('.lucida-query')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runMusicSearch(); } });
   $('.music-export').onclick = () => {
     const target = $('.encode');
     if (target.disabled) $('.music-trending-list').textContent = 'Load a video and review it to enable export.';
