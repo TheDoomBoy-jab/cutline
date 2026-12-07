@@ -16,7 +16,7 @@ import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
-import {planSpeakerCameraAngles, recommendCameraAnglesWithLlm, sampleCameraTransformAt} from './camera-plan.js';
+import {planSpeakerCameraAngles, recommendCameraAnglesWithLlm, sampleCameraTransformAt, upsertCameraAngle} from './camera-plan.js';
 import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
 import {STUDIO_MUSIC_BEDS, synthesizeStudioBedFile} from './studio-music-beds.js';
 
@@ -110,9 +110,32 @@ export function setupEditor(state, video) {
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Preview Reel with music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
     </details>
     <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
-      <p class="small">Fluid 9:16 glides timed to bullet points, important spoken lines, and emphasis peaks.</p>
-      <div class="camera-angles-list small muted">No camera angle keyframes active yet. Plan from speech or run Audience Sim auto-edit.</div>
-      <div class="edit-actions"><button class="button primary auto-angles" type="button">Plan angles from speech &amp; points</button><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
+      <p class="small">Restrained 9:16 glides paced across long single-breath sentences and key points, or place custom camera spans anywhere with exact duration, zoom, framing, and glide speed.</p>
+      <div class="edit-actions"><button class="button primary auto-angles" type="button">Plan smart camera spans</button><button class="button new-angle-playhead" type="button">Add span at playhead</button><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
+      <p class="small camera-plan-summary" role="status"></p>
+      <div class="camera-timeline-wrap">
+        <div class="camera-timeline-head"><strong class="small">Camera span timeline</strong><span class="small muted camera-timeline-meta">Click anywhere to seek · click a span to edit</span></div>
+        <div class="camera-timeline-bar" role="slider" aria-label="Camera spans timeline"><div class="camera-timeline-playhead" aria-hidden="true"></div></div>
+      </div>
+      <div class="camera-span-editor">
+        <div class="camera-span-editor-head"><strong class="small camera-span-editor-title">Custom camera span</strong><button class="button cam-cancel-edit" type="button" hidden>New custom span</button></div>
+        <div class="camera-span-grid">
+          <label class="small">Start (s) <div class="camera-inline-field"><input class="cam-start" type="number" min="0" step="0.1" value="0"><button class="button cam-set-start" type="button">Use playhead</button></div></label>
+          <label class="small">Duration (s) <input class="cam-duration" type="number" min="0.4" step="0.1" value="4.0"></label>
+          <label class="small">End (s) <div class="camera-inline-field"><input class="cam-end" type="number" min="0.4" step="0.1" value="4.0"><button class="button cam-set-end" type="button">End at playhead</button></div></label>
+        </div>
+        <div class="camera-presets"><span class="small muted">Quick span length:</span> <button class="button cam-preset" type="button" data-dur="2.5">2.5s punch</button> <button class="button cam-preset" type="button" data-dur="4.5">4.5s beat</button> <button class="button cam-preset" type="button" data-dur="7.5">7.5s breath</button> <button class="button cam-preset" type="button" data-dur="11">11s long breath</button></div>
+        <div class="camera-sliders-grid">
+          <label class="small">Zoom <output class="cam-zoom-out">1.12×</output><input class="cam-zoom" type="range" min="1.02" max="1.45" step="0.01" value="1.12"></label>
+          <label class="small">Slow drift <output class="cam-drift-out">+0.015×</output><input class="cam-drift" type="range" min="0" max="0.06" step="0.005" value="0.015"></label>
+          <label class="small">Glide ease <output class="cam-ease-out">0.90s</output><input class="cam-ease" type="range" min="0.15" max="2.0" step="0.05" value="0.9"></label>
+          <label class="small">Focus X <output class="cam-panx-out">0.00</output><input class="cam-panx" type="range" min="-0.25" max="0.25" step="0.01" value="0"></label>
+          <label class="small">Focus Y <output class="cam-pany-out">-0.04</output><input class="cam-pany" type="range" min="-0.25" max="0.25" step="0.01" value="-0.035"></label>
+          <label class="small">Note <input class="cam-reason" type="text" maxlength="80" placeholder="Optional: e.g. Single-breath setup"></label>
+        </div>
+        <div class="edit-actions"><button class="button primary cam-save-span" type="button">Add camera span</button><button class="button cam-preview-span" type="button">Preview span on player</button><button class="button cam-center-focus" type="button">Center focus</button></div>
+      </div>
+      <div class="camera-angles-list small muted">No camera angle keyframes active yet. Plan from speech or add a custom span above.</div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
       <p>Automatic captions can mishear words, especially when a speaker switches languages. Play the original and edit any mistakes before exporting.</p>
@@ -281,9 +304,12 @@ export function setupEditor(state, video) {
   overlay.className='caption-preview';overlay.setAttribute('aria-hidden','true');
   video.parentElement.append(overlay);
   let cameraFrame = null;
-  function applyCameraPreview(smoothPlay = false){
+  let editingAngleIndex = -1;
+  let previewEndStop = null;
+  function applyCameraPreview(smoothPlay = false, overrideAngle = null){
     const t=video.currentTime||0;
-    const {zoom, panX, panY} = sampleCameraTransformAt(t, cameraAngles);
+    const anglesToSample = overrideAngle ? [overrideAngle] : cameraAngles;
+    const {zoom, panX, panY} = sampleCameraTransformAt(overrideAngle ? (overrideAngle.start + overrideAngle.end) / 2 : t, anglesToSample);
     video.style.transition = smoothPlay ? 'none' : '';
     if(zoom>1.005){
       const tx=(-panX*40).toFixed(2);
@@ -293,8 +319,17 @@ export function setupEditor(state, video) {
     } else {
       video.style.transform='';
     }
+    const playhead = $('.camera-timeline-playhead');
+    const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : (video.duration || 18);
+    if (playhead && dur > 0) {
+      playhead.style.left = `${Math.max(0, Math.min(100, (t / dur) * 100)).toFixed(2)}%`;
+    }
   }
   function stepCameraGlide() {
+    if (previewEndStop !== null && (video.currentTime || 0) >= previewEndStop) {
+      previewEndStop = null;
+      video.pause();
+    }
     if (video.paused || video.ended || !cameraAngles.length) {
       cameraFrame = null;
       applyCameraPreview(false);
@@ -307,18 +342,265 @@ export function setupEditor(state, video) {
     if (cameraAngles.length && cameraFrame === null) stepCameraGlide();
   });
   video.addEventListener('pause', () => {
+    previewEndStop = null;
     if (cameraFrame !== null) { cancelAnimationFrame(cameraFrame); cameraFrame = null; }
     applyCameraPreview(false);
   });
+  video.addEventListener('timeupdate', () => {
+    const playhead = $('.camera-timeline-playhead');
+    const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : (video.duration || 18);
+    if (playhead && dur > 0) {
+      playhead.style.left = `${Math.max(0, Math.min(100, ((video.currentTime || 0) / dur) * 100)).toFixed(2)}%`;
+    }
+  });
+  function cameraClipDuration() {
+    return Number.isFinite(state.duration) && state.duration > 0 ? state.duration : (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 18);
+  }
+  function updateCameraFormOutputs() {
+    const zoom = Number($('.cam-zoom')?.value || 1.12);
+    const drift = Number($('.cam-drift')?.value || 0);
+    const ease = Number($('.cam-ease')?.value || 0.9);
+    const panX = Number($('.cam-panx')?.value || 0);
+    const panY = Number($('.cam-pany')?.value || -0.035);
+    if ($('.cam-zoom-out')) $('.cam-zoom-out').textContent = `${zoom.toFixed(2)}×`;
+    if ($('.cam-drift-out')) $('.cam-drift-out').textContent = `+${drift.toFixed(3).replace(/0$/, '')}×`;
+    if ($('.cam-ease-out')) $('.cam-ease-out').textContent = `${ease.toFixed(2)}s`;
+    if ($('.cam-panx-out')) $('.cam-panx-out').textContent = panX.toFixed(2);
+    if ($('.cam-pany-out')) $('.cam-pany-out').textContent = panY.toFixed(2);
+  }
+  function readCameraFormValues() {
+    const start = Number($('.cam-start')?.value);
+    const end = Number($('.cam-end')?.value);
+    return {
+      start: Number.isFinite(start) ? start : 0,
+      end: Number.isFinite(end) ? end : 4,
+      zoom: Number($('.cam-zoom')?.value || 1.12),
+      driftZoom: Number($('.cam-drift')?.value || 0.015),
+      easeSeconds: Number($('.cam-ease')?.value || 0.9),
+      panX: Number($('.cam-panx')?.value || 0),
+      panY: Number($('.cam-pany')?.value ?? -0.035),
+      reason: ($('.cam-reason')?.value || '').trim(),
+    };
+  }
+  function loadCameraForm(angle = null, index = -1) {
+    editingAngleIndex = index;
+    const dur = cameraClipDuration();
+    const fallbackStart = Number(Math.max(0, Math.min(dur - 0.8, video.currentTime || 0)).toFixed(2));
+    const data = angle || {
+      start: fallbackStart,
+      end: Number(Math.min(dur, fallbackStart + 4.0).toFixed(2)),
+      zoom: 1.12,
+      driftZoom: 0.015,
+      easeSeconds: 0.9,
+      panX: 0,
+      panY: -0.035,
+      reason: '',
+    };
+    if ($('.cam-start')) $('.cam-start').value = Number(data.start).toFixed(2);
+    if ($('.cam-end')) $('.cam-end').value = Number(data.end).toFixed(2);
+    if ($('.cam-duration')) $('.cam-duration').value = Number(Math.max(0.4, data.end - data.start)).toFixed(2);
+    if ($('.cam-zoom')) $('.cam-zoom').value = String(data.zoom || 1.12);
+    if ($('.cam-drift')) $('.cam-drift').value = String(data.driftZoom ?? 0.015);
+    if ($('.cam-ease')) $('.cam-ease').value = String(data.easeSeconds || 0.9);
+    if ($('.cam-panx')) $('.cam-panx').value = String(data.panX ?? 0);
+    if ($('.cam-pany')) $('.cam-pany').value = String(data.panY ?? -0.035);
+    if ($('.cam-reason')) $('.cam-reason').value = data.reason || '';
+    if ($('.camera-span-editor-title')) {
+      $('.camera-span-editor-title').textContent = index >= 0
+        ? `Editing span #${index + 1} (${Number(data.start).toFixed(1)}s–${Number(data.end).toFixed(1)}s)`
+        : 'Custom camera span';
+    }
+    if ($('.cam-save-span')) $('.cam-save-span').textContent = index >= 0 ? 'Update span' : 'Add camera span';
+    if ($('.cam-cancel-edit')) $('.cam-cancel-edit').hidden = index < 0;
+    updateCameraFormOutputs();
+  }
+  function previewCameraSpan(angle) {
+    if (!angle) return;
+    const entry = Math.max(0, angle.start - 0.25);
+    try { video.currentTime = entry; } catch {}
+    previewEndStop = angle.end;
+    applyCameraPreview(false);
+    video.play?.()?.catch?.(() => {});
+  }
   function renderCameraAngles(){
     const host=$('.camera-angles-list');
+    const bar=$('.camera-timeline-bar');
+    const dur=cameraClipDuration();
+    if (bar) {
+      bar.querySelectorAll('.camera-timeline-block').forEach(el => el.remove());
+      cameraAngles.forEach((a, idx) => {
+        const block = document.createElement('button');
+        block.type = 'button';
+        block.className = 'camera-timeline-block' + (idx === editingAngleIndex ? ' is-selected' : '');
+        block.style.left = `${Math.max(0, Math.min(100, (a.start / dur) * 100)).toFixed(2)}%`;
+        block.style.width = `${Math.max(1.5, Math.min(100, ((a.end - a.start) / dur) * 100)).toFixed(2)}%`;
+        block.title = `${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`;
+        block.textContent = `${a.start.toFixed(1)}–${a.end.toFixed(1)}s`;
+        block.onclick = e => {
+          e.stopPropagation();
+          loadCameraForm(a, idx);
+          try { video.currentTime = (a.start + a.end) / 2; } catch {}
+          applyCameraPreview(false);
+          renderCameraAngles();
+        };
+        bar.append(block);
+      });
+    }
     if(!host)return;
+    host.replaceChildren();
     if(!cameraAngles.length){
-      host.textContent='No camera angle keyframes active yet. Plan from speech or run Audience Sim auto-edit.';
+      host.textContent='No camera angle keyframes active yet. Plan from speech or add a custom span above.';
       return;
     }
-    host.textContent=cameraAngles.map(a=>`${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`).join(' · ');
+    cameraAngles.forEach((a, idx) => {
+      const card = document.createElement('div');
+      card.className = 'camera-span-card' + (idx === editingAngleIndex ? ' is-selected' : '');
+      const info = document.createElement('div');
+      info.className = 'camera-span-info';
+      const title = document.createElement('strong');
+      title.textContent = `${a.label} (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s)`;
+      const specs = document.createElement('span');
+      specs.className = 'small muted';
+      const spanLen = Math.max(0.1, a.end - a.start).toFixed(1);
+      specs.textContent = `${spanLen}s span · ${Number(a.zoom).toFixed(2)}× zoom · +${Number(a.driftZoom || 0).toFixed(3).replace(/0$/, '')}× drift · ${Number(a.easeSeconds || 0.85).toFixed(2)}s ease`;
+      info.append(title, specs);
+
+      const actions = document.createElement('div');
+      actions.className = 'camera-span-actions';
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button'; prevBtn.className = 'button'; prevBtn.textContent = 'Preview';
+      prevBtn.onclick = () => previewCameraSpan(a);
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button'; editBtn.className = 'button'; editBtn.textContent = 'Edit';
+      editBtn.onclick = () => {
+        loadCameraForm(a, idx);
+        try { video.currentTime = (a.start + a.end) / 2; } catch {}
+        applyCameraPreview(false);
+        renderCameraAngles();
+      };
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button'; delBtn.className = 'button'; delBtn.textContent = 'Delete';
+      delBtn.onclick = () => {
+        recordHistory('Delete camera span');
+        cameraAngles = cameraAngles.filter((_, j) => j !== idx);
+        if (editingAngleIndex === idx) loadCameraForm(null, -1);
+        else if (editingAngleIndex > idx) editingAngleIndex--;
+        applyCameraPreview(false);
+        renderCameraAngles();
+        message(`Removed camera span (${a.start.toFixed(1)}s–${a.end.toFixed(1)}s).`);
+      };
+      actions.append(prevBtn, editBtn, delBtn);
+      card.append(info, actions);
+      host.append(card);
+    });
   }
+  updateCameraFormOutputs();
+  $('.camera-timeline-bar')?.addEventListener('click', e => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const target = Number((ratio * cameraClipDuration()).toFixed(2));
+    try { video.currentTime = target; } catch {}
+    applyCameraPreview(false);
+  });
+  $('.cam-start')?.addEventListener('input', () => {
+    const start = Number($('.cam-start').value);
+    const durVal = Math.max(0.4, Number($('.cam-duration')?.value) || 4);
+    if (Number.isFinite(start) && $('.cam-end')) {
+      $('.cam-end').value = Number(Math.min(cameraClipDuration(), Math.max(start + 0.4, start + durVal))).toFixed(2);
+    }
+  });
+  $('.cam-duration')?.addEventListener('input', () => {
+    const start = Math.max(0, Number($('.cam-start')?.value) || 0);
+    const durVal = Math.max(0.4, Number($('.cam-duration').value) || 0.4);
+    if ($('.cam-end')) {
+      $('.cam-end').value = Number(Math.min(cameraClipDuration(), start + durVal)).toFixed(2);
+    }
+  });
+  $('.cam-end')?.addEventListener('input', () => {
+    const start = Math.max(0, Number($('.cam-start')?.value) || 0);
+    const end = Number($('.cam-end').value);
+    if (Number.isFinite(end) && $('.cam-duration')) {
+      $('.cam-duration').value = Number(Math.max(0.4, end - start)).toFixed(2);
+    }
+  });
+  root.querySelectorAll('.cam-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const spanLen = Number(btn.dataset.dur || 4);
+      const start = Math.max(0, Math.min(cameraClipDuration() - 0.4, Number($('.cam-start')?.value) || 0));
+      const end = Number(Math.min(cameraClipDuration(), start + spanLen).toFixed(2));
+      if ($('.cam-duration')) $('.cam-duration').value = Number(Math.max(0.4, end - start)).toFixed(2);
+      if ($('.cam-end')) $('.cam-end').value = end.toFixed(2);
+      if (end - start >= 6 && $('.cam-ease')) $('.cam-ease').value = '1.15';
+      updateCameraFormOutputs();
+    });
+  });
+  $('.cam-set-start')?.addEventListener('click', () => {
+    const dur = cameraClipDuration();
+    const cur = Number(Math.max(0, Math.min(dur - 0.4, video.currentTime || 0)).toFixed(2));
+    const spanLen = Math.max(0.4, Number($('.cam-duration')?.value) || 4);
+    if ($('.cam-start')) $('.cam-start').value = cur.toFixed(2);
+    if ($('.cam-end')) $('.cam-end').value = Number(Math.min(dur, cur + spanLen)).toFixed(2);
+    if ($('.cam-duration')) $('.cam-duration').value = Number(Math.max(0.4, Number($('.cam-end').value) - cur)).toFixed(2);
+  });
+  $('.cam-set-end')?.addEventListener('click', () => {
+    const dur = cameraClipDuration();
+    const cur = Number(Math.max(0.4, Math.min(dur, video.currentTime || 4)).toFixed(2));
+    const start = Math.min(cur - 0.4, Math.max(0, Number($('.cam-start')?.value) || 0));
+    if ($('.cam-start')) $('.cam-start').value = start.toFixed(2);
+    if ($('.cam-end')) $('.cam-end').value = cur.toFixed(2);
+    if ($('.cam-duration')) $('.cam-duration').value = Number(Math.max(0.4, cur - start)).toFixed(2);
+  });
+  ['.cam-zoom', '.cam-drift', '.cam-ease', '.cam-panx', '.cam-pany'].forEach(sel => {
+    $(sel)?.addEventListener('input', () => {
+      updateCameraFormOutputs();
+      const draftAngle = readCameraFormValues();
+      applyCameraPreview(false, draftAngle);
+    });
+  });
+  $('.cam-center-focus')?.addEventListener('click', () => {
+    if ($('.cam-panx')) $('.cam-panx').value = '0';
+    if ($('.cam-pany')) $('.cam-pany').value = '-0.035';
+    updateCameraFormOutputs();
+    applyCameraPreview(false, readCameraFormValues());
+  });
+  $('.cam-cancel-edit')?.addEventListener('click', () => {
+    loadCameraForm(null, -1);
+    renderCameraAngles();
+    applyCameraPreview(false);
+  });
+  $('.new-angle-playhead')?.addEventListener('click', () => {
+    if ($('.camera-panel')) $('.camera-panel').open = true;
+    loadCameraForm(null, -1);
+    renderCameraAngles();
+    applyCameraPreview(false, readCameraFormValues());
+    $('.cam-start')?.focus();
+  });
+  $('.cam-save-span')?.addEventListener('click', () => {
+    try {
+      const dur = cameraClipDuration();
+      const draft = readCameraFormValues();
+      recordHistory(editingAngleIndex >= 0 ? 'Update camera span' : 'Add custom camera span');
+      cameraAngles = upsertCameraAngle(cameraAngles, draft, {duration: dur, replaceIndex: editingAngleIndex});
+      const savedIdx = cameraAngles.findIndex(a => Math.abs(a.start - Math.max(0, draft.start)) < 0.05);
+      loadCameraForm(null, -1);
+      renderCameraAngles();
+      if (savedIdx >= 0) {
+        const s = cameraAngles[savedIdx];
+        try { video.currentTime = (s.start + s.end) / 2; } catch {}
+        message(`Saved camera span ${s.start.toFixed(1)}s–${s.end.toFixed(1)}s (${s.zoom.toFixed(2)}×).`);
+      } else {
+        message('Saved custom camera span.');
+      }
+      applyCameraPreview(false);
+    } catch (error) {
+      message(error?.message || 'Enter valid start and end times inside this Reel.');
+    }
+  });
+  $('.cam-preview-span')?.addEventListener('click', () => {
+    const draft = readCameraFormValues();
+    previewCameraSpan(draft);
+  });
   async function resolveAiTransport() {
     const setup = loadTabByokSetup();
     if (setup.router && setup.model && setup.key && setup.key !== 'demo') {
@@ -357,7 +639,9 @@ export function setupEditor(state, video) {
       });
       if (state.file !== source) return;
       cameraAngles = planned.angles;
+      loadCameraForm(null, -1);
       renderCameraAngles();
+      if ($('.camera-plan-summary')) $('.camera-plan-summary').textContent = planned.summary || '';
       applyCameraPreview(false);
       message(planned.summary);
     } catch (error) {
@@ -367,7 +651,7 @@ export function setupEditor(state, video) {
       btn.textContent = prevText;
     }
   });
-  $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];applyCameraPreview(false);renderCameraAngles();message('Camera angles reset to 1× framing.');};
+  $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];loadCameraForm(null,-1);if($('.camera-plan-summary'))$('.camera-plan-summary').textContent='';applyCameraPreview(false);renderCameraAngles();message('Camera angles reset to 1× framing.');};
   function previewOverlay(){
     applyCameraPreview();
     const cue=(partialCaptions || cues).find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
@@ -1825,10 +2109,12 @@ export function setupEditor(state, video) {
       });
       if (source !== state.file) return null;
       cameraAngles = planned.angles;
+      if ($('.camera-plan-summary')) $('.camera-plan-summary').textContent = planned.summary || '';
     } else if (state.audio?.peaks?.length) {
       cameraAngles = planSpeakerCameraAngles({
         duration: dur,
         cues,
+        segments: retainedSegments(dur, cuts),
         peaks: state.audio?.peaks || [],
         keepPhrases,
         longestStatic,
@@ -1836,6 +2122,7 @@ export function setupEditor(state, video) {
     } else {
       cameraAngles = Array.isArray(directives.cameraAngles) ? directives.cameraAngles.map(a => ({...a})) : [];
     }
+    loadCameraForm(null, -1);
     renderCameraAngles();
     if (cameraAngles.length && $('.camera-panel')) $('.camera-panel').open = true;
     applyCameraPreview(false);

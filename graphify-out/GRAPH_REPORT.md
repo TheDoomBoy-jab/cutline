@@ -1,17 +1,17 @@
 # Graph Report - cutline-agentic-studio  (2026-12-07)
 
 ## Corpus Check
-- 272 files · ~306,207 words
+- 272 files · ~309,109 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 30 file(s) not represented in the graph (top: (none) 11, .css 11, .woff2 4)
 
 ## Summary
-- 8460 nodes · 19286 edges · 207 communities (158 shown, 49 thin omitted)
+- 8473 nodes · 19332 edges · 202 communities (165 shown, 37 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 636 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `21d46196`
+- Built from commit: `e16db478`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -54,7 +54,7 @@
 - WV
 - bt
 - ue
-- hn
+- iN
 - creator-studio/runtime/kernel.js
 - pattern-atlas/runtime/kernel.js
 - Pe
@@ -83,10 +83,10 @@
 - normalizeModelName
 - dom-mini.js
 - browser.js
-- parseObject
+- us
 - ai
 - constructor
-- instagram.js
+- parseObject
 - HoconParser
 - zl
 - HoconParser
@@ -109,7 +109,7 @@
 - yc
 - ProviderError
 - creator-studio/site.js
-- hn
+- jz
 - worker.js
 - Ls
 - nc
@@ -118,21 +118,21 @@
 - Ae
 - McpClient
 - pattern-atlas/runtime/cruse-render.js
-- _remapForProject
+- fetch
 - Lc
 - asyncLoad
 - ml
 - creator-studio/account-reels.js
-- call
+- be
 - P
 - bt
 - ct
 - reel-vault.js
 - yo
 - creator-studio/live-insights.js
-- He
+- ref_node_assert
 - t
-- ec
+- camera-plan.js
 - I
 - configure.mjs
 - TraceBus
@@ -143,11 +143,11 @@
 - motion-template.py
 - pattern-atlas/runtime/turn-status.js
 - ri
-- fe
+- batch-ui.js
 - deflate
 - makeRequest
 - makeRequest
-- viewer-test.js
+- viewer-tests.test.mjs
 - inflate
 - setupEditVersions
 - ds
@@ -159,15 +159,15 @@
 - _strftime
 - log
 - getClaims
-- reel-workflow.test.mjs
-- viewer-tests.test.mjs
+- viewer-test.js
+- xe
 - studio-interactions.js
 - runMusicSearch
 - X
 - ref_node_fs
-- gzip
-- unzip
-- published-reels.js
+- Ar
+- setSpanAttributes
+- ri
 - captions-ai.js
 - constructor
 - ZipPassThrough
@@ -176,9 +176,10 @@
 - instagram-account-session.js
 - reviews
 - send
-- g
+- qr
 - bc
 - creator-studio/runtime/sandbox-worker.js
+- jn
 - Ye
 - instagram-account-folders.test.mjs
 - learning-policy.js
@@ -186,15 +187,14 @@
 - history-model.js
 - getSocketFromFD
 - zlib
-- .constructor
+- Are
 - qo
-- jo
-- VU
+- Kr
+- nextPageRequestOptions
+- zre
 - kG
 - creator-studio/runtime/turn-status.js
 - setupEditor
-- T
-- AsyncDecompress
 - decompress
 - kG
 - At
@@ -211,7 +211,6 @@
 - creator-studio/vercel.json
 - pattern-atlas/vercel.json
 - callRuntimeCallbacks
-- Context
 - FlateErrorCode
 - creator-studio/package.json
 - batch-packs.js
@@ -224,7 +223,7 @@
 1. `Lt` - 135 edges
 2. `h()` - 116 edges
 3. `h()` - 116 edges
-4. `setupEditor()` - 93 edges
+4. `setupEditor()` - 99 edges
 5. `list()` - 93 edges
 6. `list()` - 93 edges
 7. `vt` - 90 edges
@@ -237,17 +236,17 @@
   tests/reel-workflow.test.mjs → creator-studio/api/_lib/instagram.js
 - `gt()` --indirect_call--> `j()`  [INFERRED]
   creator-studio/gentle-rain/vendor/three.min.js → creator-studio/vendor/framer-motion-14.14.0/dom-mini.js
-- `reviewStoredVideo()` --calls--> `classifyPacingStyle()`  [EXTRACTED]
-  batch-service/media.mjs → creator-studio/provenance.js
 - `config()` --calls--> `handler()`  [EXTRACTED]
   tests/vault-config.test.mjs → creator-studio/api/vault.js
 - `xi()` --indirect_call--> `zi()`  [INFERRED]
   creator-studio/gentle-rain/vendor/three.min.js → creator-studio/vendor/supabase/supabase.js
+- `rememberKey()` --calls--> `writeAccountKeys()`  [EXTRACTED]
+  creator-studio/live-insights.js → creator-studio/account-cache.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (207 total, 49 thin omitted)
+## Communities (202 total, 37 thin omitted)
 
 ### Community 0 - "test"
 Cohesion: 0.08
@@ -255,7 +254,7 @@ Nodes (24): jobs, test, node, name, on, pull_request, push, workflow_dispatch (+
 
 ### Community 1 - "pattern-atlas/runtime/generated/agent-runner.bundle.js"
 Cohesion: 0.00
-Nodes (212): _2(), $7(), A_(), a9(), addHandler(), addNode(), addTags(), annotationQueues() (+204 more)
+Nodes (195): _2(), $7(), A_(), a9(), addHandler(), addNode(), addTags(), aH() (+187 more)
 
 ### Community 2 - "package.json"
 Cohesion: 0.18
@@ -263,15 +262,15 @@ Nodes (10): name, private, scripts, configure, dev, dev:atlas, instagram:draft, 
 
 ### Community 3 - "creator-studio/runtime/generated/agent-runner.bundle.js"
 Cohesion: 0.00
-Nodes (198): _2(), A_(), a9(), Aa(), addHandler(), addNode(), addTags(), annotationQueues() (+190 more)
+Nodes (212): _2(), $7(), A_(), a9(), addHandler(), addNode(), addTags(), annotationQueues() (+204 more)
 
 ### Community 5 - "St"
 Cohesion: 0.08
 Nodes (63): _addChildRun(), _addRunToRunMap(), Br(), _createRunForChainStart(), _createRunForChatModelStart(), _createRunForLLMStart(), _createRunForRetrieverStart(), _createRunForToolStart() (+55 more)
 
 ### Community 6 - "en"
-Cohesion: 0.03
-Nodes (41): Ah, Ao, ca, ci, clone(), Co, constructor(), d() (+33 more)
+Cohesion: 0.04
+Nodes (26): Ao, bo, ci, clone(), Co, Da, en, Ga (+18 more)
 
 ### Community 7 - "St"
 Cohesion: 0.08
@@ -287,7 +286,7 @@ Nodes (58): setActionWindowPrompt(), canUseByokCookie(), clearTabByokSetup(), de
 
 ### Community 10 - "three.min.js"
 Cohesion: 0.02
-Nodes (104): _allocateTargets(), ao(), _applyPMREM(), as(), Ba, bind(), bindSkeletons(), _blur() (+96 more)
+Nodes (111): _allocateTargets(), ao(), _applyPMREM(), as(), Ba, bind(), bindSkeletons(), _blur() (+103 more)
 
 ### Community 11 - "creator-studio/runtime/action-transport.js"
 Cohesion: 0.11
@@ -299,11 +298,11 @@ Nodes (43): ActionBridgeClient, discoverRemoteActions(), loadActionModule(), ope
 
 ### Community 13 - "bt"
 Cohesion: 0.05
-Nodes (80): ane(), Are(), bt(), cne(), da(), De(), Df(), dne() (+72 more)
+Nodes (72): ane(), Are(), bt(), cne(), da(), De(), dne(), Dp() (+64 more)
 
 ### Community 14 - "ue"
 Cohesion: 0.03
-Nodes (115): addRunsToAnnotationQueue(), agentExists(), clonePublicDataset(), createAnnotationQueue(), createCommit(), _createCommitTags(), createComparativeExperiment(), createDataset() (+107 more)
+Nodes (117): addRunsToAnnotationQueue(), agentExists(), clonePublicDataset(), createAnnotationQueue(), createCommit(), _createCommitTags(), createComparativeExperiment(), createDataset() (+109 more)
 
 ### Community 15 - "creator-studio/runtime/engine.js"
 Cohesion: 0.07
@@ -315,67 +314,67 @@ Nodes (21): interactionMessage(), ctx_chain(), Engine, hostOf(), isPublishedMock
 
 ### Community 17 - "h"
 Cohesion: 0.02
-Nodes (149): abort(), aborted(), _addChatCompletion(), _addMessage(), _addRun(), adoptRequestHeaders(), assertRequest(), authorizePlannedRequest() (+141 more)
+Nodes (152): abort(), aborted(), _addChatCompletion(), _addMessage(), _addRun(), adoptRequestHeaders(), assertRequest(), authorizePlannedRequest() (+144 more)
 
 ### Community 18 - "list"
-Cohesion: 0.03
-Nodes (141): _3(), _8(), a8(), Aae(), ab(), activate(), Az(), b3() (+133 more)
-
-### Community 19 - "Ae"
-Cohesion: 0.06
-Nodes (34): Ae(), bZ(), Dz(), eZ(), fz(), g9(), ga(), Go() (+26 more)
-
-### Community 20 - "list"
 Cohesion: 0.02
 Nodes (159): _3(), _8(), a8(), Aae(), ab(), activate(), Az(), b3() (+151 more)
 
+### Community 19 - "Ae"
+Cohesion: 0.04
+Nodes (49): Ae(), bZ(), Dz(), e_(), Ed(), eE(), eZ(), FO() (+41 more)
+
+### Community 20 - "list"
+Cohesion: 0.02
+Nodes (158): _3(), _8(), a8(), ab(), activate(), Az(), b3(), Bb() (+150 more)
+
 ### Community 21 - "h"
 Cohesion: 0.02
-Nodes (147): abort(), aborted(), _addChatCompletion(), _addMessage(), _addRun(), adoptRequestHeaders(), assertRequest(), authorizePlannedRequest() (+139 more)
+Nodes (154): abort(), aborted(), _addChatCompletion(), _addMessage(), _addRun(), adminAPIKeyAuth(), adoptRequestHeaders(), apiKeyAuth() (+146 more)
 
 ### Community 22 - "Ce"
-Cohesion: 0.03
-Nodes (10): Ce, ge, ia, qn, p(), $s, se, sh (+2 more)
+Cohesion: 0.02
+Nodes (13): Ce, r(), ge, hh, ia, qn, $s, se (+5 more)
 
 ### Community 23 - "reel-dashboard.js"
 Cohesion: 0.13
-Nodes (22): advice, benchmark, benchmarkResults, benchmarkStatus, bindBenchmark(), byId(), dates, format (+14 more)
+Nodes (25): handler(), advice, benchmark, benchmarkResults, benchmarkStatus, bindBenchmark(), byId(), dates (+17 more)
 
 ### Community 24 - "Lt"
-Cohesion: 0.02
-Nodes (11): Ea(), hs, je, jn(), Lo, Lt, re, rh (+3 more)
+Cohesion: 0.03
+Nodes (11): Ea(), hs, Lo, Lt, re, rh, update(), w() (+3 more)
 
 ### Community 25 - "vt"
-Cohesion: 0.03
-Nodes (7): bl, bo, dc, eh, No, Oo, vt
+Cohesion: 0.02
+Nodes (10): bl, dc, dl, eh, Fo, Ll, Ml(), Oo (+2 more)
 
 ### Community 26 - "creator-studio/runtime/runner.js"
 Cohesion: 0.12
 Nodes (38): actionContext(), proposalRefs(), agentPresentationContext(), canonical(), consolidateIntakePresentations(), isPresentation(), kinds, normalizePresentation() (+30 more)
 
 ### Community 27 - "WV"
-Cohesion: 0.06
-Nodes (46): _4(), AX(), B2(), bre(), BV(), bX(), Ck(), d4() (+38 more)
+Cohesion: 0.05
+Nodes (49): _4(), AX(), B2(), bre(), BV(), bX(), Ck(), d4() (+41 more)
 
 ### Community 28 - "pattern-atlas/runtime/runner.js"
 Cohesion: 0.13
 Nodes (36): agentPresentationContext(), canonical(), consolidateIntakePresentations(), isPresentation(), kinds, normalizePresentation(), object(), parseAgentResponse() (+28 more)
 
 ### Community 29 - "invoke"
-Cohesion: 0.05
-Nodes (71): _baseMessageContentToString(), _baseMessageToString(), batch(), _batchWithConfig(), bp(), _callWithConfig(), _combineCallOptions(), _combineLLMOutput() (+63 more)
+Cohesion: 0.04
+Nodes (94): _baseMessageContentToString(), _baseMessageToString(), batch(), _batchWithConfig(), bp(), call(), _callWithConfig(), callWithOptions() (+86 more)
 
 ### Community 30 - "tn"
 Cohesion: 0.04
-Nodes (15): _a, Do, dt(), $e(), fl, Fo, gl, Ho (+7 more)
+Nodes (11): _a, Do, $e(), fl, gl, Ho, Ke(), Ms (+3 more)
 
 ### Community 31 - "environment"
 Cohesion: 0.06
 Nodes (34): build, depends_on, environment, ports, restart, volumes, context, dockerfile (+26 more)
 
 ### Community 32 - "editor.js"
-Cohesion: 0.09
-Nodes (36): motionScript(), clamp(), easeInOutSine(), planSpeakerCameraAngles(), recommendCameraAnglesWithLlm(), sampleCameraTransformAt(), scoreCueForCamera(), validateLlmCameraMoves() (+28 more)
+Cohesion: 0.10
+Nodes (25): motionScript(), buildFallbackPostCopy(), encodeMonoWavBase64(), hasCaptionAudio(), sanitizeCaptionText(), splitIntoReelCues(), transcribeWithGoogleGemini(), validateCuesAppropriateness() (+17 more)
 
 ### Community 33 - "server.mjs"
 Cohesion: 0.11
@@ -387,19 +386,19 @@ Nodes (50): asResponse(), bie(), Bj(), Bs(), By(), catch(), createResponse(), cV
 
 ### Community 35 - "WV"
 Cohesion: 0.05
-Nodes (48): _4(), AX(), B2(), bre(), BV(), bX(), Ck(), d4() (+40 more)
+Nodes (47): _4(), AX(), B2(), bre(), BV(), bX(), Ck(), d4() (+39 more)
 
 ### Community 36 - "bt"
-Cohesion: 0.04
-Nodes (11): Aa, bt, ei, ii, li(), parseTextures(), Ra, rt (+3 more)
+Cohesion: 0.06
+Nodes (6): Aa, bt, li(), Ra, vi(), yt
 
 ### Community 37 - "ue"
 Cohesion: 0.03
-Nodes (117): addRunsToAnnotationQueue(), agentExists(), clonePublicDataset(), createAnnotationQueue(), createCommit(), _createCommitTags(), createComparativeExperiment(), createDataset() (+109 more)
+Nodes (119): addRunsToAnnotationQueue(), agentExists(), clonePublicDataset(), cQ(), createAnnotationQueue(), createCommit(), _createCommitTags(), createComparativeExperiment() (+111 more)
 
-### Community 38 - "hn"
-Cohesion: 0.06
-Nodes (40): asTool(), aV(), bindTools(), bue(), _convertChatOpenAIToolToCompletionsTool(), Dae(), gae(), getFormatInstructions() (+32 more)
+### Community 38 - "iN"
+Cohesion: 0.15
+Nodes (15): Dae(), gae(), hae(), Im(), iN(), KZ(), Lae(), Mae() (+7 more)
 
 ### Community 39 - "creator-studio/runtime/kernel.js"
 Cohesion: 0.14
@@ -410,12 +409,12 @@ Cohesion: 0.14
 Nodes (22): agent_names(), classify_tool(), _contains(), find_front_man(), _get(), is_external_agent(), is_mcp_ref(), _spec_for() (+14 more)
 
 ### Community 41 - "Pe"
-Cohesion: 0.09
-Nodes (41): a5(), Af(), aJ(), CD(), cJ(), $D(), dJ(), Dy() (+33 more)
+Cohesion: 0.04
+Nodes (80): a5(), Aa(), Af(), aJ(), ate(), attach(), Bae(), Bse() (+72 more)
 
 ### Community 42 - "instagram.js"
-Cohesion: 0.12
-Nodes (36): connected(), handler(), handler(), exchangeFacebookCode(), FACEBOOK_INSIGHTS, FACEBOOK_PUBLISH, FACEBOOK_SCOPES, facebookGraphVersion() (+28 more)
+Cohesion: 0.08
+Nodes (63): cleanUrl(), handler(), metrics, watchMetrics, connected(), handler(), handler(), handler() (+55 more)
 
 ### Community 43 - "_tryToStartAnother"
 Cohesion: 0.09
@@ -423,43 +422,43 @@ Nodes (24): add(), addAll(), Ar(), bU(), concurrency(), ensureReader(), HM(), _i
 
 ### Community 44 - "check"
 Cohesion: 0.04
-Nodes (69): _addCheck(), aee(), bA(), base64(), base64url(), Bf(), check(), cidr() (+61 more)
+Nodes (68): _addCheck(), aee(), bA(), base64(), base64url(), Bf(), check(), cidr() (+60 more)
 
 ### Community 45 - "_tryToStartAnother"
-Cohesion: 0.09
-Nodes (24): add(), addAll(), Ar(), bU(), concurrency(), ensureReader(), HM(), _initializeIntervalIfNeeded() (+16 more)
+Cohesion: 0.17
+Nodes (16): add(), addAll(), concurrency(), ensureReader(), _initializeIntervalIfNeeded(), _isIntervalPaused(), _next(), _onInterval() (+8 more)
 
 ### Community 46 - "check"
 Cohesion: 0.04
 Nodes (73): _addCheck(), aee(), bA(), base64(), base64url(), Bf(), check(), cidr() (+65 more)
 
 ### Community 47 - "i"
-Cohesion: 0.04
-Nodes (26): cl, dl, s(), C(), G(), H(), O(), U() (+18 more)
+Cohesion: 0.03
+Nodes (26): cl, t(), s(), C(), G(), H(), O(), U() (+18 more)
 
 ### Community 48 - "sn"
 Cohesion: 0.05
 Nodes (11): ac, an, cn, dn, fn, hn, ln, on (+3 more)
 
 ### Community 49 - "Pe"
-Cohesion: 0.07
-Nodes (48): a5(), Af(), aJ(), CD(), cJ(), $D(), dJ(), Ed() (+40 more)
+Cohesion: 0.08
+Nodes (44): a5(), Af(), aJ(), CD(), cJ(), $D(), dJ(), Dy() (+36 more)
 
 ### Community 50 - "Ae"
 Cohesion: 0.04
-Nodes (58): adminAPIKeyAuth(), Ae(), apiKeyAuth(), authHeaders(), aV(), buildHeaders(), buildRequest(), _buildWebSocketHeaders() (+50 more)
+Nodes (49): Ae(), bZ(), cH(), Dz(), e_(), Ed(), eE(), eZ() (+41 more)
 
 ### Community 51 - "app.js"
 Cohesion: 0.05
-Nodes (55): getAccountReelsSnapshot(), activeSource, analyzeCurrent(), collectLlmExportMarkdown(), editor, editorPanel, evidence, evidenceLabel (+47 more)
+Nodes (49): writeAccountPrefs(), getAccountReelsSnapshot(), activeSource, analyzeCurrent(), collectLlmExportMarkdown(), editor, editorPanel, evidence (+41 more)
 
 ### Community 52 - "en"
 Cohesion: 0.07
-Nodes (7): jt(), Mh, Pt, Dt(), bn(), Bt(), Nt()
+Nodes (5): jt(), Mh, Pt, Bt(), Nt()
 
 ### Community 53 - "ff"
-Cohesion: 0.08
-Nodes (35): Aw(), boe(), ca(), concat(), dG(), Du(), eB(), fg() (+27 more)
+Cohesion: 0.07
+Nodes (40): Aw(), boe(), ca(), _callerHeaders(), concat(), dG(), Du(), eB() (+32 more)
 
 ### Community 54 - "TurnControl"
 Cohesion: 0.15
@@ -471,71 +470,79 @@ Nodes (4): AsyncEventQueue, createTurnEventStream(), preview(), TurnControl
 
 ### Community 56 - "invoke"
 Cohesion: 0.04
-Nodes (88): Aa(), _baseMessageContentToString(), _baseMessageToString(), batch(), _batchWithConfig(), bp(), _callWithConfig(), _combineCallOptions() (+80 more)
+Nodes (86): Aa(), _baseMessageContentToString(), _baseMessageToString(), batch(), _batchWithConfig(), bp(), _callWithConfig(), _combineCallOptions() (+78 more)
 
 ### Community 57 - "gt"
-Cohesion: 0.06
-Nodes (43): bi(), bs, Ei(), Et, fi(), gi(), mi(), f() (+35 more)
+Cohesion: 0.04
+Nodes (35): bi(), bs, dt(), ei, Ei(), es(), Et, fi() (+27 more)
 
 ### Community 58 - "parse"
-Cohesion: 0.05
-Nodes (45): asResponse(), bie(), Bs(), catch(), createResponse(), cV(), eae(), finally() (+37 more)
+Cohesion: 0.06
+Nodes (41): asResponse(), bie(), Bs(), catch(), createResponse(), cV(), eae(), finally() (+33 more)
+
+### Community 59 - "St"
+Cohesion: 0.04
+Nodes (3): rt, St, Tt
 
 ### Community 60 - "app.js"
-Cohesion: 0.06
-Nodes (48): exec, input, options, reviewStoredVideo(), videoPacketDuration(), openJobs(), analyzeAudio(), analyzeFrames() (+40 more)
+Cohesion: 0.09
+Nodes (38): exec, input, options, reviewStoredVideo(), videoPacketDuration(), analyzeAudio(), analyzeFrames(), analyzeLevels() (+30 more)
 
 ### Community 61 - "normalizeModelName"
 Cohesion: 0.15
 Nodes (11): InUseLine, browserMockCompletion(), hostOf(), isMockResponse(), LlmClient, assertModelForRouter(), effectiveModel(), isPlaceholderModel() (+3 more)
 
 ### Community 62 - "Kn"
-Cohesion: 0.05
-Nodes (7): fs, Kn, oi(), qc, Vl, Wl, xs
+Cohesion: 0.08
+Nodes (5): fs, gs, Kn, oi(), ys
 
 ### Community 63 - "be"
-Cohesion: 0.06
-Nodes (41): Aw(), be(), boe(), ca(), concat(), cR(), dG(), doe() (+33 more)
+Cohesion: 0.08
+Nodes (35): Aw(), boe(), ca(), concat(), dG(), Du(), eB(), fg() (+27 more)
 
 ### Community 64 - "normalizeModelName"
 Cohesion: 0.20
 Nodes (8): InUseLine, browserMockCompletion(), hostOf(), isMockResponse(), LlmClient, assertModelForRouter(), isPlaceholderModel(), normalizeModelName()
 
 ### Community 65 - "dom-mini.js"
-Cohesion: 0.15
-Nodes (9): e(), et(), j(), nt(), p(), q(), v(), W() (+1 more)
+Cohesion: 0.12
+Nodes (13): B(), e(), et(), g(), H(), j(), nt(), p() (+5 more)
 
 ### Community 66 - "browser.js"
-Cohesion: 0.15
-Nodes (11): AsyncGunzip(), AsyncUnzlib(), DecodeUTF8(), decompressSync(), gunzip, gunzipSync(), inflateSync(), unzipSync() (+3 more)
+Cohesion: 0.10
+Nodes (15): AsyncDecompress(), AsyncGunzip(), AsyncUnzlib(), DecodeUTF8(), decompressSync(), gunzip, gunzipSync(), inflateSync() (+7 more)
 
-### Community 67 - "parseObject"
-Cohesion: 0.04
-Nodes (16): fa, gs, Jn, $l, la, parseObject(), pi(), _s() (+8 more)
+### Community 67 - "us"
+Cohesion: 0.06
+Nodes (15): cs, v(), S(), y(), Jn, la, g(), pi() (+7 more)
 
 ### Community 68 - "ai"
 Cohesion: 0.06
-Nodes (7): ai, Jl, kl, Ql, updateMatrixWorld(), vl(), Yl
+Nodes (6): ai, Jl, kl, Ql, vl(), Yl
 
 ### Community 69 - "constructor"
 Cohesion: 0.03
-Nodes (78): accept(), _addVersion(), applyCurrentAuthHeaders(), B4(), bL(), c$(), c2(), _callerHeaders() (+70 more)
+Nodes (92): accept(), _addVersion(), aQ(), asTool(), B4(), bindTools(), bL(), c$() (+84 more)
 
-### Community 70 - "instagram.js"
-Cohesion: 0.14
-Nodes (23): cleanUrl(), handler(), metrics, watchMetrics, handler(), handler(), handler(), handler() (+15 more)
+### Community 70 - "parseObject"
+Cohesion: 0.06
+Nodes (11): Ah, fa, fh, $l, parseObject(), tc, Ts, Wl (+3 more)
+
+### Community 72 - "zl"
+Cohesion: 0.15
+Nodes (3): n(), parseShapes(), zl
 
 ### Community 74 - "ffmpeg-core.js"
 Cohesion: 0.04
 Nodes (36): bigintToI53Checked(), doCallback(), done(), doReadv(), doWritev(), _emscripten_asm_const_int(), exec(), exitJS() (+28 more)
 
 ### Community 76 - "music-worker/server.mjs"
-Cohesion: 0.10
-Nodes (41): brightDataEndpoint(), browserMode(), openRemotePage(), waitForLucida(), waitForTrackResults(), clipLifetimeMs, clipSeconds(), fastCatalogSearch() (+33 more)
+Cohesion: 0.07
+Nodes (59): origin, request, clipSeconds(), fetchWorker(), handler(), musicServices, probeWorker(), readyMusicStatus() (+51 more)
 
 ### Community 78 - "constructor"
-Cohesion: 0.02
-Nodes (114): accept(), _addVersion(), applyCurrentAuthHeaders(), ate(), attach(), B4(), Bae(), bL() (+106 more)
+Cohesion: 0.03
+Nodes (102): accept(), _addVersion(), applyCurrentAuthHeaders(), asTool(), aV(), B4(), bindTools(), bL() (+94 more)
 
 ### Community 81 - "upload-page.mjs"
 Cohesion: 0.23
@@ -543,15 +550,11 @@ Nodes (12): api(), download(), enqueue(), files, json(), progress, refresh(), st
 
 ### Community 83 - "updateRun"
 Cohesion: 0.04
-Nodes (73): _applyReplicaWorkspace(), _attachmentsToPatch(), awaitPendingTraceBatches(), batchIngestRuns(), _canBatchFeedback(), _checkFeedbackSessionId(), _cloneCurrentOTELContext(), _convertToCreate() (+65 more)
-
-### Community 87 - "Jt"
-Cohesion: 0.11
-Nodes (4): Jt, i(), sc, yn()
+Nodes (70): _applyReplicaWorkspace(), aQ(), _attachmentsToPatch(), batchIngestRuns(), _canBatchFeedback(), _checkFeedbackSessionId(), _cloneCurrentOTELContext(), _convertToCreate() (+62 more)
 
 ### Community 88 - "respond"
-Cohesion: 0.10
-Nodes (31): handler(), metrics, handler(), handler(), isPublicHttpsUrl(), readJsonBody(), respond(), handler() (+23 more)
+Cohesion: 0.11
+Nodes (21): handler(), metrics, handler(), handler(), getWindsorKey(), openVault(), db(), vaultConfig() (+13 more)
 
 ### Community 91 - "ProviderError"
 Cohesion: 0.14
@@ -561,9 +564,9 @@ Nodes (8): hostOf(), runAgentLangChain(), textOf(), ProviderError, hostOf(), run
 Cohesion: 0.10
 Nodes (14): askPeerConsent(), validatePeerRequest(), addReceipt(), getReceipts(), receipts, TraceBus, emptyReceipts, entries (+6 more)
 
-### Community 93 - "hn"
-Cohesion: 0.07
-Nodes (30): aQ(), asTool(), bindTools(), CN(), _convertChatOpenAIToolToCompletionsTool(), Dae(), gae(), getFormatInstructions() (+22 more)
+### Community 93 - "jz"
+Cohesion: 0.10
+Nodes (21): Aae(), Dae(), Dp(), Fj(), gae(), hae(), Im(), iN() (+13 more)
 
 ### Community 94 - "worker.js"
 Cohesion: 0.06
@@ -571,11 +574,11 @@ Nodes (11): FFmpeg, CORE_URL, CORE_VERSION, FFMessageType, MIME_TYPE_JAVASCRIPT,
 
 ### Community 98 - "supabase.js"
 Cohesion: 0.01
-Nodes (99): add(), an(), appendParams(), applyTransformOptsToQuery(), assertFieldSize(), _binaryDecode(), binaryEncode(), _binaryEncodeUserBroadcastPush() (+91 more)
+Nodes (94): add(), an(), appendParams(), applyTransformOptsToQuery(), assertFieldSize(), _binaryDecode(), binaryEncode(), _binaryEncodeUserBroadcastPush() (+86 more)
 
 ### Community 99 - "Ae"
-Cohesion: 0.04
-Nodes (55): append(), bc(), buildURL(), catchall(), Cc(), clone(), defaultQuery(), describe() (+47 more)
+Cohesion: 0.05
+Nodes (48): catchall(), Cc(), clone(), describe(), e9(), EP(), f9(), fetchWithTimeout() (+40 more)
 
 ### Community 100 - "McpClient"
 Cohesion: 0.38
@@ -585,53 +588,61 @@ Nodes (4): hostOf(), McpClient, parseMaybeSse(), readJsonRpcResponse()
 Cohesion: 0.39
 Nodes (11): dropContent, htmlTags, inline(), node(), PRESENTATION_CSS, renderChart(), renderMarkdown(), renderRichComponent() (+3 more)
 
-### Community 102 - "_remapForProject"
-Cohesion: 0.11
-Nodes (20): _attachmentsToPatch(), _convertToCreate(), d2(), ete(), f2(), fc(), IX(), kX() (+12 more)
+### Community 102 - "fetch"
+Cohesion: 0.06
+Nodes (37): applyCurrentAuthHeaders(), aV(), b5(), bG(), bue(), e5(), eM(), er() (+29 more)
+
+### Community 103 - "Lc"
+Cohesion: 0.05
+Nodes (18): fe, Lc, ps(), B(), F(), G(), H(), I() (+10 more)
 
 ### Community 104 - "asyncLoad"
 Cohesion: 0.16
 Nodes (17): addOnInit(), addRunDependency(), asyncLoad(), createWasm(), receiveInstance(), receiveInstantiationResult(), _emscripten_get_heap_max(), emscripten_realloc_buffer() (+9 more)
 
 ### Community 105 - "ml"
-Cohesion: 0.06
-Nodes (6): Al, el, Ll, ml, Rl, Tl()
+Cohesion: 0.07
+Nodes (6): Al, el, ht(), ml, Rl, Tl()
 
 ### Community 106 - "creator-studio/account-reels.js"
 Cohesion: 0.14
 Nodes (22): accounts(), activate(), callbackURL, connectionResult, connectionStatuses, directAccounts, disconnectAccount(), element() (+14 more)
 
-### Community 107 - "call"
-Cohesion: 0.11
-Nodes (20): bk(), c7(), call(), callWithOptions(), callWithRetries(), d7(), due(), fue() (+12 more)
+### Community 107 - "be"
+Cohesion: 0.07
+Nodes (29): awaitPendingTraceBatches(), be(), bk(), c7(), call(), callWithOptions(), callWithRetries(), cR() (+21 more)
 
 ### Community 108 - "P"
 Cohesion: 0.08
-Nodes (89): _acquireLock(), _adminDeletePasskey(), _adminListPasskeys(), _approveAuthorization(), _authenticate(), _challenge(), _challengeAndVerify(), _createCustomProvider() (+81 more)
+Nodes (94): _acquireLock(), _adminDeletePasskey(), _adminListPasskeys(), _approveAuthorization(), _authenticate(), _callRefreshToken(), _challenge(), _challengeAndVerify() (+86 more)
 
 ### Community 109 - "bt"
-Cohesion: 0.05
-Nodes (72): ane(), Are(), bt(), cne(), da(), De(), dne(), Dp() (+64 more)
+Cohesion: 0.14
+Nodes (26): ane(), bt(), cne(), dne(), Dre(), ene(), fne(), fP() (+18 more)
 
 ### Community 110 - "ct"
-Cohesion: 0.09
-Nodes (7): r(), ct(), t(), Es, l(), o(), Rs
+Cohesion: 0.07
+Nodes (4): ct(), Es, qc, Rs
 
 ### Community 111 - "reel-vault.js"
-Cohesion: 0.17
-Nodes (25): clearVaultProfileCache(), readAccountKeys(), readAccountPrefs(), readRecentSignins(), readVaultConfigCache(), readVaultProfileCache(), rememberSignin(), writeAccountKeys() (+17 more)
+Cohesion: 0.18
+Nodes (23): clearVaultProfileCache(), readAccountKeys(), readAccountPrefs(), readRecentSignins(), readVaultConfigCache(), readVaultProfileCache(), rememberSignin(), writeAccountKeys() (+15 more)
 
 ### Community 113 - "creator-studio/live-insights.js"
-Cohesion: 0.13
-Nodes (24): authHeader(), currentAuth(), fields, form, library, link, params, pause() (+16 more)
+Cohesion: 0.11
+Nodes (33): showReport(), authHeader(), currentAuth(), fields, form, library, link, loadLibrary() (+25 more)
 
-### Community 114 - "He"
-Cohesion: 0.07
-Nodes (34): BW(), cH(), Ed(), eE(), FO(), fW(), g1(), H1() (+26 more)
+### Community 114 - "ref_node_assert"
+Cohesion: 0.16
+Nodes (14): applyCutSuggestions(), exportAudioFilter(), exportFilter(), findProtectedOverlap(), sourceTimeFromEdited(), splitSegmentsByAngles(), suggestAllCuts(), suggestCuts() (+6 more)
 
 ### Community 115 - "t"
 Cohesion: 0.06
-Nodes (45): ar(), cn(), createBucket(), createIndex(), createSignedUploadUrl(), createSignedUrl(), createSignedUrls(), D() (+37 more)
+Nodes (43): bn(), cn(), createBucket(), createIndex(), createSignedUploadUrl(), createSignedUrl(), createSignedUrls(), D() (+35 more)
+
+### Community 116 - "camera-plan.js"
+Cohesion: 0.21
+Nodes (21): ARCHETYPES, clamp(), PERSONA_NAMES, seededRandom(), simulateAudiencePropagation(), evaluatePersona(), clamp(), cleanCueList() (+13 more)
 
 ### Community 118 - "configure.mjs"
 Cohesion: 0.18
@@ -659,35 +670,39 @@ Nodes (3): concise(), humanize(), statusTextForEvent()
 
 ### Community 126 - "ri"
 Cohesion: 0.04
-Nodes (52): append(), bc(), Bj(), By(), catchall(), clone(), describe(), e9() (+44 more)
+Nodes (51): append(), bc(), Bj(), By(), catchall(), clone(), describe(), e9() (+43 more)
+
+### Community 127 - "batch-ui.js"
+Cohesion: 0.16
+Nodes (10): openJobs(), setupBatchReview(), renderLibrary(), compareReviews(), number(), opening(), setupReviewComparison(), render() (+2 more)
 
 ### Community 128 - "deflate"
-Cohesion: 0.22
-Nodes (4): AsyncDeflate(), AsyncZipDeflate(), deflate, ZipDeflate()
+Cohesion: 0.13
+Nodes (7): AsyncDeflate(), AsyncGzip(), AsyncZipDeflate(), deflate, gzip, gzipSync(), ZipDeflate()
 
 ### Community 129 - "makeRequest"
 Cohesion: 0.04
-Nodes (64): Ay(), b5(), bG(), c2(), calculateDefaultRetryTimeoutMillis(), cM(), e5(), eM() (+56 more)
+Nodes (58): Ay(), b5(), bG(), calculateDefaultRetryTimeoutMillis(), cM(), e5(), eM(), er() (+50 more)
 
 ### Community 130 - "makeRequest"
-Cohesion: 0.03
-Nodes (83): adminAPIKeyAuth(), apiKeyAuth(), authHeaders(), Ay(), b5(), bG(), buildHeaders(), buildRequest() (+75 more)
+Cohesion: 0.05
+Nodes (50): adminAPIKeyAuth(), apiKeyAuth(), authHeaders(), Ay(), buildHeaders(), _buildWebSocketHeaders(), c2(), calculateDefaultRetryTimeoutMillis() (+42 more)
 
-### Community 131 - "viewer-test.js"
-Cohesion: 0.09
-Nodes (28): editedTimeFromSource(), deleteLocalViewerClips(), loadLocalViewerClips(), openDb(), saveLocalViewerClips(), currentEditedTime(), doneEl, form (+20 more)
+### Community 131 - "viewer-tests.test.mjs"
+Cohesion: 0.14
+Nodes (24): handleViewerTests(), sameOrigin(), sbFetch(), signClipUrl(), supabaseServiceConfig(), deleteLocalViewerClips(), loadLocalViewerClips(), openDb() (+16 more)
 
 ### Community 132 - "inflate"
 Cohesion: 0.31
 Nodes (4): AsyncInflate(), AsyncUnzipInflate(), inflate, UnzipInflate()
 
 ### Community 133 - "setupEditVersions"
-Cohesion: 0.15
-Nodes (23): database(), loadEditDraft(), saveEditDraft(), transact(), createEditHistory(), describeOutcome(), setupEditVersions(), action() (+15 more)
+Cohesion: 0.18
+Nodes (22): database(), loadEditDraft(), saveEditDraft(), transact(), describeOutcome(), setupEditVersions(), action(), persist() (+14 more)
 
 ### Community 134 - "ds"
-Cohesion: 0.33
-Nodes (6): ds(), F(), G(), k(), V(), z()
+Cohesion: 0.19
+Nodes (7): ds(), F(), G(), k(), V(), z(), jo
 
 ### Community 135 - "creator-studio/runtime/form-actions.js"
 Cohesion: 0.14
@@ -714,60 +729,60 @@ Cohesion: 0.16
 Nodes (15): addDays(), arraySum(), __gmtime_js(), isLeapYear(), __localtime_js(), __mktime_js(), readI53FromI64(), _strftime() (+7 more)
 
 ### Community 141 - "log"
-Cohesion: 0.07
-Nodes (54): _cancelPendingDisconnect(), channel(), clearHeartbeats(), connect(), connectionState(), connectWithFallback(), disconnect(), flushSendBuffer() (+46 more)
+Cohesion: 0.09
+Nodes (47): _cancelPendingDisconnect(), channel(), clearHeartbeats(), connect(), connectionState(), connectWithFallback(), disconnect(), flushSendBuffer() (+39 more)
 
 ### Community 142 - "getClaims"
 Cohesion: 0.25
 Nodes (9): ai(), fetchJwk(), getClaims(), ii(), kr(), Rr(), Tr(), wr() (+1 more)
 
-### Community 143 - "reel-workflow.test.mjs"
-Cohesion: 0.15
-Nodes (10): origin, request, digest(), handler(), advanceReel(), HOUR, config, edit (+2 more)
+### Community 143 - "viewer-test.js"
+Cohesion: 0.13
+Nodes (14): editedTimeFromSource(), currentEditedTime(), doneEl, form, init(), params, questionLabel, readLocalStore() (+6 more)
 
-### Community 144 - "viewer-tests.test.mjs"
-Cohesion: 0.25
-Nodes (16): clipSeconds(), fetchWorker(), handler(), musicServices, probeWorker(), readyMusicStatus(), readySearchStatus(), safeTracks() (+8 more)
+### Community 144 - "xe"
+Cohesion: 0.17
+Nodes (17): Ere(), g6(), Gre(), lne(), nne(), nx(), one(), rne() (+9 more)
 
 ### Community 145 - "studio-interactions.js"
 Cohesion: 0.20
 Nodes (6): cursor, finePointer, nameInput, nameLabel, reducedMotion, running
 
 ### Community 146 - "runMusicSearch"
-Cohesion: 0.39
-Nodes (6): cancelActiveMusicSearch(), runMusicSearch(), combineSignals(), pollMusicJob(), waitForMusicPreparation(), waitForMusicSearch()
+Cohesion: 0.24
+Nodes (9): cancelActiveMusicSearch(), runMusicSearch(), buildMusicBrief(), extractTrendingSounds(), recommendSongs(), combineSignals(), pollMusicJob(), waitForMusicPreparation() (+1 more)
 
 ### Community 147 - "X"
-Cohesion: 0.03
-Nodes (95): $1(), AD(), ag(), aH(), aM(), An(), Ao(), aS() (+87 more)
+Cohesion: 0.04
+Nodes (78): $1(), AD(), ag(), aH(), aM(), An(), Ao(), aS() (+70 more)
 
 ### Community 148 - "ref_node_fs"
 Cohesion: 0.29
 Nodes (3): headers, serviceKey, url
 
-### Community 149 - "gzip"
-Cohesion: 0.33
-Nodes (3): AsyncGzip(), gzip, gzipSync()
+### Community 149 - "Ar"
+Cohesion: 0.21
+Nodes (6): Ar(), bU(), HM(), p7(), $v(), wg()
 
-### Community 150 - "unzip"
-Cohesion: 0.33
-Nodes (3): strFromU8(), unzip, UnzipPassThrough()
+### Community 150 - "setSpanAttributes"
+Cohesion: 0.18
+Nodes (13): createSpanForRun(), exportBatch(), extractModelName(), extractUnifiedRunTokens(), finishSpanSetup(), getUnifiedRunTokens(), i7(), o7() (+5 more)
 
-### Community 151 - "published-reels.js"
-Cohesion: 0.35
-Nodes (10): showReport(), loadLibrary(), remember(), clearPublishedReels(), databases, listPublishedReels(), openDatabase(), savePublishedReel() (+2 more)
+### Community 151 - "ri"
+Cohesion: 0.21
+Nodes (6): append(), bc(), grow(), KY(), ri(), zY()
 
 ### Community 152 - "captions-ai.js"
 Cohesion: 0.20
 Nodes (5): captionLines(), frameTokens(), normalizeWindow(), recognizeWindows(), languageHints()
 
 ### Community 153 - "constructor"
-Cohesion: 0.08
-Nodes (26): constructor(), decorateFetch(), fe(), from(), _getPayloadRecords(), Gn(), _handleTokenChanged(), _initializeOptions() (+18 more)
+Cohesion: 0.06
+Nodes (35): canPush(), constructor(), filterBindings(), _getPayloadRecords(), _handleTokenChanged(), _initializeOptions(), _initRealtimeClient(), _initSupabaseAuthClient() (+27 more)
 
 ### Community 155 - "_debug"
-Cohesion: 0.12
-Nodes (32): _autoRefreshTokenTick(), _callRefreshToken(), ci(), _debug(), dispose(), _emitInitialSession(), _getSessionFromURL(), gr() (+24 more)
+Cohesion: 0.11
+Nodes (27): ar(), _autoRefreshTokenTick(), ci(), _debug(), dispose(), Dr(), _emitInitialSession(), Er() (+19 more)
 
 ### Community 156 - "n"
 Cohesion: 0.08
@@ -778,20 +793,24 @@ Cohesion: 0.50
 Nodes (3): reviews, path_filters, profile
 
 ### Community 159 - "send"
-Cohesion: 0.08
-Nodes (29): ajax(), batchSend(), cancelRefEvent(), cancelTimeout(), canPush(), close(), closeAndRetry(), destroy() (+21 more)
+Cohesion: 0.11
+Nodes (22): ajax(), batchSend(), cancelRefEvent(), cancelTimeout(), close(), closeAndRetry(), destroy(), endpointURL() (+14 more)
 
-### Community 160 - "g"
-Cohesion: 0.67
-Nodes (4): ee(), g(), h(), m()
+### Community 160 - "qr"
+Cohesion: 0.22
+Nodes (9): qr(), ee(), g(), h(), jr(), m(), $r(), Xr() (+1 more)
+
+### Community 163 - "jn"
+Cohesion: 0.22
+Nodes (8): jn(), Fn(), Gn(), jn(), Mn(), Nn(), wn(), Yn()
 
 ### Community 164 - "Ye"
 Cohesion: 0.47
 Nodes (6): onJoinPayload(), onLeavePayload(), Qe(), transformState(), Xe(), Ye()
 
 ### Community 166 - "learning-policy.js"
-Cohesion: 0.15
-Nodes (24): addOutcome(), addOutcomes(), commitBatchWithSnapshot(), createPolicy(), newInstagramOutcomes(), parseOutcomes(), recommend(), recommendUCB() (+16 more)
+Cohesion: 0.13
+Nodes (25): advanceReel(), HOUR, addOutcome(), addOutcomes(), commitBatchWithSnapshot(), createPolicy(), newInstagramOutcomes(), parseOutcomes() (+17 more)
 
 ### Community 168 - "history-model.js"
 Cohesion: 0.35
@@ -805,13 +824,21 @@ Nodes (15): alignMemory(), getSocketAddress(), getSocketFromFD(), mmapAlloc(), _
 Cohesion: 0.33
 Nodes (3): AsyncZlib(), zlib, zlibSync()
 
-### Community 171 - ".constructor"
-Cohesion: 0.33
-Nodes (4): B(), g(), H(), r()
+### Community 171 - "Are"
+Cohesion: 0.25
+Nodes (9): Are(), da(), Ire(), kre(), Ore(), Pre(), $re(), Sre() (+1 more)
 
-### Community 175 - "VU"
+### Community 173 - "Kr"
+Cohesion: 0.29
+Nodes (7): De(), ine(), Kr(), Np(), PF(), vre(), wre()
+
+### Community 174 - "nextPageRequestOptions"
 Cohesion: 0.40
-Nodes (5): $7(), E7(), HU(), Ik(), VU()
+Nodes (6): getNextPage(), getPaginatedItems(), hasNextPage(), Hf(), nextPageRequestOptions(), Nm()
+
+### Community 175 - "zre"
+Cohesion: 0.67
+Nodes (3): Hre(), Sc(), zre()
 
 ### Community 176 - "kG"
 Cohesion: 0.67
@@ -822,8 +849,8 @@ Cohesion: 0.83
 Nodes (3): concise(), humanize(), statusTextForEvent()
 
 ### Community 179 - "setupEditor"
-Cohesion: 0.10
-Nodes (58): retainedSegments(), restoreLegacyDraft(), setupEditor(), applyCameraPreview(), applyHistorySnapshot(), applyStressTestEdit(), captureSnapshot(), charts() (+50 more)
+Cohesion: 0.11
+Nodes (54): retainedSegments(), selectQuietCuts(), restoreLegacyDraft(), setupEditor(), applyCameraPreview(), applyHistorySnapshot(), applyStressTestEdit(), cameraClipDuration() (+46 more)
 
 ### Community 184 - "kG"
 Cohesion: 0.67
@@ -847,7 +874,7 @@ Nodes (13): assert(), ___assert_fail(), _getaddrinfo(), allocaddrinfo(), handleM
 
 ### Community 204 - "updateRun"
 Cohesion: 0.05
-Nodes (60): _applyReplicaWorkspace(), aQ(), awaitPendingTraceBatches(), batchIngestRuns(), _canBatchFeedback(), _checkFeedbackSessionId(), _cloneCurrentOTELContext(), cQ() (+52 more)
+Nodes (66): _applyReplicaWorkspace(), _attachmentsToPatch(), awaitPendingTraceBatches(), batchIngestRuns(), _canBatchFeedback(), _checkFeedbackSessionId(), _cloneCurrentOTELContext(), _convertToCreate() (+58 more)
 
 ### Community 210 - "intArrayFromString"
 Cohesion: 0.17
@@ -870,8 +897,8 @@ Cohesion: 0.40
 Nodes (4): button, links, selection, urls
 
 ### Community 357 - "X"
-Cohesion: 0.04
-Nodes (78): $1(), AD(), ag(), aH(), aM(), An(), Ao(), aS() (+70 more)
+Cohesion: 0.03
+Nodes (93): $1(), AD(), ag(), aM(), An(), Ao(), aS(), ate() (+85 more)
 
 ### Community 359 - "review.js"
 Cohesion: 0.40
@@ -883,23 +910,23 @@ Nodes (5): _environ_get(), _environ_sizes_get(), getEnvStrings(), getExecutableN
 
 ## Knowledge Gaps
 - **5 isolated node(s):** `RFC-6902`, `RFC-6902`, `FlateErrorCode`, `FFFSType`, `RFC-1951`
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 2050 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **49 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 2051 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **37 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ns()` connect `three.min.js` to `gt`?**
-  _High betweenness centrality (0.372) - this node is a cross-community bridge._
+- **Why does `ns()` connect `gt` to `three.min.js`?**
+  _High betweenness centrality (0.390) - this node is a cross-community bridge._
 - **Are the 7 inferred relationships involving `setupEditor()` (e.g. with `applyStressTestEdit()` and `performRedo()`) actually correct?**
   _`setupEditor()` has 7 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
-- **Why does `renderHistory()` connect `reel-dashboard.js` to `creator-studio/live-insights.js`, `three.min.js`?**
-  _High betweenness centrality (0.372) - this node is a cross-community bridge._
+- **Why does `renderHistory()` connect `reel-dashboard.js` to `gt`?**
+  _High betweenness centrality (0.390) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.004206720803091193 - nodes in this community are weakly interconnected._
-- **Why does `draw()` connect `three.min.js` to `reel-dashboard.js`?**
-  _High betweenness centrality (0.372) - this node is a cross-community bridge._
+  _Cohesion score 0.004255941927174804 - nodes in this community are weakly interconnected._
+- **Why does `draw()` connect `gt` to `reel-dashboard.js`?**
+  _High betweenness centrality (0.390) - this node is a cross-community bridge._

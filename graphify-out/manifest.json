@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796639898.8808775,
-    "seen": 1796639920.301153,
-    "ast_hash": "bf1b321e917a7303ebab285396cd59c4",
+    "mtime": 1796643764.7160392,
+    "seen": 1796643828.997951,
+    "ast_hash": "aabae8bd16b89ab9a5607693e1e27da5",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "creator-studio/camera-plan.js": {
-    "mtime": 1796636874.8854415,
-    "seen": 1796636951.638874,
-    "ast_hash": "23db26518adbd448b14c61ace49a89ae",
+    "mtime": 1796643639.2741163,
+    "seen": 1796643828.9978392,
+    "ast_hash": "26d41db540cafbd1bdc579f8d66687a0",
     "semantic_hash": ""
   },
   "creator-studio/captions-ai.js": {
@@ -1602,9 +1602,9 @@
     "semantic_hash": ""
   },
   "tests/camera-plan.test.mjs": {
-    "mtime": 1796636920.2113616,
-    "seen": 1796636951.638967,
-    "ast_hash": "11db79dd9f8069e4c2569c9240ca3c84",
+    "mtime": 1796643765.033368,
+    "seen": 1796643828.99983,
+    "ast_hash": "b61c7f299f2cfe477dd948fd8779f6b4",
     "semantic_hash": ""
   },
   "tests/captions-ai.test.mjs": {

@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   scoreCueForCamera,
+  groupBreathUnits,
   planSpeakerCameraAngles,
   validateLlmCameraMoves,
   recommendCameraAnglesWithLlm,
   sampleCameraTransformAt,
+  normalizeCameraAngle,
+  upsertCameraAngle,
 } from '../creator-studio/camera-plan.js';
 import {splitSegmentsByAngles} from '../creator-studio/cut-plan.js';
 
@@ -144,4 +147,65 @@ test('recommendCameraAnglesWithLlm uses smart LLM cues, respects holdShot, and f
   });
   assert.equal(fallback.source, 'local-fallback');
   assert.ok(fallback.angles.length >= 1);
+});
+
+test('prevents opening zoom crowding and spans longer single-breath sentences continuously', () => {
+  // Simulate a 58s Reel like cutline-edited (4).mp4 with closely-spaced opening lines and a ~9s single-breath arc
+  const cues = [
+    {start: 0.1, end: 2.3, text: 'Sunday raat ko neend nahi aati'},
+    {start: 2.35, end: 4.1, text: 'aur Monday subah uthne ka mann nahi karta'},
+    {start: 4.3, end: 6.8, text: 'Kyunki aap har weekend Dubai jaakar wapas aate ho.'},
+    {start: 9.2, end: 12.0, text: 'Toh weekend aate hi hamara routine badal jaata hai,'},
+    {start: 12.1, end: 15.2, text: 'aur pata chala raat ke ek baj gaye.'},
+    {start: 16.5, end: 19.2, text: 'Dubai India se dedh ghanta peeche hai,'},
+    {start: 19.3, end: 22.8, text: 'toh jab aap weekend pe ek-do ghante late sote ho'},
+    {start: 22.9, end: 25.4, text: 'aapki body clock wahi time follow karti hai.'},
+    {start: 39.0, end: 42.2, text: 'Fix simple hai bas ek rule follow karo.'},
+  ];
+
+  const breathUnits = groupBreathUnits(cues, [{start: 0, end: 58}], 58);
+  const longBreath = breathUnits.find(u => u.start >= 16 && u.duration >= 8);
+  assert.ok(longBreath, 'multi-cue connected breath should group into one ~8.9s unit');
+  assert.equal(longBreath.cueCount, 3);
+
+  const angles = planSpeakerCameraAngles({
+    duration: 58,
+    cues,
+    peaks: [0.6, 2.5, 4.9, 10.5, 18.0, 40.0],
+  });
+
+  const openingMoves = angles.filter(a => a.start < 8.0);
+  assert.ok(openingMoves.length <= 1, `expected <=1 move in opening 0-8s, got ${openingMoves.length}`);
+  assert.ok(angles.some(a => a.end - a.start >= 6.5), 'should include continuous long single-breath glide (>6.5s)');
+  for (let i = 1; i < angles.length; i++) {
+    assert.ok(angles[i].start - angles[i - 1].end >= 2.75, 'consecutive spans on long clip need >=2.8s breathing room');
+  }
+
+  // LLM validation also preserves long breath moves up to 14s while rejecting opening clusters
+  const llmMoves = validateLlmCameraMoves([
+    {start: 0.2, end: 2.8, zoom: 1.09, emotion: 'Hook', reason: 'Opening'},
+    {start: 4.5, end: 7.2, zoom: 1.10, emotion: 'Twist', reason: 'Second move inside 8s window'},
+    {start: 16.4, end: 25.5, zoom: 1.08, driftZoom: 0.022, easeSeconds: 1.15, emotion: 'Explanation', reason: 'Long single breath'},
+  ], {duration: 58, segments: [{start: 0, end: 58}], cues});
+  assert.equal(llmMoves.filter(m => m.start < 8).length, 1);
+  assert.ok(llmMoves.some(m => m.end - m.start >= 8.5), 'long breath LLM move up to 14s is preserved');
+});
+
+test('manual camera span helpers support arbitrary timestamps, framing, and overlap resolution', () => {
+  const custom = normalizeCameraAngle({start: 12.2, end: 24.7, zoom: 1.28, driftZoom: 0.04, panX: -0.12, panY: 0.08, easeSeconds: 1.5, reason: 'Face close-up'}, 58, {manual: true});
+  assert.equal(custom.start, 12.2);
+  assert.equal(custom.end, 24.7);
+  assert.equal(custom.zoom, 1.28);
+  assert.equal(custom.panX, -0.12);
+  assert.equal(custom.manual, true);
+
+  // Inserting a span overlapping [10..20] trims/splits colliding span cleanly without duplicates
+  let list = upsertCameraAngle([], {start: 10, end: 20, zoom: 1.1, reason: 'Base'}, {duration: 58});
+  list = upsertCameraAngle(list, {start: 13, end: 16, zoom: 1.25, reason: 'Punch'}, {duration: 58});
+  assert.equal(list.length, 3);
+  assert.deepEqual(list.map(a => [a.start, a.end]), [[10, 13], [13, 16], [16, 20]]);
+
+  // Editing an existing span replaces it cleanly
+  list = upsertCameraAngle(list, {start: 12.5, end: 17.5, zoom: 1.3, reason: 'Longer punch'}, {duration: 58, replaceIndex: 1});
+  assert.deepEqual(list.map(a => [a.start, a.end]), [[10, 12.5], [12.5, 17.5], [17.5, 20]]);
 });

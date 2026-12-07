@@ -180,3 +180,24 @@ body.focus-mode #account-reels, body.focus-mode #reel-library, body.focus-mode .
 .study-progress-track { height:10px; border-radius:999px; background:#e8dec6; overflow:hidden; }
 .study-progress-fill { height:100%; background:#264d45; transition:width 240ms ease; }
 .studio-beds-wrap { margin-top:10px; padding-top:8px; border-top:1px dashed rgba(50,35,12,.22); display:grid; gap:6px; }
+.camera-plan-summary:empty { display:none; }
+.camera-timeline-wrap { margin:10px 0; padding:10px 12px; border-radius:10px; border:1.5px solid #32230c; background:#fffaf0; }
+.camera-timeline-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.camera-timeline-bar { position:relative; height:34px; border-radius:8px; background:#f5ebd0; border:1px solid #32230c; overflow:hidden; cursor:pointer; }
+.camera-timeline-playhead { position:absolute; top:0; bottom:0; width:2px; background:#d84315; pointer-events:none; z-index:3; left:0; }
+.camera-timeline-block { position:absolute; top:3px; bottom:3px; background:#bdef54; color:#181716; border:1.5px solid #32230c; border-radius:6px; font-size:.7rem; font-weight:700; padding:0 4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; cursor:pointer; z-index:2; }
+.camera-timeline-block.is-selected { background:#ffdc23; box-shadow:0 0 0 2px #32230c; }
+.camera-span-editor { margin:10px 0; padding:12px 14px; border-radius:10px; border:1.5px solid #32230c; background:#fffaf0; display:grid; gap:10px; }
+.camera-span-editor-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.camera-span-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+.camera-inline-field { display:flex; gap:6px; align-items:center; margin-top:4px; }
+.camera-inline-field input { min-width:72px; flex:1 1 72px; }
+.camera-presets { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.camera-presets .button { padding:4px 9px; font-size:.78rem; }
+.camera-sliders-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:10px; }
+.camera-angles-list { display:grid; gap:8px; margin-top:10px; }
+.camera-span-card { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:10px; border:1.5px solid #32230c; background:#fffaf0; color:#181716; }
+.camera-span-card.is-selected { background:#fff5cc; box-shadow:2px 2px 0 #32230c; }
+.camera-span-info { display:grid; gap:2px; min-width:0; flex:1 1 220px; }
+.camera-span-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.camera-span-actions .button { padding:5px 10px; font-size:.8rem; }
