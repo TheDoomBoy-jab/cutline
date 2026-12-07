@@ -1,7 +1,7 @@
-# Graph Report - cutline-music-debug-20261205  (2026-12-05)
+# Graph Report - cutline-worker-fullsongs-20261207  (2026-12-07)
 
 ## Corpus Check
-- 254 files · ~287,800 words
+- 254 files · ~287,847 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 30 file(s) not represented in the graph (top: (none) 11, .css 11, .woff2 4)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c443b99e`
+- Built from commit: `94fd725a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -895,17 +895,17 @@ Nodes (5): _environ_get(), _environ_sizes_get(), getEnvStrings(), getExecutableN
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `renderHistory()` connect `reel-dashboard.js` to `three.min.js`?**
-  _High betweenness centrality (0.367) - this node is a cross-community bridge._
+- **Why does `ns()` connect `three.min.js` to `gt`?**
+  _High betweenness centrality (0.377) - this node is a cross-community bridge._
 - **What connects `RFC-6902`, `RFC-6902`, `FlateErrorCode` to the rest of the system?**
   _5 weakly-connected nodes found - possible missing edges._
 - **Should `test` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
-- **Why does `draw()` connect `three.min.js` to `reel-dashboard.js`?**
-  _High betweenness centrality (0.366) - this node is a cross-community bridge._
+- **Why does `renderHistory()` connect `reel-dashboard.js` to `three.min.js`?**
+  _High betweenness centrality (0.377) - this node is a cross-community bridge._
 - **Should `pattern-atlas/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004192436100924963 - nodes in this community are weakly interconnected._
-- **Why does `ns()` connect `three.min.js` to `gt`?**
-  _High betweenness centrality (0.366) - this node is a cross-community bridge._
+- **Why does `draw()` connect `three.min.js` to `reel-dashboard.js`?**
+  _High betweenness centrality (0.377) - this node is a cross-community bridge._
 - **Should `creator-studio/runtime/generated/agent-runner.bundle.js` be split into smaller, more focused modules?**
   _Cohesion score 0.004261665089334366 - nodes in this community are weakly interconnected._

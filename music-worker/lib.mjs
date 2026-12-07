@@ -50,8 +50,8 @@ export function parseTracks(rows) {
 
 export function newTicket() { return randomBytes(32).toString('base64url'); }
 
-export function ffmpegArgs(source, output, duration) {
-  return ['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-t',String(clipSeconds(duration)),
+export function ffmpegArgs(source, output, duration, fullTrack = false) {
+  return ['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,...(fullTrack ? [] : ['-t',String(clipSeconds(duration))]),
     '-vn','-map','0:a:0','-ac','2','-ar','44100','-b:a','160k','-f','mp3',output];
 }
 
@@ -59,7 +59,7 @@ export function isAllowedPreviewUrl(value) {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return false;
-    return /(?:apple\.com|mzstatic\.com|dzcdn\.net|deezer\.com)$/i.test(url.hostname);
+    return ['apple.com','mzstatic.com','dzcdn.net','deezer.com'].some(host=>url.hostname===host||url.hostname.endsWith('.'+host));
   } catch {
     return false;
   }
