@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs, fastCatalogSearch, fastDeezerFullSearch, isAllowedPreviewUrl} from '../music-worker/lib.mjs';
+import {searchInput, searchUrl, clipSeconds, sourceUrl, parseTracks, newTicket, ffmpegArgs, fastCatalogSearch, fastDeezerFullSearch, isAllowedPreviewUrl, resolvePrepareItem} from '../music-worker/lib.mjs';
 import {browserMode, brightDataEndpoint, waitForTrackResults} from '../music-worker/browser.mjs';
 import {readyMusicStatus, readySearchStatus} from '../creator-studio/api/_lib/music.js';
+import {fastDeezerFullSearch as studioDeezerFullSearch} from '../creator-studio/music-catalog.js';
 import {createWorkQueue} from '../music-worker/queue.mjs';
 
 test('music search only accepts supported catalogs and bounded queries',()=>{
@@ -134,4 +135,41 @@ test('full-song conversion never applies the Reel-length trim', () => {
   const full=ffmpegArgs('source','output',30,true);
   assert.ok(!full.includes('-t'));
   assert.ok(ffmpegArgs('source','output',30).includes('-t'));
+});
+
+test('resolvePrepareItem supports cached search hits and direct allowlisted source URLs', () => {
+  const foundMap = new Map([
+    ['a'.repeat(8)+'-'+'b'.repeat(4)+'-'+'c'.repeat(4)+'-'+'d'.repeat(4)+'-'+'e'.repeat(12), {
+      id: 'a'.repeat(8)+'-'+'b'.repeat(4)+'-'+'c'.repeat(4)+'-'+'d'.repeat(4)+'-'+'e'.repeat(12),
+      title: 'Cached Track',
+      artist: 'Artist',
+      url: 'https://www.deezer.com/track/1',
+      expires: Date.now() + 10000,
+    }],
+  ]);
+  const cached = resolvePrepareItem(foundMap, {id: 'a'.repeat(8)+'-'+'b'.repeat(4)+'-'+'c'.repeat(4)+'-'+'d'.repeat(4)+'-'+'e'.repeat(12)});
+  assert.equal(cached.title, 'Cached Track');
+
+  const direct = resolvePrepareItem(new Map(), {
+    url: 'https://www.deezer.com/track/3135556',
+    title: 'One More Time',
+    artist: 'Daft Punk',
+  });
+  assert.equal(direct.url, 'https://www.deezer.com/track/3135556');
+  assert.equal(direct.title, 'One More Time');
+
+  assert.throws(() => resolvePrepareItem(new Map(), {url: 'http://127.0.0.1/evil'}), /Invalid track URL|Unsupported track source/);
+  assert.throws(() => resolvePrepareItem(new Map(), {id: 'missing'}), /Search for the track again/);
+});
+
+test('studio fastDeezerFullSearch preserves canonical full-track URLs for Vercel API', async () => {
+  const tracks = await studioDeezerFullSearch('daft punk', async () => ({
+    ok: true,
+    json: async () => ({
+      data: [{title: 'One More Time', artist: {name: 'Daft Punk'}, link: 'https://www.deezer.com/track/3135556'}],
+    }),
+  }));
+  assert.equal(tracks.length, 1);
+  assert.equal(tracks[0].previewOnly, false);
+  assert.equal(tracks[0].url, 'https://www.deezer.com/track/3135556');
 });

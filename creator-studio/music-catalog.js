@@ -10,6 +10,48 @@ export function isAllowedPreviewUrl(value) {
   }
 }
 
+export function isAllowedSourceUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || !/^[a-z0-9.-]+$/i.test(url.hostname)) return false;
+    const allowed = ['soundcloud.com', 'qobuz.com', 'tidal.com', 'deezer.com', 'amazon.com', 'amazon.co.uk', 'music.amazon.com', 'music.yandex.ru', 'grilledcheese.app'];
+    return allowed.some(host => url.hostname === host || url.hostname.endsWith('.' + host));
+  } catch {
+    return false;
+  }
+}
+
+export async function fastDeezerFullSearch(query, fetchImpl = globalThis.fetch) {
+  const clean = String(query || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  if (!clean || typeof fetchImpl !== 'function') return [];
+  try {
+    const res = await fetchImpl(`https://api.deezer.com/search?q=${encodeURIComponent(clean)}&limit=12`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    if (!Array.isArray(json?.data)) return [];
+    const seen = new Set();
+    const tracks = [];
+    for (const r of json.data) {
+      if (!isAllowedSourceUrl(r.link) || seen.has(r.link)) continue;
+      const title = String(r.title || '').trim().slice(0, 160);
+      if (!title) continue;
+      seen.add(r.link);
+      tracks.push({
+        id: randomUUID(),
+        title,
+        artist: String(r.artist?.name || '').trim().slice(0, 120),
+        url: r.link,
+        previewOnly: false,
+      });
+    }
+    return tracks.slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
 export async function fastCatalogSearch(query, fetchImpl = globalThis.fetch) {
   const clean = String(query || '').trim().replace(/\s+/g, ' ').slice(0, 100);
   if (!clean || typeof fetchImpl !== 'function') return [];

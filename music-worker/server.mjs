@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
-import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl} from './lib.mjs';
+import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl, resolvePrepareItem} from './lib.mjs';
 import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
 import {createWorkQueue} from './queue.mjs';
 
@@ -55,7 +55,7 @@ async function withPage(task, signal = null) {
     signal?.addEventListener('abort', onAbort, {once: true});
     try {
       if (browserConfig.mode === 'brightdata') {
-        remote=await openRemotePage(browserConfig.endpoint);
+        remote=await openRemotePage(browserConfig.endpoint, signal);
         page=remote.page;
       } else page=await context.newPage();
       if (signal?.aborted) throw Error('Search cancelled.');
@@ -126,10 +126,9 @@ function transcode(input,output,duration,fullTrack=false) {
     proc.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Audio conversion failed. '+error));});
   });
 }
-async function prepare(input) {
-  const item=found.get(String(input?.id || ''));
-  if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
-  if(input.fullTrack && item.previewUrl) throw Error("This source only provides a preview. Search full songs or upload your audio.");
+async function prepare(input, signal = null) {
+  const item = resolvePrepareItem(found, input);
+  if (input.fullTrack && item.previewUrl) throw Error("This source only provides a preview. Search full songs or upload your audio.");
   const requestedDuration=clipSeconds(input.duration);
   const duration=Math.min(180, Math.max(requestedDuration + 30, 60));
   const dir=await mkdtemp(join(temp,'clip-'));
@@ -194,26 +193,40 @@ async function prepare(input) {
   } catch(error) { await rm(dir,{recursive:true,force:true}); throw error; }
 }
 function startPrepare(input) {
-  const item=found.get(String(input?.id || ''));
-  if (!item || item.expires<Date.now()) throw Error('Search for the track again.');
+  resolvePrepareItem(found, input);
   clipSeconds(input.duration);
   const jobId=randomUUID();
-  jobs.set(jobId,{state:'preparing',expires:Date.now()+10*60*1000});
-  prepare(input).then(result=>jobs.set(jobId,{state:'ready',...result,expires:Date.now()+clipLifetimeMs}))
-    .catch(error=>jobs.set(jobId,{state:'failed',error:error?.message || 'Could not prepare track.',expires:Date.now()+clipLifetimeMs}));
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(Error('Music preparation timed out. Try another source or upload your audio.')),90000);
+  jobs.set(jobId,{state:'preparing',kind:'prepare',controller,expires:Date.now()+10*60*1000});
+  prepare(input, controller.signal).then(result=>{
+    clearTimeout(timer);
+    if(controller.signal.aborted) return;
+    jobs.set(jobId,{state:'ready',kind:'prepare',...result,expires:Date.now()+clipLifetimeMs});
+  }).catch(error=>{
+    clearTimeout(timer);
+    if(controller.signal.aborted) {
+      jobs.set(jobId,{state:'failed',kind:'prepare',error:controller.signal.reason?.message || 'Preparation cancelled.',expires:Date.now()+60*1000});
+      return;
+    }
+    jobs.set(jobId,{state:'failed',kind:'prepare',error:error?.message || 'Could not prepare track.',expires:Date.now()+clipLifetimeMs});
+  });
   return {jobId};
 }
 function startSearch(input) {
   searchUrl(input);
   const jobId=randomUUID();
   const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(Error('Music search timed out. Try Deezer (fastest) or Short previews (<1s, instant).')),26000);
   jobs.set(jobId,{state:'searching',kind:'search',controller,expires:Date.now()+10*60*1000});
   search(input, controller.signal).then(result=>{
+    clearTimeout(timer);
     if(controller.signal.aborted) return;
     jobs.set(jobId,{state:'ready',kind:'search',...result,expires:Date.now()+clipLifetimeMs});
   }).catch(error=>{
+    clearTimeout(timer);
     if(controller.signal.aborted) {
-      jobs.set(jobId,{state:'failed',kind:'search',error:'Search cancelled.',expires:Date.now()+60*1000});
+      jobs.set(jobId,{state:'failed',kind:'search',error:controller.signal.reason?.message || 'Search cancelled.',expires:Date.now()+60*1000});
       return;
     }
     jobs.set(jobId,{state:'failed',kind:'search',error:error?.message || 'Music search failed.',expires:Date.now()+clipLifetimeMs});
@@ -252,10 +265,11 @@ const server=createServer(async(req,res)=>{
     if(req.method==='GET' && req.url==='/health') return json(res,200,{alive:true});
     if(req.headers.authorization!==`Bearer ${secret}`) return json(res,401,{error:'Unauthorized.'});
     if(req.method==='GET' && req.url==='/status') {
-      if(browserConfig.mode==='brightdata') return json(res,200,{mode:'brightdata',configured:true});
+      const features=['deezer-fast','prepare-url','cancel'];
+      if(browserConfig.mode==='brightdata') return json(res,200,{mode:'brightdata',configured:true,features});
       const title=await verificationPage.title().catch(()=> '');
       return json(res,200,{ready:Boolean(title)&&!/(Just a moment|security verification)/i.test(title),
-        needsVerification:/(Just a moment|security verification)/i.test(title)});
+        needsVerification:/(Just a moment|security verification)/i.test(title),features});
     }
     if(req.method==='GET' && /^\/jobs\/[a-f0-9-]{36}$/.test(req.url || '')) {
       const job=jobs.get(req.url.slice(6));
@@ -267,9 +281,12 @@ const server=createServer(async(req,res)=>{
     if(req.url==='/search') return json(res,202,startSearch(await body(req)));
     if(req.url==='/prepare') return json(res,202,startPrepare(await body(req)));
     if(/^\/cancel\/[a-f0-9-]{36}$/.test(req.url || '')) {
-      const job=jobs.get(req.url.slice(8));
-      job?.controller?.abort();
-      if(job && job.state==='searching') jobs.set(req.url.slice(8),{state:'failed',kind:'search',error:'Search cancelled.',expires:Date.now()+60*1000});
+      const id=req.url.slice(8);
+      const job=jobs.get(id);
+      job?.controller?.abort(Error(job?.kind==='prepare'?'Preparation cancelled.':'Search cancelled.'));
+      if(job && (job.state==='searching' || job.state==='preparing')) {
+        jobs.set(id,{state:'failed',kind:job.kind,error:job.kind==='prepare'?'Preparation cancelled.':'Search cancelled.',expires:Date.now()+60*1000});
+      }
       return json(res,200,{cancelled:Boolean(job)});
     }
     return json(res,404,{error:'Not found.'});

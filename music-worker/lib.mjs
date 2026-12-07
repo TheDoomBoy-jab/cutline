@@ -127,3 +127,19 @@ export async function fastDeezerFullSearch(query, fetchImpl = globalThis.fetch) 
     return [];
   }
 }
+
+export function resolvePrepareItem(foundMap, input, now = Date.now) {
+  const existing = foundMap.get(String(input?.id || ''));
+  if (existing && existing.expires >= now()) return existing;
+  const rawUrl = typeof input?.url === 'string' ? input.url.trim() : '';
+  if (rawUrl) {
+    const validatedUrl = sourceUrl(rawUrl);
+    return {
+      id: /^[a-f0-9-]{36}$/.test(String(input?.id || '')) ? input.id : randomUUID(),
+      title: String(input?.title || 'Selected track').trim().slice(0, 160) || 'Selected track',
+      artist: String(input?.artist || '').trim().slice(0, 120),
+      url: validatedUrl,
+    };
+  }
+  throw Error('Search for the track again.');
+}

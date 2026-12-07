@@ -1314,6 +1314,7 @@ export function setupEditor(state, video) {
           jobId: data.jobId,
           auth,
           signal: controller.signal,
+          intervalMs: fullTrack ? 900 : 450,
           timeoutMs: fullTrack ? 28000 : 18000,
           onProgress: elapsed => {
             if (mySeq !== searchSeq || controller.signal.aborted) return;
@@ -1332,9 +1333,15 @@ export function setupEditor(state, video) {
         const use = document.createElement('button'); use.type = 'button'; use.className = 'button'; use.textContent = track.previewOnly ? 'Use short preview' : 'Use song';
         use.onclick = async () => {
           if (!$('.music-rights').checked) { status.textContent = 'Confirm your rights to use this recording before adding it.'; return; }
+          await cancelActiveMusicSearch(false);
+          const prepController = new AbortController();
+          const prepSeq = searchSeq;
+          searchController = prepController;
+          if (cancelBtn) cancelBtn.hidden = false;
           use.disabled = true; status.textContent = `Preparing “${track.title}” for this Reel…`;
           try {
             const auth = await vault.auth();
+            if (prepSeq !== searchSeq || prepController.signal.aborted) return;
             if (fullTrack && track.previewOnly) throw Error('Only a short preview is available. Choose another source or upload the full song.');
             if (track.previewUrl) {
               await streamPreviewTrack(track, auth);
@@ -1344,18 +1351,34 @@ export function setupEditor(state, video) {
             const prepared = await fetch('/api/music', {
               method: 'POST',
               headers: {'Content-Type': 'application/json', Authorization: auth},
-              body: JSON.stringify({action: 'prepare', id: track.id, duration: state.duration, fullTrack}),
-              signal: AbortSignal.timeout(20000),
+              body: JSON.stringify({
+                action: 'prepare',
+                id: track.id,
+                ...(track.url ? {url: track.url, title: track.title, artist: track.artist} : {}),
+                duration: state.duration,
+                fullTrack,
+              }),
+              signal: typeof AbortSignal.any === 'function'
+                ? AbortSignal.any([prepController.signal, AbortSignal.timeout(20000)])
+                : prepController.signal,
             });
             const job = await prepared.json();
+            if (prepSeq !== searchSeq || prepController.signal.aborted) return;
             if (!prepared.ok) throw Error(job.error || 'Could not prepare this track.');
+            activeSearchJobId = job.jobId;
             const info = await waitForMusicPreparation({
               jobId: job.jobId,
               auth,
+              signal: prepController.signal,
+              intervalMs: 900,
+              timeoutMs: fullTrack ? 90000 : 45000,
               onProgress: elapsed => {
-                if (elapsed >= 12000) status.textContent = `Still preparing “${track.title}” — waiting for the selected source…`;
+                if (prepSeq !== searchSeq || prepController.signal.aborted) return;
+                if (elapsed >= 12000) status.textContent = `Still preparing “${track.title}” — waiting for the selected source (click Cancel anytime)…`;
               },
             });
+            if (prepSeq !== searchSeq || prepController.signal.aborted) return;
+            activeSearchJobId = null;
             if (fullTrack && info.previewOnly) throw Error('The source returned a short preview instead of the full song. It has not been added.');
             const audio = await fetch(info.downloadUrl, {cache: 'no-store', signal: AbortSignal.timeout(30000)});
             if (!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/')) throw Error('Prepared audio was unavailable. Search again or upload an MP3/WAV below.');
@@ -1367,7 +1390,21 @@ export function setupEditor(state, video) {
               ? 'Short preview added. Preview the Reel and choose a section within this excerpt, or upload your full audio file.'
               : 'Track added. Preview the Reel, choose a section, adjust volumes, then export.';
           } catch (error) {
-            if (fullTrack) { status.textContent = error.message || 'Full song unavailable. Try another source or upload your audio.'; return; }
+            if (prepSeq !== searchSeq || prepController.signal.aborted || error?.aborted || error?.name === 'AbortError') return;
+            if (activeSearchJobId) {
+              const timedOutJob = activeSearchJobId;
+              activeSearchJobId = null;
+              vault.auth().then(a => fetch('/api/music', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: a}, body: JSON.stringify({action: 'cancel', jobId: timedOutJob})})).catch(() => {});
+            }
+            if (fullTrack) {
+              status.replaceChildren(document.createTextNode((error.message || 'Full song unavailable. Try another source or upload your audio.') + ' '));
+              const prevBtn = document.createElement('button');
+              prevBtn.type = 'button'; prevBtn.className = 'button';
+              prevBtn.textContent = 'Short previews (<1s, instant)';
+              prevBtn.onclick = () => { $('.music-length').value = 'preview'; runMusicSearch(query); };
+              status.append(prevBtn);
+              return;
+            }
             try {
               const auth = await vault.auth();
               const fbRes = await fetch('/api/music', {
@@ -1388,13 +1425,20 @@ export function setupEditor(state, video) {
               ? 'Music source timed out. Load an instant Studio Beat Bed above or upload an MP3/WAV below.'
               : (error?.message || 'Could not add this track. Load an instant Studio Beat Bed above or upload an MP3/WAV below.');
             status.textContent = msg;
-          } finally { use.disabled = false; }
+          } finally {
+            use.disabled = false;
+            if (prepSeq === searchSeq && cancelBtn) cancelBtn.hidden = true;
+          }
         };
         row.append(name, use); results.append(row);
       }
     } catch (error) {
       if (mySeq !== searchSeq || controller.signal.aborted || error?.aborted || error?.name === 'AbortError') return;
-      activeSearchJobId = null;
+      if (activeSearchJobId) {
+        const timedOutJob = activeSearchJobId;
+        activeSearchJobId = null;
+        vault.auth().then(a => fetch('/api/music', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: a}, body: JSON.stringify({action: 'cancel', jobId: timedOutJob})})).catch(() => {});
+      }
       const errText = error?.name === 'TimeoutError'
         ? `${$('.lucida-service')?.selectedOptions?.[0]?.textContent || 'Music source'} took too long.`
         : (error.message || 'Music search is unavailable.');
@@ -1406,7 +1450,7 @@ export function setupEditor(state, video) {
         scBtn.onclick = () => { $('.lucida-service').value = 'soundcloud'; runMusicSearch(query); };
         const prevBtn = document.createElement('button');
         prevBtn.type = 'button'; prevBtn.className = 'button';
-        prevBtn.textContent = 'Short previews (<2s)';
+        prevBtn.textContent = 'Short previews (<1s, instant)';
         prevBtn.onclick = () => { $('.music-length').value = 'preview'; runMusicSearch(query); };
         status.append(scBtn, document.createTextNode(' '), prevBtn);
       }

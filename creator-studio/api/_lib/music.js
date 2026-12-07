@@ -1,6 +1,6 @@
 import {respond, readJsonBody, postFromSameOrigin} from './instagram.js';
 import {openVault, VaultError} from './vault.js';
-import {fastCatalogSearch, isAllowedPreviewUrl} from '../../music-catalog.js';
+import {fastCatalogSearch, fastDeezerFullSearch, isAllowedPreviewUrl, isAllowedSourceUrl} from '../../music-catalog.js';
 
 const musicServices=new Set(['soundcloud','qobuz','tidal','deezer','amazon','yandex','grilledcheese']);
 function searchInput(body) {
@@ -43,6 +43,7 @@ function safeTracks(result) {
   return Array.isArray(result.tracks)?result.tracks.slice(0,12).map(track=>({
     id:String(track.id || ''),title:String(track.title || '').slice(0,160),artist:String(track.artist || '').slice(0,120),
     previewOnly:track.previewOnly===true,
+    ...(isAllowedSourceUrl(track.url) ? {url: track.url} : {}),
   })).filter(track=>/^[a-f0-9-]{36}$/.test(track.id)&&track.title):[];
 }
 
@@ -60,9 +61,36 @@ function sanitizeFastTracks(tracks) {
   })).filter(t => t.previewUrl);
 }
 
+async function probeWorker(config) {
+  if (!config) return {workerReachable: false, workerReady: false, workerMode: null, workerFeatures: []};
+  try {
+    const res = await fetch(config.url + '/status', {
+      headers: {Authorization: `Bearer ${config.token}`},
+      redirect: 'error',
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return {workerReachable: false, workerReady: false, workerMode: null, workerFeatures: []};
+    const data = await res.json().catch(() => ({}));
+    return {
+      workerReachable: true,
+      workerMode: data.mode || 'local',
+      workerReady: data.mode === 'brightdata' ? Boolean(data.configured) : Boolean(data.ready),
+      workerNeedsVerification: Boolean(data.needsVerification),
+      workerFeatures: Array.isArray(data.features) ? data.features : [],
+    };
+  } catch {
+    return {workerReachable: false, workerReady: false, workerMode: null, workerFeatures: []};
+  }
+}
+
 export default async function handler(req,res) {
   const config=workerConfig();
-  if (req.method==='GET') return respond(res,200,{configured:true, fastCatalog:true, workerConfigured:Boolean(config)});
+  if (req.method==='GET') {
+    const wantsProbe = new URL(req.url || '/', 'http://localhost').searchParams.get('probe') === '1';
+    if (!wantsProbe) return respond(res,200,{configured:true, fastCatalog:true, workerConfigured:Boolean(config)});
+    const status = await probeWorker(config);
+    return respond(res,200,{configured:true, fastCatalog:true, workerConfigured:Boolean(config), ...status});
+  }
   if (req.method!=='POST') return respond(res,405,{error:'Use GET or POST.'},{Allow:'GET, POST'});
   if (!sameOrigin(req)) return respond(res,403,{error:'Cross-origin music requests are not allowed.'});
   try {
@@ -106,11 +134,15 @@ export default async function handler(req,res) {
 
     if (action === 'search') {
       const input = searchInput(body);
-      const fastPromise = input.fullTrack ? Promise.resolve([]) : fastCatalogSearch(input.query).then(sanitizeFastTracks).catch(() => []);
       if (!input.fullTrack) {
-        const fastTracks = await fastPromise;
+        const fastTracks = sanitizeFastTracks(await fastCatalogSearch(input.query).catch(() => []));
         if (fastTracks.length) {
           return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
+        }
+      } else if (input.service === 'deezer') {
+        const deezerTracks = await fastDeezerFullSearch(input.query).catch(() => []);
+        if (deezerTracks.length) {
+          return respond(res, 200, {state: 'ready', kind: 'search', tracks: deezerTracks});
         }
       }
       if (!config) {
@@ -142,7 +174,16 @@ export default async function handler(req,res) {
     if (action==='prepare') {
       if (typeof body?.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) throw Error('Select a track from the search results.');
       path='/prepare';
-      payload={id:body.id,duration:clipSeconds(body.duration),fullTrack:body.fullTrack===true};
+      payload={
+        id:body.id,
+        duration:clipSeconds(body.duration),
+        fullTrack:body.fullTrack===true,
+        ...(isAllowedSourceUrl(body?.url) ? {
+          url: String(body.url).trim(),
+          title: String(body?.title || '').trim().slice(0, 160),
+          artist: String(body?.artist || '').trim().slice(0, 120),
+        } : {}),
+      };
     } else if (action==='status') {
       if (typeof body?.jobId!=='string' || !/^[a-f0-9-]{36}$/.test(body.jobId)) throw Error('Invalid music job.');
       path='/jobs/'+body.jobId;
@@ -153,7 +194,13 @@ export default async function handler(req,res) {
       body:method==='POST'?JSON.stringify(payload):undefined,redirect:'error',signal:AbortSignal.timeout(10000),
     });
     const result=await upstream.json();
-    if (!upstream.ok) return respond(res,upstream.status>=500?502:upstream.status,{error:result?.error || 'Music worker unavailable.'});
+    if (!upstream.ok) {
+      const workerErr = result?.error || 'Music worker unavailable.';
+      if (action === 'prepare' && payload.url && /search for the track again/i.test(workerErr)) {
+        return respond(res, 503, {error: 'Full-song worker needs redeploy to prepare direct Deezer tracks. Redeploy music-worker on Railway or use Short previews (<1s, instant).'});
+      }
+      return respond(res,upstream.status>=500?502:upstream.status,{error:workerErr});
+    }
     if (action==='prepare') {
       if(!/^[a-f0-9-]{36}$/.test(result.jobId || '')) throw Error('Music worker returned an invalid job.');
       return respond(res,202,{jobId:result.jobId});

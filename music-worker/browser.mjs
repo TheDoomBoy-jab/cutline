@@ -16,9 +16,11 @@ export function browserMode(env = process.env) {
   return {mode:'local'};
 }
 
-export async function openRemotePage(endpoint) {
-  const browser = await chromium.connectOverCDP(endpoint,{timeout:30000});
+export async function openRemotePage(endpoint, signal = null) {
+  if (signal?.aborted) throw Error('Music job cancelled.');
+  const browser = await chromium.connectOverCDP(endpoint, {timeout: 20000});
   try {
+    if (signal?.aborted) throw Error('Music job cancelled.');
     const page = await browser.newPage({acceptDownloads:true});
     return {page,close:()=>browser.close()};
   } catch (error) {
@@ -32,13 +34,13 @@ export async function waitForLucida(page, mode) {
   if (mode === 'brightdata' && challenge.test(await page.title().catch(()=>''))) {
     try {
       const client = await page.context().newCDPSession(page);
-      await client.send('Captcha.solve',{detectTimeout:30000});
+      await client.send('Captcha.solve',{detectTimeout:20000});
       await client.detach();
     } catch { /* Browser API also solves challenges automatically. */ }
   }
   try {
     await page.waitForFunction(pattern=>!new RegExp(pattern,'i').test(document.title),challenge.source,
-      {timeout:mode==='brightdata'?60000:15000});
+      {timeout:mode==='brightdata'?24000:12000});
   } catch {
     throw Error(mode==='brightdata'
       ? 'Bright Data could not clear Lucida verification. Check the Browser API zone and retry.'
@@ -46,7 +48,7 @@ export async function waitForLucida(page, mode) {
   }
 }
 
-export async function waitForTrackResults(page, timeout=15000) {
+export async function waitForTrackResults(page, timeout=12000) {
   try {
     await page.locator('a[href^="/?url="] h1').first().waitFor({timeout});
   } catch(error) {

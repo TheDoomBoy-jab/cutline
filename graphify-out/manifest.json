@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "creator-studio/editor.js": {
-    "mtime": 1796638090.062023,
-    "seen": 1796638107.0516539,
-    "ast_hash": "03d7aac3144322618d0ef77779f25618",
+    "mtime": 1796638747.9763372,
+    "seen": 1796638767.64577,
+    "ast_hash": "34174c6c5acdea52b3ca7b526f7c221b",
     "semantic_hash": ""
   },
   "creator-studio/vendor/core/ffmpeg-core.js": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "creator-studio/api/_lib/music.js": {
-    "mtime": 1796638054.1186016,
-    "seen": 1796638107.051169,
-    "ast_hash": "a4bb248e5be8b7c824902113d53634ef",
+    "mtime": 1796638727.0009406,
+    "seen": 1796638767.645282,
+    "ast_hash": "409abb0cbeb6eaac9298c0d1b2448cfc",
     "semantic_hash": ""
   },
   "creator-studio/api/_lib/spotify.js": {
@@ -1548,15 +1548,15 @@
     "semantic_hash": ""
   },
   "music-worker/browser.mjs": {
-    "mtime": 1796637584.4118586,
-    "seen": 1796637652.604915,
-    "ast_hash": "56752ff13f46f3bccb1ad9b933d7cff2",
+    "mtime": 1796638697.94686,
+    "seen": 1796638767.646961,
+    "ast_hash": "05465a5335637f2eaffeb47b9613936c",
     "semantic_hash": ""
   },
   "music-worker/lib.mjs": {
-    "mtime": 1796638081.2926364,
-    "seen": 1796638107.0528681,
-    "ast_hash": "5fe280b06143c7660cc93246559056cd",
+    "mtime": 1796638697.8930225,
+    "seen": 1796638767.646962,
+    "ast_hash": "342998a67eb1d32a910081ea806d56ce",
     "semantic_hash": ""
   },
   "music-worker/package.json": {
@@ -1572,9 +1572,9 @@
     "semantic_hash": ""
   },
   "music-worker/server.mjs": {
-    "mtime": 1796638081.413349,
-    "seen": 1796638107.05289,
-    "ast_hash": "7e980cc5e2365881b7ae546af5d7aaed",
+    "mtime": 1796638708.1501083,
+    "seen": 1796638767.6469839,
+    "ast_hash": "e0d2fcab8e53def95e817ab8ad0643c9",
     "semantic_hash": ""
   },
   "scripts/generate-motion-image.py": {
@@ -1668,9 +1668,9 @@
     "semantic_hash": ""
   },
   "tests/music-worker.test.mjs": {
-    "mtime": 1796638090.2421994,
-    "seen": 1796638107.05381,
-    "ast_hash": "686c1356119a27c56f5b9dfadb753427",
+    "mtime": 1796638753.6173754,
+    "seen": 1796638767.647882,
+    "ast_hash": "e87c6033e5934e49bc3951e5c8887a2d",
     "semantic_hash": ""
   },
   "tests/omni-captions.test.mjs": {
@@ -1830,9 +1830,9 @@
     "semantic_hash": ""
   },
   "creator-studio/music-catalog.js": {
-    "mtime": 1796569804.2203526,
-    "seen": 1796636951.638889,
-    "ast_hash": "5acd9893d7f1fdcb7000e1a5f1f8ed54",
+    "mtime": 1796638726.799342,
+    "seen": 1796638767.6459541,
+    "ast_hash": "7c2a67ac44342aaefc1ff1366a8500c6",
     "semantic_hash": ""
   },
   "creator-studio/studio-music-beds.js": {
