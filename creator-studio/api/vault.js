@@ -1,3 +1,4 @@
+import handleCreatorAi from './_lib/creator-ai.js';
 import {respond, readJsonBody, postFromSameOrigin} from './_lib/instagram.js';
 import {openVault, vaultConfig, VaultError} from './_lib/vault.js';
 import handleMusic from './_lib/music.js';
@@ -132,6 +133,7 @@ async function handleTranscribe(req, res, body) {
 
 export default async function handler(req, res) {
   const action = new URL(req.url || '/', 'http://localhost').searchParams.get('action');
+  if (action === 'creator-ai') return handleCreatorAi(req,res);
   if (action === 'music') return handleMusic(req, res);
   if (action === 'viewer-test') return handleViewerTests(req, res);
   if (req.method === 'GET') {

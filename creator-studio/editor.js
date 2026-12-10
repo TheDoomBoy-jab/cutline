@@ -1,5 +1,4 @@
-import {loadTabByokSetup} from './runtime/byok.js';
-import {LlmClient} from './runtime/llm.js';
+import {savedAiCompletion} from './saved-ai.js';
 import {createPreviewVolume,volumeGain,volumePercent} from './preview-volume.js';
 import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
@@ -16,7 +15,7 @@ import {vault} from './reel-vault.js';
 import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
 import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
-import {planSpeakerCameraAngles, recommendCameraAnglesWithLlm, sampleCameraTransformAt, upsertCameraAngle} from './camera-plan.js';
+import {recommendCameraAnglesWithLlm, sampleCameraTransformAt, upsertCameraAngle} from './camera-plan.js';
 import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
 import {STUDIO_MUSIC_BEDS, synthesizeStudioBedFile} from './studio-music-beds.js';
 
@@ -602,25 +601,18 @@ export function setupEditor(state, video) {
     previewCameraSpan(draft);
   });
   async function resolveAiTransport() {
-    const setup = loadTabByokSetup();
-    if (setup.router && setup.model && setup.key && setup.key !== 'demo') {
-      const client = new LlmClient({baseUrl: setup.router, apiKey: setup.key});
-      return {
-        complete: async (messages, signal) => (await client.chat({model: setup.model, messages, signal})).content,
-        auth: null,
-      };
-    }
-    const auth = await vault.auth().catch(() => null);
-    return {complete: null, auth};
+    return {complete:savedAiCompletion(),auth:null};
   }
   $('.auto-angles')?.addEventListener('click', async () => {
     const btn = $('.auto-angles');
+    if(!real()||exporting)return;
     const source = state.file;
+    let revision=editRevision;
     btn.disabled = true;
     const prevText = btn.textContent;
     btn.textContent = cues.length ? 'Analyzing speech emotion…' : 'Planning camera glides…';
     try {
-      recordHistory('Plan smart camera angles');
+      revision=editRevision;
       const keepPhrases = ($('.keep-phrases')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
       const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 18;
       const longestStatic = summarizeTelemetry(state)?.longestStaticSeconds ?? 3.5;
@@ -635,9 +627,11 @@ export function setupEditor(state, video) {
         niche: document.getElementById('niche')?.value || '',
         goal: document.getElementById('goal')?.value || '',
         ...transport,
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(55000),
       });
-      if (state.file !== source) return;
+      if (state.file !== source || revision!==editRevision || exporting) return;
+      if(!planned.source.startsWith('llm'))throw Error('AI could not produce a sentence-aware plan. Your camera spans are unchanged. Review captions and try again.');
+      recordHistory('Plan smart camera angles');
       cameraAngles = planned.angles;
       loadCameraForm(null, -1);
       renderCameraAngles();
@@ -2105,22 +2099,14 @@ export function setupEditor(state, video) {
         niche,
         goal,
         ...transport,
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(55000),
       });
-      if (source !== state.file) return null;
-      cameraAngles = planned.angles;
+      if (source !== state.file || revision!==editRevision || exporting) return null;
+      if(planned.source.startsWith('llm'))cameraAngles = planned.angles;
+      else planned.summary='AI camera analysis was unavailable; your camera spans are unchanged.';
       if ($('.camera-plan-summary')) $('.camera-plan-summary').textContent = planned.summary || '';
-    } else if (state.audio?.peaks?.length) {
-      cameraAngles = planSpeakerCameraAngles({
-        duration: dur,
-        cues,
-        segments: retainedSegments(dur, cuts),
-        peaks: state.audio?.peaks || [],
-        keepPhrases,
-        longestStatic,
-      });
     } else {
-      cameraAngles = Array.isArray(directives.cameraAngles) ? directives.cameraAngles.map(a => ({...a})) : [];
+      if($('.camera-plan-summary'))$('.camera-plan-summary').textContent='Review captions first for sentence-aware AI camera suggestions. Your current spans are unchanged.';
     }
     loadCameraForm(null, -1);
     renderCameraAngles();
