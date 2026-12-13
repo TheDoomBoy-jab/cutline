@@ -206,3 +206,16 @@ body.focus-mode #account-reels, body.focus-mode #reel-library, body.focus-mode .
 .button:active:not(:disabled),.flow-pill:active,.steps button:active{transform:scale(.97)}
 @media(hover:hover){.button:hover:not(:disabled){transform:translateY(-1px)}}
 @media(prefers-reduced-motion:reduce){.button,.flow-pill,.steps button{transition:none}.button:active,.button:hover{transform:none}}
+/* Guided run */
+.button.watch-run{background:#ff6a2b;color:#fff8ec;border-color:#2b1d0e}
+.guided-run{position:fixed;right:20px;bottom:20px;z-index:60;width:min(360px,calc(100vw - 40px));padding:14px 16px;border:1.5px solid #2b1d0e;border-radius:16px;background:#fffaf0;box-shadow:0 18px 40px rgba(43,29,14,.22);animation:msg-in .45s cubic-bezier(.16,1,.3,1) both}
+.guided-run-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.guided-run-close{border:0;background:none;font-size:1.3rem;line-height:1;cursor:pointer}
+.guided-run ol{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:step}
+.guided-run li{position:relative;padding-left:30px;counter-increment:step;font-size:.9rem;opacity:.55;transition:opacity .3s}
+.guided-run li::before{content:counter(step);position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;border:1.5px solid #2b1d0e;display:grid;place-items:center;font-size:.7rem;font-weight:700}
+.guided-run li[data-state=doing],.guided-run li[data-state=done],.guided-run li[data-state=failed]{opacity:1}
+.guided-run li[data-state=doing]::before{background:#ff6a2b;color:#fff;animation:deck-ping 1s ease-out infinite}
+.guided-run li[data-state=done]::before{content:"✓";background:#314816;color:#fff;border-color:#314816}
+.guided-run li[data-state=failed]::before{content:"!";background:#b3261e;color:#fff;border-color:#b3261e}
+.guided-run small{display:block;color:#6b5a44;margin-top:2px}

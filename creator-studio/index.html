@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script defer src="vendor/framer-motion-14.14.0/dom-mini.js"></script>
   <script type="module" src="studio-interactions.js"></script>
+  <script type="module" src="guided-run.js"></script>
   <title>Cutline — creator pre-flight</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="assistant.css">
@@ -143,6 +144,7 @@
         <p>Find the moments to cut before your Reel goes live.</p>
         <div class="intro-actions">
           <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
+          <button class="button watch-run" type="button" data-guided-run>▶ Watch Cutline work</button>
           <a class="button" href="./judge-demo.html">Try a sample Reel</a>
           <button id="load-sample" class="button">Load studio sample</button>
           <button id="sprint-mode-toggle" class="button" type="button" aria-pressed="false">7-Day Sprint Mode</button>
