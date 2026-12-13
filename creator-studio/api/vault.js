@@ -4,6 +4,7 @@ import {openVault, vaultConfig, VaultError} from './_lib/vault.js';
 import handleMusic from './_lib/music.js';
 import handleViewerTests from './_lib/viewer-tests.js';
 import spotifyLookup from './_lib/spotify.js';
+import {aiConfig} from './_lib/ai-config.js';
 
 function sameOriginChat(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host;
@@ -23,7 +24,8 @@ async function handleChat(req, res, body) {
       });
     }
   }
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const ai = aiConfig();
+  const geminiKey = ai.geminiKey;
   if (!geminiKey) {
     return respond(res, 503, {
       error: {message: 'Server AI chat is not configured yet. Add GEMINI_API_KEY in Vercel or paste your own key in AI model settings.'},
@@ -32,8 +34,8 @@ async function handleChat(req, res, body) {
   if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 40) {
     return respond(res, 400, {error: {message: 'Provide between 1 and 40 chat messages.'}});
   }
-  const primaryModel = process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-3.5-flash-lite';
-  const fallbackModel = primaryModel === 'gemini-3-flash-preview' ? 'gemini-3.5-flash-lite' : 'gemini-3-flash-preview';
+  const primaryModel = ai.chatModel;
+  const fallbackModel = ai.chatFallbackModel;
   const buildBody = model => {
     const payload = {
       model,
@@ -48,21 +50,21 @@ async function handleChat(req, res, body) {
   };
   try {
     let payload = buildBody(primaryModel);
-    let upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    let upstream = await fetch(ai.chatCompletionsUrl, {
       method: 'POST',
       headers: {'Content-Type': 'application/json', Authorization: `Bearer ${geminiKey}`},
       body: JSON.stringify(payload),
       redirect: 'error',
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(ai.timeoutMs),
     });
-    if ((upstream.status === 404 || upstream.status === 503) && fallbackModel !== primaryModel) {
+    if ((upstream.status === 404 || upstream.status === 503) && fallbackModel) {
       payload = buildBody(fallbackModel);
-      upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+      upstream = await fetch(ai.chatCompletionsUrl, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Authorization: `Bearer ${geminiKey}`},
         body: JSON.stringify(payload),
         redirect: 'error',
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(ai.timeoutMs),
       });
     }
     const contentType = upstream.headers.get('content-type') || (payload.stream ? 'text/event-stream' : 'application/json');
@@ -82,7 +84,8 @@ async function handleTranscribe(req, res, body) {
   if (!sameOriginChat(req)) {
     return respond(res, 403, {error: {message: 'Cross-origin transcription requests are not allowed.'}});
   }
-  const geminiKey = process.env.GEMINI_API_KEY?.trim() || (typeof body?.apiKey === 'string' ? body.apiKey.trim() : '');
+  const ai = aiConfig();
+  const geminiKey = ai.geminiKey || (typeof body?.apiKey === 'string' ? body.apiKey.trim() : '');
   if (!geminiKey) {
     return respond(res, 503, {
       error: {message: 'Google Gemini STT is not configured yet. Falling back to open-source multilingual Whisper.'},
@@ -93,10 +96,10 @@ async function handleTranscribe(req, res, body) {
   if (!audioBase64 || audioBase64.length > 18_000_000) {
     return respond(res, 400, {error: {message: 'Provide a valid audio payload under 13 MB.'}});
   }
-  const model = process.env.CUTLINE_STT_MODEL?.trim() || 'gemini-3.5-flash-lite';
+  const model = ai.sttModel;
   const duration = Number.isFinite(Number(body?.duration)) ? Number(body.duration) : 60;
   try {
-    const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    const upstream = await fetch(ai.generateContentUrl(model), {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'x-goog-api-key': geminiKey},
       body: JSON.stringify({
@@ -111,7 +114,7 @@ async function handleTranscribe(req, res, body) {
         generationConfig: {temperature: 0, responseMimeType: 'application/json'},
       }),
       redirect: 'error',
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(ai.timeoutMs),
     });
     if (!upstream.ok) {
       return respond(res, upstream.status, {error: {message: 'Google Gemini STT request failed.'}});
@@ -138,7 +141,10 @@ export default async function handler(req, res) {
   if (action === 'viewer-test') return handleViewerTests(req, res);
   if (req.method === 'GET') {
     if (action === 'spotify') return spotifyLookup(req, res);
-    if (action === 'chat') return respond(res, 200, {configured: Boolean(process.env.GEMINI_API_KEY?.trim()), model: process.env.CUTLINE_CHAT_MODEL?.trim() || 'gemini-3.5-flash-lite'});
+    if (action === 'chat') {
+      const ai = aiConfig();
+      return respond(res, 200, {configured: Boolean(ai.geminiKey), model: ai.chatModel});
+    }
     const config = vaultConfig();
     if (!config) return respond(res, 200, {configured:false});
     try {
