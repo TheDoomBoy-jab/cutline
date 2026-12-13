@@ -442,7 +442,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   const chatHtml = `
     <div class="ns-chat">
       <div class="ns-msgs" id="ns-msgs">
-        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "Ask about your edit. I can read your local findings, check your series notes and, with your OK, ask Pattern Atlas for a structure.")}</div>
+        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "I can read your local findings, check your series notes and, with your OK, ask Pattern Atlas for a story structure.")}</div>
       </div>
       ${settingsSlot ? "" : settingsHtml}
       <div class="ns-inputbar" data-turn-active="false">
@@ -669,8 +669,29 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     setTurnInputState(true);
     try {
       let result = null;
+      // Cutline: show the front agent's answer as it streams, when it is plain prose.
+      // Structured replies (JSON, CRUSE forms, fenced blocks) wait for the clean result.
+      let streamed = "";
       for await (const event of stream) {
         if (event.visibility !== "developer" && event.type !== "agent.output.delta") turnStatusController.handle(event);
+        if (event.type === "agent.output.delta" && event.visibility === "user" && typeof event.delta === "string") {
+          streamed += event.delta;
+          const lead = streamed.trimStart();
+          if (lead && !/^[{[<`]/.test(lead)) {
+            if (!currentBot) {
+              currentBot = addBubble(msgs, "bot", "");
+              currentBot.classList.add("ns-streaming");
+            }
+            currentBot.textContent = lead;
+            msgs.scrollTop = msgs.scrollHeight;
+          }
+        }
+        if (event.type === "agent.started" && streamed && currentBot?.classList.contains("ns-streaming")) {
+          // The front agent went back to work (a tool round); drop the interim text.
+          streamed = "";
+          currentBot.remove();
+          currentBot = null;
+        }
         if (event.type === "turn.completed") result = event.result;
       }
       if (!result) throw new Error("The agent turn ended without a result.");
@@ -679,6 +700,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       // Always show the cleaned text — never the raw answer or retained streamed text
       // (which could be an AAOSA envelope / cruse-ui JSON). Empty is fine: widgets carry the turn.
       if (!currentBot) currentBot = addBubble(msgs, "bot", clean);
+      currentBot.classList.remove("ns-streaming");
       renderMarkdown(currentBot, clean);
       if (!clean) currentBot.remove();
       renderPresentation(msgs, result.presentation, runUserTurn, result.turnId);
@@ -892,7 +914,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     const ev = e.detail;
     if (ev.phase === "start") {
       switch (ev.kind) {
-        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Planning your trip…"); break;
+        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Working on your request…"); break;
         case "remote_fetch":
           ensureRemoteNode(ev.peerOrigin, { network: ev.network, url: ev.url });
           setActive(ev.peerOrigin, `Loading ${labelOf(ev.peerOrigin)}…`);
