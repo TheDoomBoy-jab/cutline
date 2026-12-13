@@ -10,24 +10,6 @@
   "llm_config": {
     "model_name": "alibaba/qwen3.8-flash"
   },
-  "model_routing": {
-    "enabled": true,
-    "router_hosts": [
-      "127.0.0.1:11434",
-      "localhost:11434"
-    ],
-    "models": {
-      "fast": "qwen3:1.7b",
-      "balanced": "qwen3:4b",
-      "deep": "qwen3:8b"
-    },
-    "agents": {
-      "format_architect": "fast",
-      "lore_keeper": "fast",
-      "timeline_sync_critic": "balanced",
-      "frame_psychologist": "balanced"
-    }
-  },
   "max_steps": 8,
   "cruse": {
     "version": 1

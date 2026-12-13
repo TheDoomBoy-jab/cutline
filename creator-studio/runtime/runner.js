@@ -9,7 +9,6 @@
 // sandboxed coded tool, REST/toolbox tool, remote fetched-and-run network) executes
 // identically regardless of which loop drives it. The engine selects via ctx.useLangGraph.
 
-import { routeModel } from "./model-orchestrator.js";
 import { ChatMessageType, filterSlyData, allowedDownstreamSly, allowedFromDownstreamSly, parseExternalAgent } from "./kernel.js";
 import { actionContext, pickSlyData, proposalRefs } from "./actions.js";
 import { parseAgentResponse, agentPresentationContext, normalizePresentation, consolidateIntakePresentations } from "./cruse.js";
@@ -611,17 +610,8 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
 }
 
 // The model one agent sends. effectiveModel keeps this in step with the settings panel.
-// Cutline: select a configured task tier (model_routing) when the active router supports it.
-function agentModel(ctx, spec, userText = "", agentName = "") {
-  return routeModel({
-    override: ctx.modelOverride,
-    agentModel: spec?.llm_config?.model_name,
-    networkModel: ctx.network.config?.llm_config?.model_name,
-    routing: ctx.network.config?.model_routing,
-    agentName,
-    requestText: userText,
-    routerBaseUrl: ctx.routerBaseUrl,
-  }).model;
+function agentModel(ctx, spec) {
+  return effectiveModel(ctx.modelOverride, spec?.llm_config?.model_name, ctx.network.config?.llm_config?.model_name);
 }
 
 // Dispatcher: the LangChain.js runner when enabled, else the dependency-free
@@ -639,7 +629,7 @@ export async function runAgent(ctx, agentName, userText, parentSpan, chain) {
   // Check here so both runners fail closed before tool discovery or a model call.
   // Without a key, skip it: both runners report the missing key first.
   if (ctx.apiKey && ctx.apiKey !== "demo") {
-    assertModelForRouter(agentModel(ctx, ctx.network.getAgentSpec(agentName), userText, agentName), ctx.mock, hostOfUrl(ctx.routerBaseUrl));
+    assertModelForRouter(agentModel(ctx, ctx.network.getAgentSpec(agentName)), ctx.mock, hostOfUrl(ctx.routerBaseUrl));
   }
   // Scope prompt context to this invocation. Never mutate a shared agent spec or
   // ctx: siblings and remote networks can be running concurrently.
@@ -705,7 +695,7 @@ export async function runAgentManual(ctx, agentName, userText, parentSpan, chain
     if (isTopFrontMan && ctx.history?.length) messages.push(...ctx.history);
     messages.push({ role: "user", content: userText });
 
-    const model = agentModel(ctx, spec, userText, agentName);
+    const model = agentModel(ctx, spec);
     // A partner context carries this site's step limit (engine.js _makeCtx), so a partner
     // network cannot raise it.
     const maxSteps = Math.min(spec.max_steps || network.config.max_steps || 12, ctx.maxSteps || Infinity);

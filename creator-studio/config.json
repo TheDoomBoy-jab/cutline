@@ -20,5 +20,10 @@
     "mystery-to-reveal",
     "before-after",
     "challenge-result"
-  ]
+  ],
+  "localModel": {
+    "label": "Use Ollama on this device",
+    "router": "http://127.0.0.1:11434/v1",
+    "model": "qwen3:4b"
+  }
 }

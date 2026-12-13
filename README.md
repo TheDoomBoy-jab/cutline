@@ -120,7 +120,7 @@ clears the device cache. To compare public Reels, use a topic or hashtag and
 a [SocialKit access key](https://docs.socialkit.dev/api-reference/instagram-reels-search-api).
 Only the term and the key are sent to the public search provider.
 
-### Task-aware model routing
+### Run the assistant on this device
 
 Install [Ollama](https://ollama.com/download) on the device running Cutline.
 For the deployed studio, start Ollama with this site's origin allowed:
@@ -129,15 +129,7 @@ For the deployed studio, start Ollama with this site's origin allowed:
 OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://creator-studio-pi-three.vercel.app ollama serve
 ```
 
-Run these in a second terminal:
-
-```sh
-ollama pull qwen3:1.7b
-ollama pull qwen3:4b
-ollama pull qwen3:8b
-```
-
-Select **Connect to chat → Use Ollama on this device** and allow local network
-access if prompted. The assistant routes short specialist work to Qwen3 1.7B,
-ordinary review to 4B, and strategy and comparisons to 8B. This setup uses
-local inference without a provider API key or a Vercel billing account.
+In a second terminal run `ollama pull qwen3:4b`. Then open **AI model settings → Use Ollama on this device**.
+The router and model come from `localModel` in `creator-studio/config.json`.
+This uses local inference without a provider API key. The browser runtime is the unmodified
+agentic-web copy, so every agent uses the one model you choose.

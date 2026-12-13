@@ -139,7 +139,27 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
   };
   const callerOf = ev => spanAgent.get(ev.parent);
   const say = text => { status.textContent = text; };
+  // Streamed preview of the director's answer. The runtime renders the final,
+  // cleaned answer when the turn ends, so the preview is removed then.
+  const msgs = host.querySelector('#ns-msgs');
+  let preview = null, previewText = '', previewSpan = null;
+  const clearPreview = () => { preview?.remove(); preview = null; previewText = ''; previewSpan = null; };
+  const showChunk = (span, chunk) => {
+    if (!msgs) return;
+    if (span !== previewSpan) { clearPreview(); previewSpan = span; }
+    previewText += chunk;
+    const lead = previewText.trimStart();
+    if (!lead || /^[{[<`]/.test(lead)) return;
+    if (!preview) {
+      preview = el('div', 'ns-msg bot ns-streaming');
+      preview.setAttribute('aria-hidden', 'true');
+      msgs.append(preview);
+    }
+    preview.textContent = lead;
+    msgs.scrollTop = msgs.scrollHeight;
+  };
   const finish = () => {
+    clearPreview();
     if (!run) return;
     const seconds = ((performance.now() - run.started) / 1000).toFixed(1);
     stats.textContent = `${run.agents.size} agent${run.agents.size === 1 ? '' : 's'} · ${run.tools} site tool call${run.tools === 1 ? '' : 's'} · ${run.peers} partner call${run.peers === 1 ? '' : 's'} · ${run.models} model call${run.models === 1 ? '' : 's'} · ${seconds}s`;
@@ -167,6 +187,8 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
     if (ev.kind === 'run' && ev.phase === 'end') return finish();
     if (ev.kind === 'agent' && ev.phase === 'start') {
       spanAgent.set(ev.id, ev.agent);
+      if (ev.isTopFrontMan) run.frontSpan = ev.id;
+      else clearPreview();
       run.agents.add(ev.agent);
       setState(ev.agent, 'active');
       if (ev.agent !== map.front.id) say(`${pretty(ev.agent)} is on it…`);
@@ -177,10 +199,13 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
       const agent = spanAgent.get(ev.parent);
       if (agent) setState(agent, 'thinking');
       if (agent === map.front.id) say('Director is thinking…');
+    } else if (ev.kind === 'model_call' && ev.phase === 'update' && typeof ev.streamChunk === 'string') {
+      if (spanAgent.get(ev.parent) === map.front.id && ev.parent === run.frontSpan) showChunk(ev.id, ev.streamChunk);
     } else if (ev.kind === 'model_call' && ev.phase === 'end') {
       const agent = spanAgent.get(ev.parent);
       if (agent) setState(agent, 'active');
     } else if (ev.kind === 'tool' && ev.phase === 'start') {
+      clearPreview();
       const caller = callerOf(ev);
       spanAgent.set(ev.id, caller);
       const target = nodes.has(ev.tool) ? ev.tool : map.peers.find(p => ev.toolKind === 'remote' && ev.tool && p.id.includes(ev.tool))?.id;
