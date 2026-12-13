@@ -112,3 +112,6 @@ undo.onclick = () => {
   approve.disabled = false;
   status.textContent = 'Approval undone. You can still compare the previews.';
 };
+
+status.textContent = '';
+suggest.disabled = false;

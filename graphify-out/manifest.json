@@ -1902,21 +1902,27 @@
     "semantic_hash": ""
   },
   "creator-studio/judge-demo.js": {
-    "mtime": 1797145827.0974498,
-    "seen": 1797145999.188204,
-    "ast_hash": "f84ae6c55fd4a99b779eeff4e09ced31",
+    "mtime": 1797146280.8568065,
+    "seen": 1797146284.718514,
+    "ast_hash": "93d18cd1f66470033d5d88a79bdebf5a",
     "semantic_hash": ""
   },
   "creator-studio/judge-demo.html": {
-    "mtime": 1797145827.0801945,
-    "seen": 1797145999.188659,
-    "ast_hash": "bf6515041c03d8a5f3fcfdec204f068c",
+    "mtime": 1797146280.8564322,
+    "seen": 1797146284.722831,
+    "ast_hash": "bd911289bdfe10b68df126e6f080a965",
     "semantic_hash": ""
   },
   "docs/hackathon-demo.md": {
     "mtime": 1797145926.9210708,
     "seen": 1797145999.188681,
     "ast_hash": "dc68801dede38ec53a04572e8a262ee3",
+    "semantic_hash": ""
+  },
+  "creator-studio/judge-sample.mp4": {
+    "mtime": 1797145918.1980937,
+    "seen": 1797146284.723604,
+    "ast_hash": "4313d94b1a592034721adcb94f89e434",
     "semantic_hash": ""
   },
   "batch-service/package-lock.json": {
