@@ -1,5 +1,7 @@
 import {ActionBridgeClient} from './runtime/action-transport.js';
 import {exportFilter, exportAudioFilter} from './cut-plan.js';
+import {analyzeFrames} from './analyzer.js';
+import {scenesFromCuts, choosePayoffPattern, payoffFirstPlan} from './judge-plan.js';
 
 const byId = suffix => document.getElementById('sample-' + suffix);
 const original = byId('original');
@@ -12,12 +14,35 @@ const approve = byId('approve');
 const undo = byId('undo');
 const download = byId('export');
 const sample = new URL('./judge-sample.mp4', import.meta.url);
-const sampleBeats = {
-  setup: {start: 0, end: 2.5},
-  change: {start: 2.5, end: 6},
-  payoff: {start: 6, end: 9},
-};
 let segments;
+let scenesPromise;
+
+// Measure the sample's scenes locally, once, on a hidden copy so playback is untouched.
+function measureScenes() {
+  scenesPromise ||= (async () => {
+    const probe = document.createElement('video');
+    probe.muted = true;
+    probe.playsInline = true;
+    probe.preload = 'auto';
+    // Decode from memory so every seek lands on a real frame, even on slow connections.
+    const response = await fetch(sample, {signal: AbortSignal.timeout(15000)});
+    if (!response.ok) throw Error('The sample video could not be loaded.');
+    const blobUrl = URL.createObjectURL(await response.blob());
+    probe.src = blobUrl;
+    await new Promise((resolve, reject) => {
+      if (probe.readyState >= 2) return resolve();
+      probe.addEventListener('loadeddata', resolve, {once: true});
+      probe.addEventListener('error', () => reject(Error('The sample video could not be decoded.')), {once: true});
+    });
+    const frames = await analyzeFrames(probe, probe.duration, pct => {
+      if (!segments) status.textContent = `Measuring scene changes locally… ${pct}%`;
+    });
+    probe.removeAttribute('src');
+    URL.revokeObjectURL(blobUrl);
+    return scenesFromCuts(frames.cuts, probe.duration);
+  })();
+  return scenesPromise;
+}
 let previewUrl;
 
 suggest.onclick = () => {
@@ -40,15 +65,16 @@ consent.addEventListener('close', async () => {
     deadline = setTimeout(() => bridge.dispose(), 15000);
     await bridge.connect();
     const result = await bridge.request('execute', {name: 'list_patterns', args: {}, requestId: crypto.randomUUID()});
-    const pattern = Array.isArray(result?.patterns) && result.patterns.find(item =>
-      item?.id === 'mystery-reveal' && item.beats?.[0]?.at === 0 &&
-      /^show the surprising outcome$/i.test(item.beats[0].label));
-    if (!pattern) throw Error('Pattern Atlas did not return a supported payoff-first opening.');
-    // The peer supplies the opening beat; boundaries come from the reviewed sample.
-    segments = [sampleBeats.payoff, sampleBeats.setup, sampleBeats.change];
+    const pattern = choosePayoffPattern(result?.patterns);
+    if (!pattern) throw Error('Pattern Atlas did not return a pattern that opens on the outcome.');
+    status.textContent = `Pattern Atlas suggested “${pattern.name}”. Measuring the sample's scenes…`;
+    // The peer supplies the opening beat; scene boundaries come from local frame analysis.
+    const plan = payoffFirstPlan(await measureScenes(), pattern);
+    if (!plan) throw Error('Cutline found only one scene, so there is nothing to reorder.');
+    segments = plan.segments;
     byId('pattern').textContent = pattern.name;
-    byId('beat').textContent = 'Opening beat returned by Pattern Atlas: ' + pattern.beats[0].label;
-    byId('change').textContent = 'Move “A clear desk” from 0:06 to the opening. Then play the setup and the change that got us there.';
+    byId('beat').textContent = `Opening beat returned by Pattern Atlas: ${plan.pattern.openingBeat}. ${plan.summary}.`;
+    byId('change').textContent = plan.change;
     byId('peer').href = peer.origin;
     byId('plan').hidden = false;
     status.textContent = 'Pattern Atlas replied. Preview the proposed edit.';
@@ -115,3 +141,5 @@ undo.onclick = () => {
 
 status.textContent = '';
 suggest.disabled = false;
+// Start measuring early so the plan is ready by the time Pattern Atlas answers.
+measureScenes().catch(() => { scenesPromise = null; });

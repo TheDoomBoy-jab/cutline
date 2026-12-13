@@ -20,7 +20,7 @@ import {
   selectByokProfile,
   upsertByokProfile,
 } from "./byok.js";
-import { effectiveModel, isPlaceholderModel, normalizeModelName } from "./model.js";
+import { effectiveModel, isPlaceholderModel, isPublishedModel, normalizeModelName } from "./model.js";
 import { normalizePresentation } from "./cruse.js";
 import { PRESENTATION_CSS, renderMarkdown, renderRichComponent } from "./cruse-render.js";
 import { createTurnStatusController } from "./turn-status.js";
@@ -64,7 +64,8 @@ export const API_KEY_PROVIDERS = [
     keyUrl: "https://aistudio.google.com/apikey",
     router: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "models/gemini-3.8-flash",
-    keyPrefixes: ["AIza"],
+    // AI Studio now creates "AQ." keys; keys made earlier start with "AIza".
+    keyPrefixes: ["AIza", "AQ."],
     accessNote: "Free tier",
   },
   {
@@ -136,11 +137,11 @@ const BASE_CSS = PRESENTATION_CSS + `
   font-family:var(--ns-font,system-ui,sans-serif);color:var(--ns-fg,#1a1a1a);background:var(--ns-bg,#fff);box-sizing:border-box;padding:12px}
 .ns-composed-app{min-width:0;min-height:0;font-family:var(--ns-font,system-ui,sans-serif);color:var(--ns-fg,#1a1a1a)}
 .ns-composed-app [data-ns-slot]{box-sizing:border-box;min-width:0;min-height:0}
-.ns-composed-app [data-ns-slot="chat"]>.ns-chat{width:100%;height:100%;min-height:0}
+.ns-composed-app [data-ns-slot="chat"]>.ns-chat{width:100%;height:100%;min-height:480px}
 .ns-composed-app [data-ns-slot="agents"]>.ns-agents,
 .ns-composed-app [data-ns-slot="agents"]>.ns-dev{box-sizing:border-box;width:100%;height:100%;min-height:0}
 .ns-composed-app [data-ns-slot="activity"][hidden]{display:none!important}
-.ns-header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-bottom:2px solid var(--ns-accent,var(--ns-primary,#2563eb));background:var(--ns-header-bg,transparent);color:var(--ns-header-fg,inherit);padding:var(--ns-header-pad,0 0 8px)}
+.ns-header{grid-column:1/-1;display:flex;align-items:center;gap:12px;border-bottom:2px solid var(--ns-accent,var(--ns-primary,#2563eb));background:var(--ns-header-bg,transparent);color:var(--ns-header-fg,inherit);padding:var(--ns-header-pad,0 0 8px)}
 .ns-header .ns-logo{height:32px}
 .ns-title{font-weight:700;font-size:18px}
 .ns-main{grid-column:1;grid-row:2;min-height:0;min-width:0;overflow:hidden;display:flex;justify-content:center}
@@ -246,6 +247,9 @@ fieldset.ns-w-row{min-width:0;margin:0;padding:0;border:0}
 .ns-inputbar[data-turn-active="true"] .ns-input{box-shadow:0 0 0 2px color-mix(in srgb,var(--ns-primary,#2563eb) 12%,transparent)}
 .ns-send.ns-send-steering{background:var(--ns-accent,var(--ns-primary,#2563eb))}
 .ns-msg.user.ns-steering-message{outline:1px solid color-mix(in srgb,currentColor 35%,transparent);outline-offset:-3px}
+.ns-msg.bot.ns-private-note{border:1px dashed var(--ns-border,#c8c8c8);background:transparent}
+.ns-private-note strong{display:block;font-size:13px;margin-bottom:4px}
+.ns-private-note .ns-private-value{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;letter-spacing:.03em}
 .ns-right{display:flex;flex-direction:column;gap:12px;min-height:0}
 .ns-graph{border:1px solid var(--ns-border,#e2e2e2);border-radius:10px;padding:10px;font-size:13px}
 .ns-graph h3,.ns-log h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ns-muted,#888)}
@@ -338,17 +342,20 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   if (theme.primary) root.style.setProperty("--ns-primary", theme.primary);
 
   const net = engine.top?.network;
-  const localRouting = net?.config?.model_routing;
-  const localRouter = "http://127.0.0.1:11434/v1";
-  const localModels = localRouting?.router_hosts?.includes("127.0.0.1:11434")
-    ? [...new Set(Object.values(localRouting.models || {}))] : [];
   const title = manifest?.networks?.[0]?.description || net?.name || "Agent network";
   const needsByok = !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
   // The Connect buttons need an https page (or this computer's own address) in its own tab.
   const canConnect = OpenRouterConnect.isAvailable();
   const canConnectOtari = OtariConnect.isAvailable();
-  const setupMessage = "Connect a service to start chatting.";
-  root.dataset.chatReady = String(!needsByok);
+  // Cutline: offer on-device Ollama when the network's model_routing allows it.
+  const localRouting = net?.config?.model_routing;
+  const localRouter = "http://127.0.0.1:11434/v1";
+  const localModels = localRouting?.router_hosts?.includes("127.0.0.1:11434")
+    ? [...new Set(Object.values(localRouting.models || {}))] : [];
+  const connectNames = [canConnectOtari && "Connect with Otari", canConnect && "Connect with OpenRouter"].filter(Boolean).join(" or ");
+  const setupMessage = connectNames
+    ? `To start, connect an AI provider. In ⚙ ${AI_MODEL_SETTINGS_LABEL}, select ${connectNames}. Or choose a provider, create a key on its site, paste it into the API key field and select Save and start. Your key is saved in this browser.`
+    : `To start, add an AI provider key. In ⚙ ${AI_MODEL_SETTINGS_LABEL}, choose a provider, create a key on its site, and paste it into the API key field. Then select Save and start. Your key is saved in this browser.`;
   const chatSlot = root.querySelector('[data-ns-slot="chat"]');
   const agentsSlot = root.querySelector('[data-ns-slot="agents"]');
   const activitySlot = root.querySelector('[data-ns-slot="activity"]');
@@ -367,13 +374,6 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   }
   const settingsBodyHtml = `
     <div class="ns-settings-body">
-      <div class="ns-start-actions">
-        ${localModels.length ? '<button id="ns-connect-local" type="button">Use Ollama on this device</button>' : ""}
-        ${canConnectOtari ? '<button id="ns-connect-otari" type="button">Use Otari</button>' : ""}
-        ${canConnect ? '<button id="ns-connect-openrouter" type="button">Use OpenRouter</button>' : ""}
-      </div>
-      <details class="manual-setup"${!canConnect && !canConnectOtari ? " open" : ""}>
-      <summary>Use an API key</summary>
       <div class="ns-in-use" id="ns-in-use"></div>
       <label>Saved setup <select id="ns-profile"></select></label>
       <div class="ns-key-help"${needsByok ? "" : " hidden"}>
@@ -393,7 +393,17 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         <a href="${OtariConnect.KEYS_PAGE_URL}" target="_blank" rel="noopener noreferrer">Manage this key on Otari <span aria-hidden="true">↗</span></a>
         <div class="ns-hint">See what it spends, or revoke it.</div>
       </div>
-      <button id="ns-apply">Save and start</button>
+      <div class="ns-start-actions">
+        <button id="ns-apply">Save and start</button>
+        ${canConnectOtari ? `<span class="ns-or">or</span>
+        <button id="ns-connect-otari" type="button">Connect with Otari</button>` : ""}
+        ${canConnect ? `<span class="ns-or">or</span>
+        <button id="ns-connect-openrouter" type="button">Connect with OpenRouter</button>` : ""}
+        ${localModels.length ? `<span class="ns-or">or</span>
+        <button id="ns-connect-local" type="button">Use Ollama on this device</button>` : ""}
+      </div>
+      ${canConnectOtari ? `<div class="ns-hint">Connect with Otari: sign in to otari.ai and approve a key for this site, with nothing to copy. You choose its spending limit and when it expires.</div>` : ""}
+      ${canConnect ? `<div class="ns-hint">Connect with OpenRouter: sign in and approve a key for this site, with nothing to copy. It uses a free model, which has a daily limit.</div>` : ""}
       <details class="ns-settings-advanced">
         <summary>Advanced settings (optional)</summary>
         <div class="ns-settings-advanced-body">
@@ -408,13 +418,12 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
           </div>
         </div>
       </details>
-      </details>
       <div id="ns-profile-hint" class="ns-hint">
       </div>
     </div>`;
   const settingsHtml = `
-    <details class="ns-settings">
-      <summary>${needsByok ? "Connect to chat" : "Chat settings"}</summary>
+    <details class="ns-settings"${needsByok ? " open" : ""}>
+      <summary>⚙ ${AI_MODEL_SETTINGS_LABEL}</summary>
       ${settingsBodyHtml}
     </details>`;
 
@@ -426,14 +435,14 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         ? `<div class="ns-llmbadge mock" title="The default router is a deterministic mock — it ignores the model name. Add a real key + router in ⚙ settings.">⚠ MOCK LLM — no real model</div>`
         : needsByok
           ? `<div class="ns-llmbadge error" title="${escapeHtml(setupMessage)}">API key required</div>`
-        : `<div class="ns-llmbadge pending" title="Configured router: ${escapeHtml(engine.top?.llm?.baseUrl || "")}.">Studio AI · ready</div>`}
+        : `<div class="ns-llmbadge pending" title="Configured router: ${escapeHtml(engine.top?.llm?.baseUrl || "")}. It will be verified by the first response.">LLM configured — awaiting verification</div>`}
       <div class="ns-breadcrumb" id="ns-breadcrumb">${escapeHtml(location.host)}</div>
       <button class="ns-devtoggle" id="ns-devtoggle" title="Show the technical execution trace">⚙ Developer</button>
     </div>`;
   const chatHtml = `
     <div class="ns-chat">
       <div class="ns-msgs" id="ns-msgs">
-        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "What would you like to improve?")}</div>
+        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "I can read your local findings, check your series notes and, with your OK, ask Pattern Atlas for a story structure.")}</div>
       </div>
       ${settingsSlot ? "" : settingsHtml}
       <div class="ns-inputbar" data-turn-active="false">
@@ -483,9 +492,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       const disclosure = settingsSlot.closest("details");
       if (disclosure && root.contains(disclosure)) {
         disclosure.classList.add("ns-settings");
-        if (disclosure && !disclosure.hasAttribute("open")) {
-          // Keep "Behind the scenes" collapsed by default for creators.
-        }
+        if (needsByok) disclosure.open = true;
         settingsSlot.innerHTML = trustedHtml(settingsBodyHtml);
       } else {
         settingsSlot.innerHTML = trustedHtml(settingsHtml);
@@ -623,7 +630,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   let activeTurnStream = null;
   engine.onActionConfirm = items => reviewActions(items);
   let actionSubmissionBusy = false;
-  const idlePlaceholder = input.getAttribute("placeholder") || "Ask about your edit…";
+  const idlePlaceholder = input.getAttribute("placeholder") || "Type a request…";
   function setTurnInputState(active) {
     inputBar.dataset.turnActive = String(active);
     inputBar.classList.toggle("ns-steering-active", active);
@@ -656,13 +663,35 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     input.value = "";
     addBubble(msgs, "user", text);
     currentBot = null;
-    const stream = engine.streamTurn(text, { interaction, slyData: { backend_token: "demo-customer-token-123" } });
+    // The engine adds the private context it keeps for this chat.
+    const stream = engine.streamTurn(text, { interaction });
     activeTurnStream = stream;
     setTurnInputState(true);
     try {
       let result = null;
+      // Cutline: show the front agent's answer as it streams, when it is plain prose.
+      // Structured replies (JSON, CRUSE forms, fenced blocks) wait for the clean result.
+      let streamed = "";
       for await (const event of stream) {
         if (event.visibility !== "developer" && event.type !== "agent.output.delta") turnStatusController.handle(event);
+        if (event.type === "agent.output.delta" && event.visibility === "user" && typeof event.delta === "string") {
+          streamed += event.delta;
+          const lead = streamed.trimStart();
+          if (lead && !/^[{[<`]/.test(lead)) {
+            if (!currentBot) {
+              currentBot = addBubble(msgs, "bot", "");
+              currentBot.classList.add("ns-streaming");
+            }
+            currentBot.textContent = lead;
+            msgs.scrollTop = msgs.scrollHeight;
+          }
+        }
+        if (event.type === "agent.started" && streamed && currentBot?.classList.contains("ns-streaming")) {
+          // The front agent went back to work (a tool round); drop the interim text.
+          streamed = "";
+          currentBot.remove();
+          currentBot = null;
+        }
         if (event.type === "turn.completed") result = event.result;
       }
       if (!result) throw new Error("The agent turn ended without a result.");
@@ -671,9 +700,11 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       // Always show the cleaned text — never the raw answer or retained streamed text
       // (which could be an AAOSA envelope / cruse-ui JSON). Empty is fine: widgets carry the turn.
       if (!currentBot) currentBot = addBubble(msgs, "bot", clean);
+      currentBot.classList.remove("ns-streaming");
       renderMarkdown(currentBot, clean);
       if (!clean) currentBot.remove();
       renderPresentation(msgs, result.presentation, runUserTurn, result.turnId);
+      renderPrivateNote(msgs, result.privateData);
       requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
     } catch (err) {
       turnStatusController.clear();
@@ -883,7 +914,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     const ev = e.detail;
     if (ev.phase === "start") {
       switch (ev.kind) {
-        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Planning your trip…"); break;
+        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Working on your request…"); break;
         case "remote_fetch":
           ensureRemoteNode(ev.peerOrigin, { network: ev.network, url: ev.url });
           setActive(ev.peerOrigin, `Loading ${labelOf(ev.peerOrigin)}…`);
@@ -1311,7 +1342,6 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   };
   // The Model field is inside the collapsed advanced settings, so open them before focusing it.
   const focusModelField = () => {
-    root.querySelector(".manual-setup").open = true;
     root.querySelector(".ns-settings-advanced").open = true;
     modelEl.focus();
   };
@@ -1358,7 +1388,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       refreshHint();
     }
     const availableModels = await fetchAvailableModels(router, key);
-    if (!availableModels?.length || availableModels.includes(model)) return true;
+    if (!availableModels?.length || isPublishedModel(model, availableModels)) return true;
 
     const shown = availableModels.slice(0, 6);
     const remainder = availableModels.length - shown.length;
@@ -1402,8 +1432,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       // An unknown key must not go to the router this site pays for. An empty box means
       // "use the configured default", which with a key is byok_router.
       if (isPublisherFundedRouter(manifest, routerEl.value.trim())) routerEl.value = "";
-      root.querySelector(".manual-setup").open = true;
-    root.querySelector(".ns-settings-advanced").open = true;
+      root.querySelector(".ns-settings-advanced").open = true;
       setProfileHint(unrecognizedKeyMessage());
     } else if (!key && needsByok) {
       setProfileHint(setupMessage, "warn");
@@ -1491,7 +1520,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     setProfileHint(`Deleted setup "${oldName}".`);
   });
   refreshHint();
-
+  if (needsByok) setProfileHint(setupMessage, "warn");
   // Report the OpenRouter or Otari sign-in that boot() finished before this panel existed.
   if (connect) {
     const connected = connect.status === "connected";
@@ -1551,6 +1580,27 @@ function addBubble(msgs, cls, text) {
   msgs.appendChild(el);
   msgs.scrollTop = msgs.scrollHeight;
   return el;
+}
+
+// Show the visitor the private context this turn kept or changed, such as a booking
+// code. The agents never see it: it is sly_data, kept by the engine for this chat.
+// Plain text only, since a partner site wrote the values.
+function renderPrivateNote(msgs, changes) {
+  if (!Array.isArray(changes) || !changes.length) return;
+  const note = addBubble(msgs, "bot", "");
+  note.classList.add("ns-private-note");
+  const heading = document.createElement("strong");
+  heading.textContent = "Private to you. The assistant can't see this.";
+  note.append(heading);
+  for (const change of changes) {
+    const line = document.createElement("div");
+    const label = String(change.key).replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+    const value = document.createElement("span");
+    value.className = "ns-private-value";
+    value.textContent = typeof change.value === "string" ? change.value : JSON.stringify(change.value);
+    line.append(`${label}: `, value);
+    note.append(line);
+  }
 }
 
 // --- CRUSE generative-UI: parse a fenced ```cruse-ui {json}``` block ---------
@@ -1840,7 +1890,7 @@ function rowLabel(ev) {
 
 function detailJson(ev) {
   const keep = {};
-  for (const k of ["fetchedUrls", "requestPayload", "args", "result", "presentation", "issues", "invocation", "headers", "toolNames", "usage", "responsePreview", "preview", "errors", "warnings", "peers", "error", "httpStatus", "url", "method", "endpoint", "routerHost", "mock"]) {
+  for (const k of ["fetchedUrls", "requestPayload", "args", "result", "presentation", "issues", "invocation", "headers", "toolNames", "usage", "responsePreview", "preview", "errors", "warnings", "peers", "error", "httpStatus", "responseText", "url", "method", "endpoint", "routerHost", "mock"]) {
     if (ev[k] !== undefined) keep[k] = ev[k];
   }
   return Object.keys(keep).length ? JSON.stringify(keep, null, 2) : "";

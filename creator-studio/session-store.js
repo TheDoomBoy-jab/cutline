@@ -133,8 +133,8 @@ export function describeActiveSource({sourceType, fileName, duration, windsorRee
   }
   if (sourceType === 'sample') {
     return {
-      badge: 'SAMPLE FIXTURE',
-      label: `Sample project${fmtDur ? ` (${fmtDur})` : ''}`,
+      badge: 'SAMPLE REEL',
+      label: `Desk makeover sample${fmtDur ? ` (${fmtDur})` : ''}`,
     };
   }
   return {

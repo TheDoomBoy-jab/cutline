@@ -13,6 +13,7 @@ let client;
 let pendingFactor;
 let generation = 0;
 let callbackError;
+let confirmLogoutRef = () => {};
 let authMode = 'signin';
 let allowSignup=false;
 const $ = id => document.getElementById(id);
@@ -20,6 +21,37 @@ const message = text => {
   $('vault-status').textContent = text;
   $('sign-in-status').textContent = text;
 };
+
+const GUEST_KEY = 'cutline-guest';
+function guestRequested() {
+  if (location.hash === '#guest' || new URLSearchParams(location.search).has('guest')) return true;
+  try { return sessionStorage.getItem(GUEST_KEY) === '1'; } catch { return false; }
+}
+// Guest studio: the full local editor, assistant and agent network with no account.
+// Vault, Windsor and Instagram features stay behind sign-in.
+export function enterGuestStudio() {
+  try { sessionStorage.setItem(GUEST_KEY, '1'); } catch {}
+  document.documentElement.dataset.guest = 'true';
+  $('vault-content').hidden = true;
+  const logout = $('header-logout');
+  logout.textContent = 'Sign in';
+  logout.onclick = leaveGuestStudio;
+  showStudio(true);
+  message('Guest studio: everything runs on this device. Sign in to save Reels and connect Instagram.');
+  if (location.hash === '#guest') history.replaceState(null, '', location.pathname + '#studio');
+}
+function leaveGuestStudio() {
+  try { sessionStorage.removeItem(GUEST_KEY); } catch {}
+  delete document.documentElement.dataset.guest;
+  $('header-logout').textContent = 'Log out';
+  showStudio(false);
+  $('sign-in-card-wrap').scrollIntoView({behavior: 'smooth'});
+}
+function wireGuestButtons() {
+  for (const button of document.querySelectorAll('[data-guest-studio]')) {
+    button.addEventListener('click', event => { event.preventDefault(); enterGuestStudio(); });
+  }
+}
 
 function showStudio(show) {
   const workspace = $('studio-workspace');
@@ -81,7 +113,7 @@ async function update(session) {
   pendingFactor = null;
   notify(undefined);
   if (!session) {
-
+    if (guestRequested()) return enterGuestStudio();
     showStudio(false);
     return message(callbackError || 'Choose a sign-in method to open your studio.');
   }
@@ -148,6 +180,10 @@ function compactSnapshot(reel) {
     $('vault-enroll').hidden = level.data.nextLevel === 'aal2';
     $('vault-content').hidden = false;
     rememberSignin(session.user);
+    try { sessionStorage.removeItem(GUEST_KEY); } catch {}
+    delete document.documentElement.dataset.guest;
+    $('header-logout').textContent = 'Log out';
+    $('header-logout').onclick = () => confirmLogoutRef();
     showStudio(true);
     message(settings.connected ? 'Vault unlocked. Windsor is connected.' : 'Vault unlocked. Connect an Instagram account to see your Reels.');
   } catch (error) {
@@ -156,6 +192,7 @@ function compactSnapshot(reel) {
 }
 
 export async function startVault() {
+  wireGuestButtons();
   $('sign-in-retry').onclick = () => location.reload();
   $('instagram-sign-in').hidden = true;
   $('instagram-sign-in-note').textContent = 'Connect your Instagram Professional account after sign-in to see Reel Insights.';
@@ -171,7 +208,10 @@ export async function startVault() {
     if (!cachedConfig) throw err;
     config = cachedConfig;
   }
-  if (!config.url && !local) throw Error('Sign-in is awaiting provider setup.');
+  if (!config.url && !local) {
+    if (guestRequested()) return enterGuestStudio();
+    throw Error('Sign-in is awaiting provider setup.');
+  }
   if (!config.url) {
     message('Account vault setup is pending. Reels saved here are available on this browser.');
     $('vault-content').hidden = false;
@@ -257,7 +297,7 @@ export async function startVault() {
     finally{buttons.forEach(button=>button.disabled=false);}
   }
   const logoutDialog=$('logout-confirm');
-  const confirmLogout=()=>{
+  const confirmLogout=confirmLogoutRef=()=>{
     logoutDialog.showModal();
     $('logout-cancel').focus();
   };

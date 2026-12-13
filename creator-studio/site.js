@@ -6,6 +6,7 @@ function record(info,payload,decision){if(emptyReceipts.parentNode===entries)emp
 try{
  const response=await fetch('./config.json');if(!response.ok)throw Error('Configuration unavailable');const config=await response.json();
  const {boot}=await import('./runtime/index.js');const {engine}=await boot('#agent-app',{originUrl:new URL('./',import.meta.url).href,sandboxWorkerUrl:new URL('./runtime/sandbox-worker.js',import.meta.url).href});
+ import('./agent-deck.js').then(({mountAgentDeck})=>mountAgentDeck({engine,host:document.querySelector('#agent-app'),networkUrl:new URL('./cutline_studio.network.json',import.meta.url).href,manifestUrl:new URL('./agent-manifest.json',import.meta.url).href,input:document.querySelector('#ns-input'),send:()=>document.querySelector('#ns-send')?.click()})).catch(error=>console.warn('Agent deck unavailable',error));
  engine.onConsent=async info=>{const payload=validatePeerRequest(info,config);if(!payload){record(info,null,'blocked-invalid-payload');return 'decline'}const decision=await askPeerConsent(info,payload);record(info,payload,decision);return decision};
  status.textContent='Your chosen AI service receives your messages and any review details you share. Your video stays here.';
  try{
@@ -15,7 +16,7 @@ try{
    const badge=document.querySelector('#agent-app .ns-llmbadge');
    const hasByok=Boolean(engine?.byokKey || engine?.top?.llm?.apiKey);
    if(info?.configured){
-    if(badge){badge.className='ns-llmbadge real';badge.textContent=`Gemini connected · ${info.model||'gemini-3.5-flash-lite'}`;}
+    if(badge){badge.className='ns-llmbadge real';badge.textContent=info.model?`Gemini connected · ${info.model}`:'Gemini connected';}
     status.textContent='Edit assistant connected via Gemini. Messages only share details you approve; your video stays on this device.';
    }else if(!hasByok){
     if(badge){badge.className='ns-llmbadge pending';badge.textContent='Connect API key in Chat settings';}

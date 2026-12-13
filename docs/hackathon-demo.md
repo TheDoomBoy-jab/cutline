@@ -6,7 +6,7 @@ Start at [Try a sample Reel](https://creator-studio-pi-three.vercel.app/judge-de
 
 - **0:00–0:12** Play the original opening. Say “This Reel makes people wait six seconds to see the result. Cutline helps creators decide what to show first.”
 - **0:12–0:35** Select **Improve the opening**, read the consent prompt, and ask Pattern Atlas. Say “Pattern Atlas is a separate website. Cutline reads its public patterns through the action bridge. My video stays here.”
-- **0:35–0:55** Open the live peer receipt. Point to the returned opening beat and Cutline’s plan to move the payoff from 0:06 to the opening. Explain that the sample has reviewed beat boundaries.
+- **0:35–0:55** Open the live peer receipt. Point to the returned opening beat and Cutline’s plan to move the final scene to the opening. Explain that Cutline measured the scene boundaries in the browser and took the opening beat from Pattern Atlas.
 - **0:55–1:25** Build the preview and compare the two openings with sound. Approve the edit, then export it.
 - **1:25–1:40** Play the downloaded MP4. End with “Creators can hear and see the change before they use it.” Show the public demo URL.
 
@@ -20,4 +20,22 @@ Record one row for each attempt using [the trial sheet](creator-trial.csv). Keep
 
 ## Submission copy
 
-Cutline is a browser studio for reviewing short videos before publishing. In the demo, Cutline asks Pattern Atlas, a separate agentic website, for public narrative patterns through its action bridge. Cutline applies the returned opening beat to locally reviewed footage boundaries, renders a preview in the browser, and lets the creator approve and download the edit. The public sample requires no sign-in or model key.
+Cutline is a browser studio for reviewing short videos before publishing. In the demo, Cutline asks Pattern Atlas, a separate agentic website, for public narrative patterns through its action bridge. Cutline applies the returned opening beat to scene boundaries it measures locally, renders a preview in the browser, and lets the creator approve and download the edit. The public sample requires no sign-in or model key.
+
+## Judge quick links
+
+- Public sample, no sign-in or key: `/judge-demo.html`
+- Full studio as a guest, no sign-in: `/#guest` (editor, simulated viewers, live agent network map, assistant)
+- Agent network: `/cutline_studio.network.json`, manifest `/agent-manifest.json`, bridge `/bridge/action-bridge.html`
+- Partner site: Pattern Atlas, `https://pattern-atlas-omega.vercel.app/`
+
+## Conformance check
+
+From a checkout next to `cognizant-ai-labs/agentic-web`:
+
+```sh
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs creator-studio/cutline_studio.hocon --manifest creator-studio/agent-manifest.json --check
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-atlas/pattern_atlas.hocon --manifest pattern-atlas/agent-manifest.json --check
+```
+
+Both must print `OK`. Re-run them whenever the reference repository changes.
