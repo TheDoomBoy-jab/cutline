@@ -211,6 +211,11 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
       const target = nodes.has(ev.tool) ? ev.tool : map.peers.find(p => ev.toolKind === 'remote' && ev.tool && p.id.includes(ev.tool))?.id;
       if (target) {
         fire(caller, target);
+        if (map.peers.some(p => p.id === target)) {
+          run.peers++;
+          setState(target, 'active');
+          say(`Talking to ${map.peers.find(p => p.id === target).label}, a separate agentic site…`);
+        }
         if (ev.tool.startsWith('website_')) {
           run.tools++;
           setState(target, 'active');
@@ -222,7 +227,6 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
     } else if ((ev.kind === 'remote_call' || ev.kind === 'remote_fetch') && ev.phase === 'start') {
       const peer = map.peers.find(p => p.origin === ev.peerOrigin || ev.url?.startsWith?.(p.origin));
       if (peer) {
-        if (ev.kind === 'remote_call') run.peers++;
         setState(peer.id, 'active');
         say(`Talking to ${peer.label}, a separate agentic site…`);
       }
