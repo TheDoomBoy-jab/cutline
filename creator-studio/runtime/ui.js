@@ -347,11 +347,6 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   // The Connect buttons need an https page (or this computer's own address) in its own tab.
   const canConnect = OpenRouterConnect.isAvailable();
   const canConnectOtari = OtariConnect.isAvailable();
-  // Cutline: offer on-device Ollama when the network's model_routing allows it.
-  const localRouting = net?.config?.model_routing;
-  const localRouter = "http://127.0.0.1:11434/v1";
-  const localModels = localRouting?.router_hosts?.includes("127.0.0.1:11434")
-    ? [...new Set(Object.values(localRouting.models || {}))] : [];
   const connectNames = [canConnectOtari && "Connect with Otari", canConnect && "Connect with OpenRouter"].filter(Boolean).join(" or ");
   const setupMessage = connectNames
     ? `To start, connect an AI provider. In ⚙ ${AI_MODEL_SETTINGS_LABEL}, select ${connectNames}. Or choose a provider, create a key on its site, paste it into the API key field and select Save and start. Your key is saved in this browser.`
@@ -399,8 +394,6 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         <button id="ns-connect-otari" type="button">Connect with Otari</button>` : ""}
         ${canConnect ? `<span class="ns-or">or</span>
         <button id="ns-connect-openrouter" type="button">Connect with OpenRouter</button>` : ""}
-        ${localModels.length ? `<span class="ns-or">or</span>
-        <button id="ns-connect-local" type="button">Use Ollama on this device</button>` : ""}
       </div>
       ${canConnectOtari ? `<div class="ns-hint">Connect with Otari: sign in to otari.ai and approve a key for this site, with nothing to copy. You choose its spending limit and when it expires.</div>` : ""}
       ${canConnect ? `<div class="ns-hint">Connect with OpenRouter: sign in and approve a key for this site, with nothing to copy. It uses a free model, which has a daily limit.</div>` : ""}
@@ -442,11 +435,11 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   const chatHtml = `
     <div class="ns-chat">
       <div class="ns-msgs" id="ns-msgs">
-        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "I can read your local findings, check your series notes and, with your OK, ask Pattern Atlas for a story structure.")}</div>
+        <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "Ask me anything to see the web of agents in action.")}</div>
       </div>
       ${settingsSlot ? "" : settingsHtml}
       <div class="ns-inputbar" data-turn-active="false">
-        <input id="ns-input" class="ns-input" placeholder="Ask about your edit…" />
+        <input id="ns-input" class="ns-input" placeholder="Type a request…" />
         <button id="ns-send" class="ns-send">Send</button>
         <button id="ns-newchat" title="Clear conversation history" style="background:transparent;color:var(--ns-muted,#888);border:1px solid var(--ns-border,#ccc)">New chat</button>
       </div>
@@ -669,29 +662,8 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     setTurnInputState(true);
     try {
       let result = null;
-      // Cutline: show the front agent's answer as it streams, when it is plain prose.
-      // Structured replies (JSON, CRUSE forms, fenced blocks) wait for the clean result.
-      let streamed = "";
       for await (const event of stream) {
         if (event.visibility !== "developer" && event.type !== "agent.output.delta") turnStatusController.handle(event);
-        if (event.type === "agent.output.delta" && event.visibility === "user" && typeof event.delta === "string") {
-          streamed += event.delta;
-          const lead = streamed.trimStart();
-          if (lead && !/^[{[<`]/.test(lead)) {
-            if (!currentBot) {
-              currentBot = addBubble(msgs, "bot", "");
-              currentBot.classList.add("ns-streaming");
-            }
-            currentBot.textContent = lead;
-            msgs.scrollTop = msgs.scrollHeight;
-          }
-        }
-        if (event.type === "agent.started" && streamed && currentBot?.classList.contains("ns-streaming")) {
-          // The front agent went back to work (a tool round); drop the interim text.
-          streamed = "";
-          currentBot.remove();
-          currentBot = null;
-        }
         if (event.type === "turn.completed") result = event.result;
       }
       if (!result) throw new Error("The agent turn ended without a result.");
@@ -700,7 +672,6 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       // Always show the cleaned text — never the raw answer or retained streamed text
       // (which could be an AAOSA envelope / cruse-ui JSON). Empty is fine: widgets carry the turn.
       if (!currentBot) currentBot = addBubble(msgs, "bot", clean);
-      currentBot.classList.remove("ns-streaming");
       renderMarkdown(currentBot, clean);
       if (!clean) currentBot.remove();
       renderPresentation(msgs, result.presentation, runUserTurn, result.turnId);
@@ -914,7 +885,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     const ev = e.detail;
     if (ev.phase === "start") {
       switch (ev.kind) {
-        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Working on your request…"); break;
+        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Planning your trip…"); break;
         case "remote_fetch":
           ensureRemoteNode(ev.peerOrigin, { network: ev.network, url: ev.url });
           setActive(ev.peerOrigin, `Loading ${labelOf(ev.peerOrigin)}…`);
@@ -1471,28 +1442,6 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     "click",
     OtariConnect.connect.bind(OtariConnect, setProfileHint),
   );
-  root.querySelector("#ns-connect-local")?.addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      const models = await fetchAvailableModels(localRouter, "");
-      const missing = localModels.filter((model) => !models?.includes(model));
-      if (missing.length) {
-        setProfileHint(models
-          ? "Install these Ollama models first: " + missing.join(", ")
-          : "Start Ollama and allow this site's origin. See the local setup guide.", "warn");
-        return;
-      }
-      routerEl.value = localRouter;
-      keyEl.value = "ollama";
-      modelEl.value = "";
-      profileNameEl.value = "Local Ollama";
-      profileEl.value = "";
-      root.querySelector("#ns-apply").click();
-    } finally {
-      button.disabled = false;
-    }
-  });
   profileEl.addEventListener("change", () => {
     const id = profileEl.value;
     profileStore = selectByokProfile(id);

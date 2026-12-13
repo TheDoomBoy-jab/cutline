@@ -119,7 +119,7 @@ export class LlmClient {
       }
       const headers = {
         "Content-Type": "application/json",
-        ...(this.apiKey && this.apiKey !== "ollama" ? { Authorization: `Bearer ${this.apiKey}` } : {}),
+        ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
       };
       if (hostOf(this.baseUrl) === "api.anthropic.com") {
         headers["anthropic-dangerous-direct-browser-access"] = "true";
