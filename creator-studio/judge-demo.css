@@ -1,0 +1,13 @@
+body { margin: 0; color: #25203e; background: #fff6d1; }
+.sample { max-width: 960px; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+.sample nav, .sample-actions { display: flex; gap: .8rem; flex-wrap: wrap; }
+.sample h1 { max-width: 18ch; font-size: clamp(2.6rem, 6vw, 5.4rem); line-height: .98; margin: 1.25rem 0; }
+.sample-layout { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(300px, 2fr); gap: clamp(1rem, 4vw, 3rem); align-items: start; }
+.sample-steps { background: #fffaf0; border: 2px solid; padding: clamp(1rem, 3vw, 2rem); border-radius: 1.1rem; }
+.sample video { display: block; width: min(100%, 270px); background: #342554; border-radius: .85rem; margin: .4rem 0; }
+.sample dialog { width: min(90vw, 450px); background: #fffaf0; color: inherit; border: 2px solid; border-radius: 1rem; padding: 1.5rem; }
+.sample dialog::backdrop { background: #25203e99; }
+.sample [hidden] { display: none !important; }
+.sample-actions, #sample-edited-wrap { margin-top: 1rem; }
+.sample button:focus-visible, .sample a:focus-visible { outline: 3px solid #6134b1; outline-offset: 4px; }
+@media (max-width: 620px) { .sample-layout { grid-template-columns: 1fr; } }

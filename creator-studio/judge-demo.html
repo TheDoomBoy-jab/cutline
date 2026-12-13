@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try a sample Reel · Cutline</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./judge-demo.css">
+</head>
+<body>
+  <main class="sample">
+    <nav aria-label="Site"><a href="./">Cutline</a> <a href="./agent-manifest.json">Agent manifest</a></nav>
+    <h1>Give this Reel a better opening</h1>
+    <div class="sample-layout">
+      <div>
+        <label for="sample-original">Original Reel</label>
+        <video id="sample-original" src="./judge-sample.mp4" controls playsinline preload="metadata"></video>
+      </div>
+      <section class="sample-steps" aria-label="Edit the sample">
+        <p>This nine-second desk makeover saves the result for the end. Ask Cutline to find a stronger opening.</p>
+        <button class="button primary" id="sample-suggest">Improve the opening</button>
+        <dialog id="sample-consent">
+          <form method="dialog">
+            <h2>Ask Pattern Atlas?</h2>
+            <p>Cutline will request the public pattern catalog from a separate website. The request sends no footage, captions, or project data.</p>
+            <button class="button" value="cancel" autofocus>Cancel</button>
+            <button class="button primary" value="allow">Ask Pattern Atlas</button>
+          </form>
+        </dialog>
+        <p id="sample-status" role="status"></p>
+        <div id="sample-plan" hidden>
+          <h2 id="sample-pattern"></h2>
+          <p id="sample-change"></p>
+          <details><summary>See the live peer call</summary>
+            <p><a id="sample-peer" target="_blank" rel="noopener noreferrer">Pattern Atlas</a> responded to <code>list_patterns</code> over its site action bridge.</p>
+            <p id="sample-beat"></p>
+          </details>
+          <div class="sample-actions">
+            <button class="button" id="sample-preview">Build preview</button>
+            <button class="button primary" id="sample-approve" disabled>Approve edit</button>
+            <button class="button" id="sample-undo" hidden>Undo approval</button>
+            <a class="button primary" id="sample-export" download="cutline-sample-edited.mp4" hidden>Export MP4</a>
+          </div>
+        </div>
+        <div id="sample-edited-wrap" hidden>
+          <label for="sample-edited">Edited Reel</label>
+          <video id="sample-edited" controls playsinline></video>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="./judge-demo.js"></script>
+</body>
+</html>
