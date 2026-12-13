@@ -43,5 +43,5 @@ test('describeActiveSource clearly distinguishes uploaded video, Windsor Reel, a
   assert.match(win.label, /Cutline upload test.*@ahanrrr/);
 
   const samp = describeActiveSource({sourceType: 'sample', duration: 24});
-  assert.equal(samp.badge, 'SAMPLE FIXTURE');
+  assert.equal(samp.badge, 'SAMPLE REEL');
 });

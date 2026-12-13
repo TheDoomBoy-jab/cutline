@@ -224,7 +224,7 @@ export function setupAudienceSim(state, editor = null) {
         generateCaptions: Boolean(document.getElementById('sim-generate-captions')?.checked),
       });
       if (!result) {
-        autoStatusEl.textContent = 'Load and analyze your own video first (Sample fixture cannot be auto-edited).';
+        autoStatusEl.textContent = 'Load and analyze a video first, or load the studio sample.';
         return;
       }
       const after = runSimulation();
@@ -278,6 +278,16 @@ export function setupAudienceSim(state, editor = null) {
       const via = closest.referredBy ? ` via ${closest.referredBy}` : '';
       inspector.textContent = `${closest.name} (${closest.role}, ${closest.listening || 'unreached'}, ${roundTag}${via}) — ${closest.reaction}. ${closest.why}`;
       if (askDirector) {
+        let voice = document.getElementById('sim-voice');
+        if (!voice) {
+          voice = document.createElement('p');
+          voice.id = 'sim-voice';
+          voice.className = 'sim-voice small';
+          voice.setAttribute('aria-live', 'polite');
+          voice.hidden = true;
+          inspector.after(voice);
+        }
+        import('./persona-voice.js').then(({voicePersona}) => voicePersona(closest, voice)).catch(() => {});
         const chatInput = document.getElementById('ns-input');
         if (chatInput) {
           chatInput.value = `Persona "${closest.name}" (${closest.role}) reacted: "${closest.reaction}" (${closest.why}). How should I edit the video to win them over?`;
