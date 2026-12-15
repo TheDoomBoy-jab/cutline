@@ -1,0 +1,11 @@
+{
+  "title": "What creators said",
+  "intro": "Three creators tried Cutline and gave early, informal feedback. This is a small sample, not a controlled study, and the points below are summarised in our words, not quoted.",
+  "creatorCount": 3,
+  "creators": [],
+  "themes": [
+    { "label": "Useful for UGC work", "text": "They found it very helpful for UGC content." },
+    { "label": "AI personas", "text": "The simulated AI personas helped them judge an edit before posting." },
+    { "label": "Everything in one place", "text": "Connecting an Instagram profile let them see their Reels and insights together in one place." }
+  ]
+}
