@@ -5,11 +5,11 @@ import { feedbackModel } from '../creator-studio/creator-feedback.js';
 
 const data = JSON.parse(await readFile(new URL('../creator-studio/creator-feedback.json', import.meta.url), 'utf8'));
 
-test('shipped feedback has themes and no named creators without consent', () => {
+test('shipped feedback has themes and names only the three consenting creators', () => {
   const m = feedbackModel(data);
   assert.equal(m.count, 3);
   assert.ok(m.themes.length >= 3);
-  assert.deepEqual(m.named, []);
+  assert.deepEqual(m.named, ["vanshimakes", "elishayew", "aanchalgarii"]);
   assert.ok(!/["“”]/.test(data.themes.map((t) => t.text).join(' ')), 'themes must be paraphrase, not quotes');
 });
 
