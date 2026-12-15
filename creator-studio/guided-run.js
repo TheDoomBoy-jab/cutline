@@ -38,15 +38,20 @@ const STEPS = [
     await until(() => out.textContent !== before && /applied|Load and analyze|stopped|could not/i.test(out.textContent), 120000);
     return out.textContent.split('·').slice(0, 2).join('·').trim();
   }},
-  {label: 'Ask the agent network', run: async () => {
+  {label: 'Ask the agent network', run: async (note) => {
     const deck = $('.agent-deck');
     focus(deck || $('#agent-app'));
-    const chip = deck?.querySelector('.agent-chip');
+    // Prefer the question that sends the director to Pattern Atlas, the partner site.
+    const chips = [...(deck?.querySelectorAll('.agent-chip') || [])];
+    const chip = chips.find(c => /pattern atlas/i.test(c.textContent)) || chips[0];
     if (!chip || $('#ns-send')?.disabled) return 'Open AI model settings to connect a model, then ask away';
     await wait(600);
     chip.click();
     await until(() => deck.classList.contains('is-running'), 8000).catch(() => null);
-    await until(() => !deck.classList.contains('is-running'), 120000);
+    // Contacting another site always needs the visitor's OK; say so instead of stalling quietly.
+    const asked = until(() => document.querySelector('dialog[open]'), 90000).then(() => note('Waiting for your OK on the consent card to contact Pattern Atlas'), () => null);
+    await until(() => !deck.classList.contains('is-running'), 180000);
+    asked.catch(() => null);
     return deck.querySelector('.agent-deck-stats')?.textContent || 'Answered';
   }},
 ];
@@ -82,7 +87,7 @@ export async function startGuidedRun() {
       const item = list.children[index];
       item.dataset.state = 'doing';
       try {
-        item.querySelector('small').textContent = await step.run();
+        item.querySelector('small').textContent = await step.run(text => { item.querySelector('small').textContent = text; });
         item.dataset.state = 'done';
       } catch (error) {
         item.querySelector('small').textContent = error.message;
