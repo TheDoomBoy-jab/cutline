@@ -8,3 +8,9 @@
 .creator-feedback-item span{font-size:.92rem;line-height:1.4}
 .creator-feedback-source{margin:12px 0 0;font-size:.8rem;color:#544d62}
 @media (prefers-reduced-motion:no-preference){.creator-feedback-item{transition:transform .2s ease}.creator-feedback-item:hover{transform:translateY(-2px)}}
+.creator-feedback-quote{margin:2px 0 0;padding:0 0 0 12px;border-left:3px solid #ff6a2b;font-size:1rem;line-height:1.45;font-style:italic}
+.creator-feedback-tag{font-size:.74rem;color:#544d62;margin-top:6px}
+.creator-feedback-facts{list-style:none;margin:16px 0 0;padding:14px 0 0;border-top:1px dashed #d9cdb5;display:flex;flex-wrap:wrap;gap:10px 28px}
+.creator-feedback-facts li{display:flex;flex-direction:column}
+.creator-feedback-facts b{font-size:1.35rem;color:#ff6a2b}
+.creator-feedback-facts span{font-size:.78rem;color:#544d62}

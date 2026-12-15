@@ -18,6 +18,26 @@ export function feedbackModel(data) {
   };
 }
 
+// Facts come from the site's own files and controls, so they cannot drift:
+// agents and site tools from the network file, partners from the manifest,
+// persona counts from the simulator's population control.
+export function buildFacts({ network, manifest, populations } = {}) {
+  const names = (Array.isArray(network?.tools) ? network.tools : []).map((t) => String(t?.name || ''));
+  const siteTools = names.filter((n) => n.startsWith('website_')).length;
+  const agents = names.filter((n) => n && !n.startsWith('website_')).length;
+  const partners = Array.isArray(manifest?.allowed_peers) ? manifest.allowed_peers.length : 0;
+  const pops = (populations || []).map(Number).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+  const facts = [];
+  if (pops.length) {
+    const fmt = (n) => n.toLocaleString('en-US');
+    facts.push({ value: pops.length > 1 ? `${fmt(pops[0])} to ${fmt(pops.at(-1))}` : fmt(pops[0]), label: 'simulated viewers per test' });
+  }
+  if (agents) facts.push({ value: String(agents), label: 'AI agents in the assistant' });
+  if (siteTools) facts.push({ value: String(siteTools), label: 'site tools they can call' });
+  if (partners) facts.push({ value: String(partners), label: partners === 1 ? 'partner agentic site' : 'partner agentic sites' });
+  return facts;
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -33,17 +53,27 @@ export function renderFeedback(mount, model) {
   mount.setAttribute('aria-labelledby', heading.id);
   mount.append(heading);
   if (model.intro) mount.append(el('p', 'creator-feedback-intro', model.intro));
+  const who = model.named.length
+    ? `${model.count} creators: ${model.named.map((h) => '@' + h).join(', ')}`
+    : `${model.count} creators who tried the studio`;
   const list = el('ul', 'creator-feedback-list');
   for (const t of model.themes) {
     const li = el('li', 'creator-feedback-item');
-    li.append(el('strong', '', t.label), el('span', '', t.text));
+    const quote = el('blockquote', 'creator-feedback-quote', t.text);
+    li.append(el('strong', '', t.label), quote, el('span', 'creator-feedback-tag', `Paraphrased · ${who}`));
     list.append(li);
   }
   mount.append(list);
-  const who = model.named.length
-    ? `From ${model.count} creators, including ${model.named.map((h) => '@' + h).join(', ')}.`
-    : `From ${model.count} creators who tried the studio.`;
-  mount.append(el('p', 'creator-feedback-source', who));
+  if (model.facts?.length) {
+    const facts = el('ul', 'creator-feedback-facts');
+    facts.setAttribute('aria-label', 'Facts about the studio');
+    for (const f of model.facts) {
+      const li = el('li', '');
+      li.append(el('b', '', f.value), el('span', '', f.label));
+      facts.append(li);
+    }
+    mount.append(facts);
+  }
   mount.hidden = false;
 }
 
@@ -54,6 +84,10 @@ export async function mountCreatorFeedback(root = document) {
     const res = await fetch(new URL('./creator-feedback.json', import.meta.url), { cache: 'no-cache' });
     if (!res.ok) throw new Error(String(res.status));
     const model = feedbackModel(await res.json());
+    const json = (url) => fetch(new URL(url, import.meta.url), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [network, manifest] = await Promise.all([json('./cutline_studio.network.json'), json('./agent-manifest.json')]);
+    const populations = [...document.querySelectorAll('#sim-count option')].map((o) => o.value);
+    model.facts = buildFacts({ network, manifest, populations });
     for (const m of mounts) renderFeedback(m, model);
   } catch {
     for (const m of mounts) m.hidden = true;
