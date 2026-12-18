@@ -58,7 +58,8 @@ test('trial numbers are self-reported, in seconds, and credit one consenting cre
   assert.deepEqual(m.trial.results.map((r) => [r.value, r.by]), [['6 s', 'soumya._.pathak'], ['4 s', 'elishayew']]);
   assert.match(m.trial.note, /self-reported/i);
   assert.match(m.trial.note, /small, informal/i);
-  assert.ok(!/%|percent/i.test(JSON.stringify(data.trial)), 'no precise percentages: reel lengths are approximate');
+  for (const r of m.trial.results) if (/%/.test(r.label)) assert.match(r.label, /about \d+%/, 'percentages are marked approximate');
+  assert.match(m.trial.note, /approximate/i);
   const atlas = m.themes.find((t) => /Pattern Atlas/.test(t.text));
   assert.deepEqual(atlas.by, ['vanshimakes']);
 });
