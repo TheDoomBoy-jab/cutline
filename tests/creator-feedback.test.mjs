@@ -5,11 +5,13 @@ import { feedbackModel } from '../creator-studio/creator-feedback.js';
 
 const data = JSON.parse(await readFile(new URL('../creator-studio/creator-feedback.json', import.meta.url), 'utf8'));
 
-test('shipped feedback has themes and names only the three consenting creators', () => {
+test('shipped feedback has themes and names only the four consenting creators', () => {
   const m = feedbackModel(data);
-  assert.equal(m.count, 3);
-  assert.ok(m.themes.length >= 3);
-  assert.deepEqual(m.named, ["vanshimakes", "elishayew", "aanchalgarii"]);
+  assert.equal(m.count, 4);
+  assert.ok(m.themes.length >= 4);
+  assert.deepEqual(m.named, ["vanshimakes", "elishayew", "aanchalgarii", "soumya._.pathak"]);
+  const dance = m.themes.find((t) => /dance/i.test(t.text));
+  assert.deepEqual(dance.by, ['soumya._.pathak'], 'the dance card credits only the creator who said it');
   assert.ok(!/["“”]/.test(data.themes.map((t) => t.text).join(' ')), 'themes must be paraphrase, not quotes');
 });
 
@@ -20,6 +22,15 @@ test('only consenting creators with valid handles are named', () => {
     { handle: '<script>', consent: true },
   ] });
   assert.deepEqual(m.named, ['ok.one']);
+});
+
+test('a theme credits only consenting creators listed in by', () => {
+  const m = feedbackModel({ themes: [{ label: 'a', text: 'b', by: ['@ok.one', 'nope'] }, { label: 'c', text: 'd' }], creators: [
+    { handle: 'ok.one', consent: true },
+    { handle: 'nope', consent: false },
+  ] });
+  assert.deepEqual(m.themes[0].by, ['ok.one']);
+  assert.equal(m.themes[1].by, null);
 });
 
 test('invalid or empty data yields no themes', () => {

@@ -4,11 +4,13 @@
 export function feedbackModel(data) {
   const themes = (Array.isArray(data?.themes) ? data.themes : [])
     .filter((t) => t && typeof t.label === 'string' && typeof t.text === 'string' && t.label.trim() && t.text.trim())
-    .map((t) => ({ label: t.label.trim(), text: t.text.trim() }));
+    .map((t) => ({ label: t.label.trim(), text: t.text.trim(), by: Array.isArray(t.by) ? t.by.map((h) => String(h).replace(/^@/, '')) : null }));
   const named = (Array.isArray(data?.creators) ? data.creators : [])
     .filter((c) => c && c.consent === true && typeof c.handle === 'string' && /^[A-Za-z0-9._]{1,30}$/.test(c.handle.replace(/^@/, '')))
     .map((c) => c.handle.replace(/^@/, ''));
   const count = Number.isInteger(data?.creatorCount) && data.creatorCount > 0 ? data.creatorCount : named.length;
+  // A theme credits only the consenting creators it lists in `by`; without `by` it credits everyone.
+  for (const t of themes) t.by = t.by ? t.by.filter((h) => named.includes(h)) : null;
   return {
     title: String(data?.title || 'What creators said'),
     intro: String(data?.intro || ''),
@@ -60,7 +62,10 @@ export function renderFeedback(mount, model) {
   for (const t of model.themes) {
     const li = el('li', 'creator-feedback-item');
     const quote = el('blockquote', 'creator-feedback-quote', t.text);
-    li.append(el('strong', '', t.label), quote, el('span', 'creator-feedback-tag', `Paraphrased · ${who}`));
+    const credit = t.by?.length
+      ? (t.by.length === 1 ? '@' + t.by[0] : `${t.by.length} creators: ${t.by.map((h) => '@' + h).join(', ')}`)
+      : who;
+    li.append(el('strong', '', t.label), quote, el('span', 'creator-feedback-tag', `Paraphrased · ${credit}`));
     list.append(li);
   }
   mount.append(list);

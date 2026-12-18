@@ -189,13 +189,15 @@ Prefer fully local? Use **AI model settings → Use Ollama on this device** (see
 
 ## 💬 What creators said
 
-Three creators tried Cutline and gave early, informal feedback: **@vanshimakes**, **@elishayew** and **@aanchalgarii**. They were positive. Paraphrased, not word-for-word:
+Four creators tried Cutline and gave early, informal feedback: **@vanshimakes**, **@elishayew**, **@aanchalgarii** and **@soumya._.pathak**. They were positive. Paraphrased, not word-for-word:
 
 > 🎯 **Useful for UGC work.** They found it very helpful for UGC content.
 >
 > 👥 **AI personas.** The simulated personas helped them judge an edit before posting.
 >
 > 📍 **Everything in one place.** Connecting an Instagram profile let them see their Reels and insights together.
+>
+> 💃 **Camera spans for dance.** As a dance creator, @soumya._.pathak found the camera spans pretty useful.
 
 This is a small, informal sample, not a controlled study. A [structured trial protocol](docs/hackathon-demo.md#creator-trial) is in the repo.
 
