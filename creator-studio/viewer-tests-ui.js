@@ -99,17 +99,23 @@ export function setupViewerTestsUI(host, {getVersions, applyVersion, getAuth, en
     }
   }
 
+  function escapeText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+
   function renderResults(summary, notes = []) {
     const box = $('.vt-results');
     box.replaceChildren();
     if (!summary) return;
     const verdict = document.createElement('p');
-    verdict.innerHTML = `<strong>${summary.status === 'leader' ? 'Result: ' : summary.status === 'inconclusive' ? 'Inconclusive: ' : 'Pending sample: '}</strong>${summary.headline}`;
+    const label = document.createElement('strong');
+    label.textContent = summary.status === 'leader' ? 'Result: ' : summary.status === 'inconclusive' ? 'Inconclusive: ' : 'Pending sample: ';
+    verdict.replaceChildren(label, summary.headline);
     const table = document.createElement('div');
     table.className = 'small';
     table.innerHTML = `
-      <div><strong>${summary.variantA.name}</strong>: ${summary.variantA.hold3s.k}/${summary.variantA.hold3s.n} held 3s (${pct(summary.variantA.hold3s.rate)}, 95% CI ${pct(summary.variantA.hold3s.low)}–${pct(summary.variantA.hold3s.high)}) · Completed ${summary.variantA.completed.k}/${summary.variantA.completed.n}</div>
-      <div><strong>${summary.variantB.name}</strong>: ${summary.variantB.hold3s.k}/${summary.variantB.hold3s.n} held 3s (${pct(summary.variantB.hold3s.rate)}, 95% CI ${pct(summary.variantB.hold3s.low)}–${pct(summary.variantB.hold3s.high)}) · Completed ${summary.variantB.completed.k}/${summary.variantB.completed.n}</div>
+      <div><strong>${escapeText(summary.variantA.name)}</strong>: ${summary.variantA.hold3s.k}/${summary.variantA.hold3s.n} held 3s (${pct(summary.variantA.hold3s.rate)}, 95% CI ${pct(summary.variantA.hold3s.low)}–${pct(summary.variantA.hold3s.high)}) · Completed ${summary.variantA.completed.k}/${summary.variantA.completed.n}</div>
+      <div><strong>${escapeText(summary.variantB.name)}</strong>: ${summary.variantB.hold3s.k}/${summary.variantB.hold3s.n} held 3s (${pct(summary.variantB.hold3s.rate)}, 95% CI ${pct(summary.variantB.hold3s.low)}–${pct(summary.variantB.hold3s.high)}) · Completed ${summary.variantB.completed.k}/${summary.variantB.completed.n}</div>
     `;
     box.append(verdict, table);
 

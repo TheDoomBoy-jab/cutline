@@ -5,6 +5,22 @@ import handleMusic from './_lib/music.js';
 import handleViewerTests from './_lib/viewer-tests.js';
 import spotifyLookup from './_lib/spotify.js';
 import {aiConfig} from './_lib/ai-config.js';
+import {quota, QUOTA_MESSAGES} from './_lib/ai-quota.js';
+
+const CHAT_MAX_TOKENS = 8192;
+
+// A refused free call. The agent runtime shows a text/plain reply to a
+// publisher-funded router as written, so streaming (runtime) calls get plain
+// text; the site's own JSON callers get {error:{message}}.
+function refuse(res, verdict, wantsText) {
+  const message = QUOTA_MESSAGES[verdict.reason] || QUOTA_MESSAGES.busy;
+  const headers = {'Retry-After': String(verdict.retryAfter || 60), 'Cache-Control': 'no-store'};
+  if (wantsText) {
+    res.writeHead(429, {...headers, 'Content-Type': 'text/plain; charset=utf-8'});
+    return res.end(message);
+  }
+  return respond(res, 429, {error: {message, code: `quota_${verdict.reason}`}}, headers);
+}
 
 function sameOriginChat(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host;
@@ -16,8 +32,9 @@ async function handleChat(req, res, body) {
   if (!sameOriginChat(req)) {
     return respond(res, 403, {error: {message: 'Cross-origin chat requests are not allowed.'}});
   }
+  let account = null;
   if (req.headers.authorization?.startsWith('Vault ')) {
-    try { await openVault(req); }
+    try { account = (await openVault(req)).owner; }
     catch (error) {
       return respond(res, error instanceof VaultError ? error.status : 401, {
         error: {message: error?.message || 'Sign in to use Cutline AI.'},
@@ -34,6 +51,10 @@ async function handleChat(req, res, body) {
   if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 40) {
     return respond(res, 400, {error: {message: 'Provide between 1 and 40 chat messages.'}});
   }
+  const verdict = await quota.take(req, {account});
+  if (!verdict.ok) return refuse(res, verdict, Boolean(body.stream));
+  const requested = Number(body.max_tokens ?? body.max_completion_tokens);
+  const maxTokens = Number.isInteger(requested) && requested > 0 ? Math.min(requested, CHAT_MAX_TOKENS) : CHAT_MAX_TOKENS;
   const primaryModel = ai.chatModel;
   const fallbackModel = ai.chatFallbackModel;
   const buildBody = model => {
@@ -41,6 +62,7 @@ async function handleChat(req, res, body) {
       model,
       messages: body.messages,
       stream: Boolean(body.stream),
+      max_tokens: maxTokens,
     };
     if (Array.isArray(body.tools) && body.tools.length) {
       payload.tools = body.tools;
@@ -67,6 +89,19 @@ async function handleChat(req, res, body) {
         signal: AbortSignal.timeout(ai.timeoutMs),
       });
     }
+    // The key's own quota in Google Cloud is the hard cap: when Google refuses,
+    // tell the visitor the free allowance is used up. Other provider errors are
+    // summarised rather than forwarded, so their details stay on the server.
+    if (upstream.status === 429) return refuse(res, {reason: 'global', retryAfter: 3600}, payload.stream);
+    if (!upstream.ok) {
+      console.warn('server chat: provider answered', upstream.status, (await upstream.text().catch(() => '')).slice(0, 300));
+      const message = 'Cutline’s free AI could not answer just now. Try again shortly, or add your own key in ⚙ AI model settings.';
+      if (payload.stream) {
+        res.writeHead(502, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'});
+        return res.end(message);
+      }
+      return respond(res, 502, {error: {message}});
+    }
     const contentType = upstream.headers.get('content-type') || (payload.stream ? 'text/event-stream' : 'application/json');
     res.writeHead(upstream.status, {'Content-Type': contentType, 'Cache-Control': 'no-store'});
     if (upstream.body) {
@@ -85,7 +120,9 @@ async function handleTranscribe(req, res, body) {
     return respond(res, 403, {error: {message: 'Cross-origin transcription requests are not allowed.'}});
   }
   const ai = aiConfig();
-  const geminiKey = ai.geminiKey || (typeof body?.apiKey === 'string' ? body.apiKey.trim() : '');
+  // Server key only: a visitor's own key is never sent here. With their own key the
+  // browser calls Gemini directly (captions-ai.js).
+  const geminiKey = ai.geminiKey;
   if (!geminiKey) {
     return respond(res, 503, {
       error: {message: 'Google Gemini STT is not configured yet. Falling back to open-source multilingual Whisper.'},
@@ -96,6 +133,9 @@ async function handleTranscribe(req, res, body) {
   if (!audioBase64 || audioBase64.length > 18_000_000) {
     return respond(res, 400, {error: {message: 'Provide a valid audio payload under 13 MB.'}});
   }
+  // Server captions cost more than a chat turn, so each one counts as 5.
+  const verdict = await quota.take(req, {cost: 5});
+  if (!verdict.ok) return refuse(res, verdict, false);
   const model = ai.sttModel;
   const duration = Number.isFinite(Number(body?.duration)) ? Number(body.duration) : 60;
   try {
