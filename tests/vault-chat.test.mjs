@@ -72,3 +72,57 @@ test('vault chat proxy forwards same-origin chat to Gemini OpenAI-compatible end
     else process.env.GEMINI_API_KEY = prev;
   }
 });
+
+test('vault chat proxy caps max_tokens and refuses with plain text once the daily allowance is used', async (t) => {
+  const prev = {...process.env};
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  process.env.CUTLINE_AI_PER_MINUTE = '2';
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', {status: 200, headers: {'Content-Type': 'text/event-stream'}});
+  });
+  const call = async () => {
+    const res = makeRes();
+    let headers;
+    res.writeHead = (status, h) => { res.status = status; headers = h; };
+    await handler({
+      method: 'POST',
+      url: '/api/vault?action=chat',
+      headers: {host: 'creator-studio-pi-three.vercel.app', origin: 'https://creator-studio-pi-three.vercel.app', 'x-vercel-forwarded-for': '203.0.113.77'},
+      body: {messages: [{role: 'user', content: 'hi'}], stream: true, max_tokens: 999999, model: 'some-expensive-model'},
+    }, res);
+    return {status: res.status, headers, text: res.result().text};
+  };
+  try {
+    assert.equal((await call()).status, 200);
+    assert.equal((await call()).status, 200);
+    const refused = await call();
+    assert.equal(refused.status, 429);
+    assert.match(refused.headers['Content-Type'], /^text\/plain/);
+    assert.match(refused.text, /own key/);
+    assert.equal(bodies.length, 2);
+    assert.equal(bodies[0].max_tokens, 8192);
+    assert.equal(bodies[0].model, 'gemini-3.5-flash-lite');
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+    Object.assign(process.env, prev);
+  }
+});
+
+test('server captions never accept a visitor key', async () => {
+  const prev = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const res = makeRes();
+    await handler({
+      method: 'POST',
+      url: '/api/vault?action=transcribe',
+      headers: {host: 'creator-studio-pi-three.vercel.app', origin: 'https://creator-studio-pi-three.vercel.app'},
+      body: {audioBase64: 'AAAA', apiKey: 'visitor-key-123'},
+    }, res);
+    assert.equal(res.result().statusCode, 503);
+  } finally {
+    if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
+  }
+});

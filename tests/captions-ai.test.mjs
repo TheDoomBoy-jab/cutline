@@ -127,3 +127,21 @@ test('a transcription cannot place speech in the silent half of the recording', 
   const result = await transcribeWithGoogleGemini({samples,fetchImpl:async()=>({ok:true,json:async()=>({cues:[{start:1,end:2,text:'invented words'}]})})});
   assert.deepEqual(result.cues, []);
 });
+
+test('a visitor Gemini key goes straight to Google, never to Cutline', async () => {
+  const samples = new Float32Array(16000 * 2);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.sin(i / 8) * 0.3;
+  const urls = [];
+  const result = await transcribeWithGoogleGemini({
+    samples, apiKey: 'visitor-key-123',
+    fetchImpl: async (url, options) => {
+      urls.push(url);
+      assert.equal(options.headers['x-goog-api-key'], 'visitor-key-123');
+      assert.doesNotMatch(options.body, /visitor-key-123/);
+      return {ok: true, json: async () => ({candidates: [{content: {parts: [{text: '{"language":"en","cues":[{"start":0.2,"end":1.2,"text":"hello there"}]}'}]}}]})};
+    },
+  });
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /^https:\/\/generativelanguage\.googleapis\.com\//);
+  assert.equal(result.cues[0].text, 'hello there');
+});

@@ -34,6 +34,41 @@ export function hasCaptionAudio(samples, start = 0, end = samples.length / 16000
   return false;
 }
 
+const GEMINI_STT_MODEL = 'gemini-3.5-flash-lite';
+
+export function geminiCaptionPrompt(seconds) {
+  return `Transcribe this ${seconds.toFixed(1)}s audio verbatim with exact timestamps. Preserve the exact spoken language(s) (e.g. Hindi/Hinglish in natural Romanized script, English, Spanish, etc.) — never translate or invent words. Omit silent or music-only parts. Split into punchy 3-6 word caption cues. Respond ONLY with valid JSON: {"language":"detected","cues":[{"start":0.0,"end":2.4,"text":"..."}]}`;
+}
+
+// Free captions on Cutline's own Gemini key (counted against the daily allowance).
+async function transcribeOnServer({audioBase64, seconds, fetchImpl}) {
+  const res = await fetchImpl('/api/vault?action=transcribe', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({audioBase64, mimeType: 'audio/wav', duration: seconds}),
+  });
+  return res.ok ? res.json() : null;
+}
+
+// With the visitor's own key the browser calls Google directly, so the key goes
+// only to the provider and never to Cutline's server.
+async function transcribeDirect({audioBase64, seconds, key, fetchImpl}) {
+  const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_STT_MODEL}:generateContent`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+    body: JSON.stringify({
+      contents: [{parts: [{text: geminiCaptionPrompt(seconds)}, {inlineData: {mimeType: 'audio/wav', data: audioBase64}}]}],
+      generationConfig: {temperature: 0, responseMimeType: 'application/json'},
+    }),
+  });
+  if (!res.ok) return null;
+  const raw = (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  const parsed = JSON.parse(match[0]);
+  return {provider: 'google-gemini', language: parsed.language || 'auto', cues: Array.isArray(parsed.cues) ? parsed.cues : []};
+}
+
 export async function transcribeWithGoogleGemini({
   samples,
   duration,
@@ -46,18 +81,10 @@ export async function transcribeWithGoogleGemini({
   if (samples.length > 16000 * 120) return null;
   const audioBase64 = encodeMonoWavBase64(samples);
   const seconds = samples.length / 16000;
-  const res = await fetchImpl('/api/vault?action=transcribe', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      audioBase64,
-      mimeType: 'audio/wav',
-      duration: seconds,
-      ...(apiKey ? {apiKey} : {}),
-    }),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
+  const data = key
+    ? await transcribeDirect({audioBase64, seconds, key, fetchImpl})
+    : await transcribeOnServer({audioBase64, seconds, fetchImpl});
   if (!Array.isArray(data?.cues)) return null;
   return {
     provider: data.provider || 'google-gemini',
