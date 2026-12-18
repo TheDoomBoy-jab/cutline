@@ -1,7 +1,7 @@
 {
   "title": "What creators said",
-  "intro": "Three creators tried Cutline and gave early, informal feedback. This is a small sample, not a controlled study. The cards are paraphrased from what they told us, not word-for-word quotes.",
-  "creatorCount": 3,
+  "intro": "Four creators tried Cutline and gave early, informal feedback. This is a small sample, not a controlled study. The cards are paraphrased from what they told us, not word-for-word quotes.",
+  "creatorCount": 4,
   "creators": [
     {
       "handle": "vanshimakes",
@@ -14,20 +14,46 @@
     {
       "handle": "aanchalgarii",
       "consent": true
+    },
+    {
+      "handle": "soumya._.pathak",
+      "consent": true
     }
   ],
   "themes": [
     {
       "label": "Useful for UGC work",
-      "text": "They found it very helpful for UGC content."
+      "text": "They found it very helpful for UGC content.",
+      "by": [
+        "vanshimakes",
+        "elishayew",
+        "aanchalgarii"
+      ]
     },
     {
       "label": "AI personas",
-      "text": "The simulated AI personas helped them judge an edit before posting."
+      "text": "The simulated AI personas helped them judge an edit before posting.",
+      "by": [
+        "vanshimakes",
+        "elishayew",
+        "aanchalgarii"
+      ]
     },
     {
       "label": "Everything in one place",
-      "text": "Connecting an Instagram profile let them see their Reels and insights together in one place."
+      "text": "Connecting an Instagram profile let them see their Reels and insights together in one place.",
+      "by": [
+        "vanshimakes",
+        "elishayew",
+        "aanchalgarii"
+      ]
+    },
+    {
+      "label": "Camera spans for dance",
+      "text": "As a dance creator, she found the camera spans pretty useful.",
+      "by": [
+        "soumya._.pathak"
+      ]
     }
   ]
 }
