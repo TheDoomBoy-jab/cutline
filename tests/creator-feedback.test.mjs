@@ -51,3 +51,21 @@ test('facts are derived from the network, manifest and simulator options', async
   assert.equal(byLabel['partner agentic site'], '1');
   assert.deepEqual(buildFacts({}), []);
 });
+
+test('trial numbers are self-reported, in seconds, and credit one consenting creator each', () => {
+  const m = feedbackModel(data);
+  assert.ok(m.trial, 'shipped data has a trial strip');
+  assert.deepEqual(m.trial.results.map((r) => [r.value, r.by]), [['6 s', 'soumya._.pathak'], ['4 s', 'elishayew']]);
+  assert.match(m.trial.note, /self-reported/i);
+  assert.match(m.trial.note, /small, informal/i);
+  assert.ok(!/%|percent/i.test(JSON.stringify(data.trial)), 'no precise percentages: reel lengths are approximate');
+  const atlas = m.themes.find((t) => /Pattern Atlas/.test(t.text));
+  assert.deepEqual(atlas.by, ['vanshimakes']);
+});
+
+test('a trial result without a consenting creator is dropped', () => {
+  const m = feedbackModel({ themes: [{ label: 'a', text: 'b' }], creators: [{ handle: 'ok.one', consent: true }],
+    trial: { results: [{ value: '3 s', label: 'x', by: '@ok.one' }, { value: '9 s', label: 'y', by: 'nobody' }, { value: '', label: 'z', by: 'ok.one' }] } });
+  assert.deepEqual(m.trial.results.map((r) => r.value), ['3 s']);
+  assert.equal(feedbackModel({ themes: [{ label: 'a', text: 'b' }], trial: { results: [{ value: '1 s', label: 'x', by: 'ghost' }] } }).trial, null);
+});

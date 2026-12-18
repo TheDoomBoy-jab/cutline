@@ -14,3 +14,9 @@
 .creator-feedback-facts li{display:flex;flex-direction:column}
 .creator-feedback-facts b{font-size:1.35rem;color:#ff6a2b}
 .creator-feedback-facts span{font-size:.78rem;color:#544d62}
+.creator-feedback-trial{margin:16px 0 0;padding:14px 0 0;border-top:1px dashed #d9cdb5}
+.creator-feedback-trial-title{margin:0 0 10px;font-size:1.05rem}
+.creator-feedback-results{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.creator-feedback-results li{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;background:#fff;border:1px solid #d9cdb5}
+.creator-feedback-results b{font-size:1.6rem;color:#ff6a2b;line-height:1.1}
+.creator-feedback-results span{font-size:.88rem;line-height:1.4}

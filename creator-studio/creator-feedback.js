@@ -11,12 +11,22 @@ export function feedbackModel(data) {
   const count = Number.isInteger(data?.creatorCount) && data.creatorCount > 0 ? data.creatorCount : named.length;
   // A theme credits only the consenting creators it lists in `by`; without `by` it credits everyone.
   for (const t of themes) t.by = t.by ? t.by.filter((h) => named.includes(h)) : null;
+  const trialData = data?.trial && typeof data.trial === 'object' ? data.trial : null;
+  const results = (Array.isArray(trialData?.results) ? trialData.results : [])
+    .filter((r) => r && typeof r.value === 'string' && typeof r.label === 'string' && r.value.trim() && r.label.trim())
+    .map((r) => ({ value: r.value.trim(), label: r.label.trim(), by: typeof r.by === 'string' ? r.by.replace(/^@/, '') : '' }))
+    // A self-reported number is shown only with a consenting creator's name on it.
+    .filter((r) => named.includes(r.by));
+  const trial = results.length
+    ? { title: String(trialData.title || 'What they cut'), note: String(trialData.note || ''), results }
+    : null;
   return {
     title: String(data?.title || 'What creators said'),
     intro: String(data?.intro || ''),
     count,
     named,
     themes,
+    trial,
   };
 }
 
@@ -69,6 +79,23 @@ export function renderFeedback(mount, model) {
     list.append(li);
   }
   mount.append(list);
+  if (model.trial) {
+    const box = el('div', 'creator-feedback-trial');
+    const title = el('h3', 'creator-feedback-trial-title', model.trial.title);
+    title.id = `${heading.id}-trial`;
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-labelledby', title.id);
+    box.append(title);
+    const results = el('ul', 'creator-feedback-results');
+    for (const r of model.trial.results) {
+      const li = el('li', '');
+      li.append(el('b', '', r.value), el('span', '', r.label), el('span', 'creator-feedback-tag', `Self-reported · @${r.by}`));
+      results.append(li);
+    }
+    box.append(results);
+    if (model.trial.note) box.append(el('p', 'creator-feedback-source', model.trial.note));
+    mount.append(box);
+  }
   if (model.facts?.length) {
     const facts = el('ul', 'creator-feedback-facts');
     facts.setAttribute('aria-label', 'Facts about the studio');

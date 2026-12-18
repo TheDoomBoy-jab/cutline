@@ -54,6 +54,29 @@
       "by": [
         "soumya._.pathak"
       ]
+    },
+    {
+      "label": "Pattern Atlas edits",
+      "text": "She used Pattern Atlas and made only a few cuts, but the camera spans and the song suggestions helped her edit.",
+      "by": [
+        "vanshimakes"
+      ]
     }
-  ]
+  ],
+  "trial": {
+    "title": "What they cut",
+    "note": "Self-reported by the creators in a small, informal trial on Reels they posted. Not a controlled study; lengths are approximate.",
+    "results": [
+      {
+        "value": "6 s",
+        "label": "of low-engagement footage cut from a Reel of about 20 seconds",
+        "by": "soumya._.pathak"
+      },
+      {
+        "value": "4 s",
+        "label": "cut while clipping a Reel of about 18 seconds",
+        "by": "elishayew"
+      }
+    ]
+  }
 }
