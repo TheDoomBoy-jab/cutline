@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart merge · Cutline</title>
+  <meta name="description" content="Turn a folder of raw clips into one tight video. Cutline finds retakes, false starts, fillers and dead air, keeps the strongest take, and explains every cut.">
+  <link rel="stylesheet" href="./merge.css">
+</head>
+<body>
+  <main class="merge">
+    <nav aria-label="Site"><a href="./">Cutline</a> <a href="./judge-demo.html">Try a sample Reel</a></nav>
+    <h1>Merge raw clips into one take</h1>
+    <p class="lede">Drop in the folder of clips a creator sent you. Cutline listens to every clip on this device, keeps the strongest take of each repeated line, removes false starts, fillers and dead air, and tells you why it made every cut. You can undo any of them before exporting.</p>
+
+    <section class="panel" aria-labelledby="sources-heading">
+      <h2 id="sources-heading">1. Bring the clips</h2>
+      <div class="sources">
+        <div class="drop" id="drop" tabindex="0">
+          <p><strong>Drop videos or a folder here</strong></p>
+          <div class="row">
+            <label class="button">Choose a folder<input id="pick-folder" type="file" webkitdirectory multiple hidden></label>
+            <label class="button">Choose files<input id="pick-files" type="file" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv" multiple hidden></label>
+          </div>
+          <p class="small">Works with Google Drive, Dropbox or iCloud folders synced to this computer.</p>
+        </div>
+        <form class="link" id="link-form">
+          <label for="link-input"><strong>Or paste a link</strong></label>
+          <textarea id="link-input" rows="3" placeholder="https://drive.google.com/drive/folders/…&#10;One link per line: Drive folders, Drive files or direct .mp4 links"></textarea>
+          <button class="button primary" id="link-load">Load from link</button>
+          <p class="small">Drive links must be shared as “Anyone with the link”. Cutline’s server only reads the folder’s file names. Your browser downloads each video straight from Google.</p>
+        </form>
+      </div>
+      <p id="source-status" role="status" class="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="clips-heading" id="clips-panel" hidden>
+      <div class="panel-head">
+        <h2 id="clips-heading">2. Clips, in order</h2>
+        <button class="button" id="clear-clips" type="button">Clear all</button>
+      </div>
+      <p class="small">Sorted by file name (IMG_0002 before IMG_0010). Move clips to change the story order.</p>
+      <ol id="clip-list" class="clip-list"></ol>
+      <button class="button primary" id="analyze" type="button" disabled>Find the best takes</button>
+      <p id="analyze-status" role="status" class="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="plan-heading" id="plan-panel" hidden>
+      <div class="panel-head">
+        <h2 id="plan-heading">3. Review the cuts</h2>
+        <div class="row">
+          <button class="button" id="preview-play" type="button">Play merged preview</button>
+          <button class="button primary" id="export" type="button">Export MP4</button>
+        </div>
+      </div>
+      <div id="summary" class="summary"></div>
+      <div class="preview-wrap">
+        <video id="preview" playsinline controls></video>
+        <p id="preview-status" class="small" role="status"></p>
+      </div>
+      <p class="small note">Delivery cues are audio measurements only: pace against this speaker’s own average, pauses inside a line, filler words, volume and trailing off. They help pick between takes. They can’t tell how confident someone feels, so listen before you publish.</p>
+      <div id="plan"></div>
+      <div class="row">
+        <button class="button" id="download-plan" type="button">Download edit list (JSON)</button>
+      </div>
+      <p id="export-status" role="status" class="status"></p>
+    </section>
+  </main>
+  <script type="module" src="./merge.js"></script>
+</body>
+</html>

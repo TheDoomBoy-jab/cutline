@@ -6,6 +6,7 @@ import handleViewerTests from './_lib/viewer-tests.js';
 import spotifyLookup from './_lib/spotify.js';
 import {aiConfig} from './_lib/ai-config.js';
 import {quota, QUOTA_MESSAGES} from './_lib/ai-quota.js';
+import handleDriveList from './_lib/drive.js';
 
 const CHAT_MAX_TOKENS = 8192;
 
@@ -179,6 +180,7 @@ export default async function handler(req, res) {
   if (action === 'creator-ai') return handleCreatorAi(req,res);
   if (action === 'music') return handleMusic(req, res);
   if (action === 'viewer-test') return handleViewerTests(req, res);
+  if (action === 'drive-folder') return handleDriveList(req, res);
   if (req.method === 'GET') {
     if (action === 'spotify') return spotifyLookup(req, res);
     if (action === 'chat') {

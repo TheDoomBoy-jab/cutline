@@ -209,7 +209,8 @@ flowchart LR
 |---|---|
 | Your video and its analysis | Chat messages go to your chosen AI service (Gemini through Cutline's proxy, your own key, or local Ollama) |
 | Your private notes and history | With your OK, a short text brief goes to Pattern Atlas |
-| Preview and export rendering | Nothing else |
+| Preview and export rendering | Smart merge with a Drive link: only the folder's file names are read by Cutline's server; videos download straight from Google to your browser |
+| Smart-merge transcripts and takes | Nothing else |
 
 Prefer fully local? Use **AI model settings → Use Ollama on this device** (see the [setup guide](docs/SETUP.md#run-the-assistant-on-this-device)).
 
@@ -235,7 +236,8 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 | Agent network (`studio_director` + 4 specialists) | **Live.** Every agent lists its `website_*` tools; both networks pass `build_network.mjs --check` |
 | Pattern Atlas partner call with consent card | **Live** on a separately deployed site; the agentic-web Stage 1 page check passes on the live URL |
 | Runtime conformance | `runtime/` byte-identical to agentic-web, SHA-256 pinned in `scripts/runtime-upstream.json` (`npm run verify`, I1–I6) |
-| Tests | 178 passing (`npm test`), CodeQL on every push |
+| Smart merge (`/merge.html`) | **New.** Folder, file or public Drive link in; on-device Whisper finds retakes, false starts, fillers and dead air; one MP4 out. See [docs/smart-merge.md](docs/smart-merge.md) |
+| Tests | 197 passing (`npm test`), CodeQL on every push |
 | Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled |
 | Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)). The shared Supabase counter is optional; without it, counts are per server instance |
 | Creator trial | 5 people, informal and self-reported. The protocol for a measured trial is written ([docs/hackathon-demo.md](docs/hackathon-demo.md#creator-trial)) but not run yet |
@@ -275,6 +277,7 @@ npm run dev:atlas        # Pattern Atlas at http://127.0.0.1:8089/ (second termi
 ## 📚 More docs
 
 - [Setup and operations guide](docs/SETUP.md): Instagram connection, publishing, batch review and the Kafka service, the private Reel vault, running the assistant on-device
+- [Smart merge](docs/smart-merge.md): turning a folder of raw takes into one video, and what the delivery cues do and don't measure
 - [Build friction log](docs/friction-log.md): what went wrong while building Cutline and how it was fixed
 - [Hackathon demo notes](docs/hackathon-demo.md): walkthrough script, judge links, creator trial protocol
 - [V1 status](docs/V1-STATUS.md) and [product roadmap status](docs/PRODUCT-ROADMAP-STATUS.md)
