@@ -57,6 +57,12 @@ No account, no API key.
 
 ## 🎛 What it does
 
+<p align="center">
+  <img src="docs/images/before-after.gif" width="560" alt="Side-by-side: the original sample Reel opens on 'The problem'; Cutline's edit opens on the payoff scene 'A clear desk'">
+  <br>
+  <em>Before vs. after: Cutline and Pattern Atlas moved the payoff scene to the opening, rendered in your browser.</em>
+</p>
+
 <table>
 <tr>
 <td width="50%" valign="top">
