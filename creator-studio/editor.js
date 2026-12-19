@@ -16,6 +16,7 @@ import {verifyCaptionsWithGemini, buildFallbackPostCopy, cleanCaptionWord} from 
 import {decodeToMono16k, transcribeVerified} from './transcript-client.js';
 import {wordsToCues, retimeCueWords, checkSummary, describeCheck} from './transcript.js';
 import {reviewFlaggedWords} from './caption-check.js';
+import {FANCY_LOOKS, FANCY_FONTS, isFancy, fancyAssFile, createFancyPreview} from './caption-fancy.js';
 import {CAPTION_PRESETS, sanitizeStyle, styleFromPromptWithAI, captionAt, captionStates, drawCaption, captionStateImage, assFile} from './caption-styles.js';
 import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
@@ -667,13 +668,16 @@ export function setupEditor(state, video) {
   });
   $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];loadCameraForm(null,-1);if($('.camera-plan-summary'))$('.camera-plan-summary').textContent='';applyCameraPreview(false);renderCameraAngles();message('Camera angles reset to 1× framing.');};
   const styleSelect = $('.caption-style');
-  for (const [id, preset] of [...Object.entries(CAPTION_PRESETS), ['custom', {label: 'Custom (described)'}]]) {
-    const option = document.createElement('option'); option.value = id; option.textContent = preset.label; styleSelect.append(option);
+  const LOOKS = {...CAPTION_PRESETS, ...Object.fromEntries(Object.entries(FANCY_LOOKS).map(([id, look]) => ['fancy-' + id, look]))};
+  for (const [group, entries] of [['Clean looks', Object.entries(CAPTION_PRESETS)], ['Animated looks (fancier)', Object.entries(FANCY_LOOKS).map(([id, look]) => ['fancy-' + id, look])], ['Yours', [['custom', {label: 'Custom (described)'}]]]]) {
+    const optgroup = document.createElement('optgroup'); optgroup.label = group;
+    for (const [id, look] of entries) { const option = document.createElement('option'); option.value = id; option.textContent = look.label; optgroup.append(option); }
+    styleSelect.append(optgroup);
   }
   styleSelect.value = 'karaoke';
   function setCaptionStyle(style, id = 'custom') {
     captionStyle = sanitizeStyle(style, CAPTION_PRESETS.clean);
-    styleSelect.value = id in CAPTION_PRESETS ? id : 'custom';
+    styleSelect.value = id in LOOKS ? id : 'custom';
     $('.caption-color').value = captionStyle.color;
     $('.caption-highlight').value = captionStyle.highlight;
     previewOverlay();
@@ -681,8 +685,11 @@ export function setupEditor(state, video) {
   styleSelect.onchange = () => {
     if (styleSelect.value === 'custom') return;
     recordHistory('Caption look');
-    setCaptionStyle(CAPTION_PRESETS[styleSelect.value], styleSelect.value);
-    $('.caption-style-note').textContent = `${CAPTION_PRESETS[styleSelect.value].label} applied.`;
+    const look = LOOKS[styleSelect.value];
+    setCaptionStyle(look, styleSelect.value);
+    $('.caption-style-note').textContent = isFancy(look)
+      ? `${look.label} applied. Animated looks are drawn by libass (JASSUB in the preview, FFmpeg in the export).`
+      : `${look.label} applied.`;
   };
   $('.caption-color').addEventListener('input', () => { captionStyle = {...captionStyle, color: $('.caption-color').value}; });
   $('.caption-highlight').addEventListener('input', () => { captionStyle = {...captionStyle, highlight: $('.caption-highlight').value}; });
@@ -705,8 +712,24 @@ export function setupEditor(state, video) {
         : `Applied: ${understood.join(', ')}.`;
     } finally { button.disabled = false; }
   };
+  // Animated looks: JASSUB draws the .ass track over the video; it loads on first use.
+  let fancyPreview = null, fancyTimer = null, fancyFailed = false;
+  function syncFancyPreview() {
+    clearTimeout(fancyTimer);
+    fancyTimer = setTimeout(async () => {
+      const wanted = $('.burn').checked && isFancy(captionStyle) && cues.length && video.videoWidth && !fancyFailed;
+      try {
+        if (!wanted) { const old = fancyPreview; fancyPreview = null; await (await old)?.destroy(); return; }
+        fancyPreview ??= createFancyPreview(video, {baseUrl: import.meta.url});
+        await (await fancyPreview).update(cues, captionStyle);
+      } catch {
+        fancyFailed = true; fancyPreview = null;
+        $('.caption-style-note').textContent = 'This browser could not start the animated caption preview. The export still draws the animation.';
+      }
+    }, 200);
+  }
   function drawCaptionOverlay(){
-    const shown = $('.burn').checked ? captionAt(cues, video.currentTime, captionStyle) : null;
+    const shown = $('.burn').checked && !isFancy(captionStyle) ? captionAt(cues, video.currentTime, captionStyle) : null;
     overlay.hidden=(!shown&&!logo)||!video.videoWidth;
     if(overlay.hidden)return;
     overlay.width=video.videoWidth;overlay.height=video.videoHeight;
@@ -717,6 +740,7 @@ export function setupEditor(state, video) {
   function previewOverlay(){
     applyCameraPreview();
     drawCaptionOverlay();
+    syncFancyPreview();
   }
   // Word highlights change faster than timeupdate fires, so redraw every frame while playing.
   let overlayLoop = null;
@@ -905,7 +929,7 @@ export function setupEditor(state, video) {
     const speed = playbackSpeed();
     const timed = editedCaptions(cues, retainedSegments(state.duration, cuts))
       .map(c => speed === 1 ? c : {...c, start: c.start / speed, end: c.end / speed, words: c.words?.map(w => ({...w, start: w.start / speed, end: w.end / speed}))});
-    const url = URL.createObjectURL(new Blob([assFile(timed, captionStyle, video.videoWidth || 1080, video.videoHeight || 1920)], {type: 'text/plain'}));
+    const url = URL.createObjectURL(new Blob([(isFancy(captionStyle) ? fancyAssFile : assFile)(timed, captionStyle, video.videoWidth || 1080, video.videoHeight || 1920)], {type: 'text/plain'}));
     const link = document.createElement('a');
     link.href = url; link.download = 'cutline-captions.ass'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -2048,7 +2072,19 @@ export function setupEditor(state, video) {
       const base=['-i','input'];
       let filter=exportFilter(segments,speed,exportSnapshot.cameraAngles,{width:exportWidth,height:exportHeight}), output='outv';
       let nextInputIndex = 1;
-      if(burn&&subtitles.length){
+      if(burn&&subtitles.length&&isFancy(exportStyle)){
+        // Animated looks: libass draws the same .ass file the preview used, with Cutline's bundled fonts.
+        await encoder.createDir('/fonts').catch(()=>{});
+        for(const font of new Set(Object.values(FANCY_FONTS).map(f=>f.file))){
+          const response=await fetch(new URL(font,import.meta.url));
+          if(!response.ok)throw Error('Could not load the caption font.');
+          await encoder.writeFile('/fonts/'+font.split('/').pop(),new Uint8Array(await response.arrayBuffer()));
+        }
+        await encoder.writeFile('captions.ass',fancyAssFile(subtitles,exportStyle,exportWidth,exportHeight));
+        filter+=';['+output+']subtitles=filename=captions.ass:fontsdir=/fonts[captioned]';
+        output='captioned';
+      }
+      else if(burn&&subtitles.length){
         // One image per caption state (line, or line with the spoken word lit), played as a
         // timed image stream so memory stays at one frame however many words there are.
         const states=captionStates(subtitles,exportStyle);
@@ -2115,7 +2151,7 @@ export function setupEditor(state, video) {
       if(pack){
         const cover=document.createElement('canvas');cover.width=video.videoWidth;cover.height=video.videoHeight;
         cover.getContext('2d').drawImage(video,0,0);
-        payload=makePack(data,await png(state.cover?document.querySelector('#reel-canvas'):cover),subtitles,copy,assFile(subtitles,exportStyle,exportWidth,exportHeight));
+        payload=makePack(data,await png(state.cover?document.querySelector('#reel-canvas'):cover),subtitles,copy,(isFancy(exportStyle)?fancyAssFile:assFile)(subtitles,exportStyle,exportWidth,exportHeight));
       }
       if(version!==generation)return;
       if(returnBytes)return payload;

@@ -247,21 +247,27 @@ export function rematchWords(words = [], heardChars = [], {limitSeconds = 30} = 
       word.check = score >= 0.8 ? 'confirmed' : score >= 0.5 ? 'close' : heardLetters ? 'disputed' : 'unheard';
     }
     // Runs of heard-only letters long enough to be a word, e.g. a repeat Whisper dropped.
+    // Only whole heard words count: a run must start and end at a word boundary.
     let run = [];
     const flush = () => {
-      const text = run.map(h => h.c).join('').trim();
-      if (text.replace(/\s+/g, '').length >= 2) heardOnly.push({text, start: round(run[0].start), end: round(run.at(-1).end)});
+      if (run.length) {
+        const first = run[0], last = run.at(-1);
+        const bounded = (heard[first - 1]?.c ?? SPACE) === SPACE || heard[first].c === SPACE;
+        const closed = (heard[last + 1]?.c ?? SPACE) === SPACE || heard[last].c === SPACE;
+        const text = run.map(h => heard[h].c).join('').trim();
+        if (bounded && closed && text.replace(/\s+/g, '').length >= 2) heardOnly.push({text, start: round(heard[first].start), end: round(heard[last].end)});
+      }
       run = [];
     };
     let previous = -2;
     for (const h of extra) {
       if (h !== previous + 1) flush();
-      run.push(heard[h]);
+      run.push(h);
       previous = h;
     }
     flush();
   }
-  return {words: out, heardOnly: heardOnly.filter(item => !/^\S$/.test(item.text)), summary: checkSummary(out)};
+  return {words: out, heardOnly, summary: checkSummary(out)};
 }
 
 export function checkSummary(words = []) {
