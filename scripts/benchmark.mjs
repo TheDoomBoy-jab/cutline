@@ -1,11 +1,18 @@
-// Deterministic ablation benchmark for Cutline using its real browser modules.
-// Compares three conditions across representative Reel telemetry profiles:
+// Deterministic benchmark for Cutline using its real browser modules.
+// Runs Cutline's cut planner and Pattern Atlas reorder over fixture timelines:
 //   1. Raw Reel (no edits)
-//   2. Cutline local only (dead-air / static-shot cuts, no Pattern Atlas)
-//   3. Cutline + Pattern Atlas (local cuts + payoff-first opening reorder)
+//   2. Cutline local cuts (quiet / static-shot cuts, no Pattern Atlas)
+//   3. Cutline + Pattern Atlas (payoff-first scene order)
 //
-// Zero external dependencies. Note: simulated audience numbers are rule-based
-// heuristics from creator-studio/audience-sim.js, not real retention predictions.
+// The first fixture is measured from creator-studio/judge-sample.mp4 (audio
+// through analyzer.js analyzeLevels, frames through a Node port of
+// analyzeFrames); tests/benchmark-fixture.test.mjs re-measures its audio when
+// ffmpeg is available. The other fixtures are synthetic timelines.
+//
+// "Final scene starts at" is read from the reorder plan's segment order. The
+// payoff-first pattern always moves the final scene to the opening, so that
+// column shows the structural change, not a measured viewer outcome.
+// Zero external dependencies.
 //
 // Usage:
 //   node scripts/benchmark.mjs
@@ -18,27 +25,25 @@ import {assessOpening} from '../creator-studio/opening-analysis.js';
 import {scenesFromCuts, choosePayoffPattern, payoffFirstPlan} from '../creator-studio/judge-plan.js';
 import {patterns} from '../pattern-atlas/catalog.js';
 
-const FIXTURES = [
+export const FIXTURES = [
   {
-    id: 'desk-reveal',
-    label: 'Desk transformation (sample shape)',
+    // Measured from creator-studio/judge-sample.mp4 (three still scenes, no quiet opening).
+    id: 'judge-sample',
+    label: 'Judge sample (measured)',
+    measured: true,
     duration: 9.07,
-    audio: {status: 'audible', silent: [{start: 0, end: 1.15}, {start: 4.3, end: 5.1}], peaks: [1.4, 7.2]},
+    audio: {status: 'audible', silent: [{start: 1.15, end: 2.65}, {start: 4.05, end: 6.15}, {start: 7.7, end: 9.07}], peaks: [0.15, 0.6, 2.7, 3.35, 3.75, 6.2, 6.65, 7.5]},
     frames: {
-      cuts: [{at: 2.9}, {at: 6.1}],
-      sampleInterval: 0.5,
-      motion: [
-        {at: 0.5, difference: 2.2}, {at: 1.0, difference: 2.8}, {at: 1.5, difference: 12.4},
-        {at: 2.0, difference: 14.1}, {at: 3.0, difference: 28.0}, {at: 4.5, difference: 5.0},
-        {at: 6.2, difference: 31.2}, {at: 7.5, difference: 22.0},
-      ],
+      cuts: [{at: 2.8}, {at: 6.3}],
+      sampleInterval: 0.35,
+      motion: [{at: 0.35, difference: 0}, {at: 0.7, difference: 0}, {at: 1.05, difference: 0}, {at: 1.4, difference: 0}, {at: 1.75, difference: 0}, {at: 2.1, difference: 0}, {at: 2.45, difference: 0}, {at: 2.8, difference: 35.2}, {at: 3.15, difference: 0}, {at: 3.5, difference: 0}, {at: 3.85, difference: 0}, {at: 4.2, difference: 0}, {at: 4.55, difference: 0}, {at: 4.9, difference: 0}, {at: 5.25, difference: 0}, {at: 5.6, difference: 0}, {at: 5.95, difference: 0}, {at: 6.3, difference: 5.7}, {at: 6.65, difference: 0}, {at: 7, difference: 0}, {at: 7.35, difference: 0}, {at: 7.7, difference: 0}, {at: 8.05, difference: 0}, {at: 8.4, difference: 0}, {at: 8.75, difference: 0}],
     },
     niche: 'education',
     goal: 'demonstrate',
   },
   {
     id: 'coding-demo',
-    label: 'Coding walkthrough (slow intro)',
+    label: 'Coding walkthrough (synthetic)',
     duration: 24.0,
     audio: {status: 'audible', silent: [{start: 0, end: 1.8}, {start: 8.0, end: 9.6}, {start: 16.2, end: 17.7}], peaks: [2.1, 10.4, 20.5]},
     frames: {
@@ -55,7 +60,7 @@ const FIXTURES = [
   },
   {
     id: 'dance-clip',
-    label: 'Dance clip (tight cuts)',
+    label: 'Dance clip (synthetic)',
     duration: 20.0,
     audio: {status: 'audible', silent: [{start: 0, end: 0.7}, {start: 11.0, end: 12.3}], peaks: [0.9, 5.2, 13.0, 17.8]},
     frames: {
@@ -72,7 +77,7 @@ const FIXTURES = [
   },
   {
     id: 'recipe-flip',
-    label: 'Cooking reveal (quiet pause)',
+    label: 'Cooking reveal (synthetic)',
     duration: 18.0,
     audio: {status: 'audible', silent: [{start: 0, end: 1.4}, {start: 6.5, end: 8.1}], peaks: [1.7, 9.2, 14.5]},
     frames: {
@@ -89,7 +94,7 @@ const FIXTURES = [
   },
   {
     id: 'fitness-tip',
-    label: 'Fitness form tip (static mid)',
+    label: 'Fitness form tip (synthetic)',
     duration: 16.0,
     audio: {status: 'audible', silent: [{start: 0, end: 0.9}, {start: 5.2, end: 6.6}, {start: 10.4, end: 11.7}], peaks: [1.1, 7.0, 13.2]},
     frames: {
@@ -118,12 +123,22 @@ function summarizeFixture(f, payoffPattern) {
 
   const scenes = scenesFromCuts(f.frames.cuts, f.duration);
   const reorder = payoffFirstPlan(scenes, payoffPattern);
-  const payoffStartBefore = scenes.at(-1)?.start ?? 0;
-  const payoffStartAfter = reorder ? 0 : payoffStartBefore;
+  const payoff = scenes.at(-1);
+  const payoffStartBefore = payoff?.start ?? 0;
+  // Read where the final scene lands in the reordered plan instead of assuming it.
+  let payoffStartAfter = payoffStartBefore;
+  if (reorder) {
+    let offset = 0;
+    for (const seg of reorder.segments) {
+      if (seg.start === payoff.start && seg.end === payoff.end) { payoffStartAfter = offset; break; }
+      offset += seg.end - seg.start;
+    }
+  }
 
   return {
     id: f.id,
     label: f.label,
+    measured: Boolean(f.measured),
     rawDuration: f.duration,
     localDuration,
     trimmedSeconds,
@@ -164,15 +179,15 @@ if (isMain) {
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(bench, null, 2));
   } else {
-    console.log(`Cutline Deterministic Ablation Benchmark (${bench.count} fixture timelines)`);
+    console.log(`Cutline Deterministic Benchmark (${bench.count} timelines: ${bench.rows.filter(r => r.measured).length} measured, ${bench.rows.filter(r => !r.measured).length} synthetic)`);
     console.log(`Pattern Atlas payoff pattern selected: ${bench.pattern?.name || 'none'}\n`);
-    console.log('| Profile | Raw | Local cuts | Trimmed | Opening quiet | Time to payoff |');
+    console.log('| Profile | Raw | Local cuts | Trimmed | Opening quiet | Final scene starts at |');
     console.log('|---|---|---|---|---|---|');
     for (const r of bench.rows) {
       console.log(`| ${r.label} | ${r.rawDuration.toFixed(2)}s | ${r.localDuration.toFixed(2)}s | -${r.trimmedSeconds.toFixed(2)}s (${r.trimmedPct}%) | ${r.openingQuietBefore.toFixed(2)}s -> ${r.openingQuietAfter.toFixed(2)}s | ${r.payoffStartBefore.toFixed(2)}s -> ${r.payoffStartAfter.toFixed(2)}s |`);
     }
     const a = bench.averages;
     console.log(`| **Mean (${bench.count} clips)** | **${a.rawDuration.toFixed(2)}s** | **${a.localDuration.toFixed(2)}s** | **-${a.trimmedSeconds.toFixed(2)}s (${a.trimmedPct}%)** | **${a.openingQuietBefore.toFixed(2)}s -> ${a.openingQuietAfter.toFixed(2)}s** | **${a.payoffStartBefore.toFixed(2)}s -> ${a.payoffStartAfter.toFixed(2)}s** |`);
-    console.log('\nNote: Measured deterministically on synthetic fixture timelines using Cutline\'s real cut-plan, opening-analysis, and judge-plan modules. Not a real-world retention prediction.');
+    console.log('\nNote: Uses Cutline\'s real cut-plan, opening-analysis and judge-plan modules. "Judge sample" is measured from creator-studio/judge-sample.mp4; the rest are synthetic timelines. "Final scene starts at" shows where the payoff-first reorder places the last scene, a structural change, not a viewer-retention result.');
   }
 }

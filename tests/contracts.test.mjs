@@ -1,4 +1,4 @@
-// Contract replay tests (inspired by SPECIMEN JAR):
+// Contract replay tests:
 // Ensures Cutline and Pattern Atlas site tools keep read-only effects, strict
 // closed input schemas, and exact parity with their published agent manifests.
 

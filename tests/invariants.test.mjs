@@ -46,6 +46,27 @@ test('I1 detects a single-byte tamper in runtime parity', () => {
   }
 });
 
+test('I1 catches runtime copies that match each other but not upstream', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutline-i1-up-'));
+  try {
+    const a = path.join(tmp, 'a');
+    const b = path.join(tmp, 'b');
+    fs.mkdirSync(a, {recursive: true});
+    fs.mkdirSync(b, {recursive: true});
+    fs.writeFileSync(path.join(a, 'engine.js'), 'export const x = 2;\n');
+    fs.writeFileSync(path.join(b, 'engine.js'), 'export const x = 2;\n');
+    const pin = {commit: 'abc1234', files: {'engine.js': crypto.createHash('sha256').update('export const x = 1;\n').digest('hex')}};
+    const res = checkRuntimeParity(a, b, pin);
+    assert.equal(res.ok, false);
+    assert.match(res.detail, /Differs from upstream in engine\.js/);
+    const missing = checkRuntimeParity(a, b, null);
+    assert.equal(missing.ok, false);
+    assert.match(missing.detail, /No upstream pin/);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
 test('I4 detects leaked secret patterns and unsafe wildcard postMessage', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutline-i4-'));
   try {
@@ -123,7 +144,7 @@ test('I2, I3, I5, and I6 pass individually and fingerprints are deterministic', 
   assert.deepEqual(fp1.fingerprints, fp2.fingerprints);
 });
 
-test('ablation benchmark is deterministic and improves opening timing across fixture clips', () => {
+test('benchmark is deterministic and improves opening timing across fixture clips', () => {
   const b1 = runBenchmark();
   const b2 = runBenchmark();
   assert.deepEqual(b1, b2);
@@ -131,7 +152,13 @@ test('ablation benchmark is deterministic and improves opening timing across fix
   assert.ok(b1.averages.trimmedSeconds > 0);
   assert.ok(b1.averages.payoffStartAfter < b1.averages.payoffStartBefore);
   for (const row of b1.rows) {
-    assert.ok(row.localDuration < row.rawDuration, `${row.id} should trim dead air`);
-    assert.equal(row.payoffStartAfter, 0, `${row.id} should move payoff scene to opening`);
+    assert.ok(row.localDuration < row.rawDuration, `${row.id} should trim a quiet or static stretch`);
+    assert.equal(row.payoffStartAfter, 0, `${row.id} reorder plan should open on the final scene`);
+  }
+  const sample = b1.rows.find(r => r.id === 'judge-sample');
+  assert.ok(sample && sample.measured, 'judge sample row must be the measured fixture');
+  assert.equal(sample.openingQuietBefore, 0, 'the real judge sample has no quiet opening');
+  for (const row of b1.rows.filter(r => r.id !== 'judge-sample')) {
+    assert.equal(row.measured, false);
   }
 });

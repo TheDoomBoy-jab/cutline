@@ -33,7 +33,15 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-export function checkRuntimeParity(dirA, dirB) {
+export function loadRuntimePin(root = ROOT) {
+  const pinPath = path.join(root, 'scripts/runtime-upstream.json');
+  return fs.existsSync(pinPath) ? readJson(pinPath) : null;
+}
+
+// I1: both runtime/ copies must match each other AND the SHA-256 list pinned
+// from upstream agentic-web (scripts/runtime-upstream.json, made by
+// scripts/pin-runtime.mjs), so "unmodified" means unmodified upstream bytes.
+export function checkRuntimeParity(dirA, dirB, pin = loadRuntimePin()) {
   const filesA = walkFiles(dirA);
   const filesB = walkFiles(dirB);
   const issues = [];
@@ -49,11 +57,29 @@ export function checkRuntimeParity(dirA, dirB) {
     if (hA !== hB) issues.push(`Hash mismatch in ${f}: ${hA.slice(0, 12)} != ${hB.slice(0, 12)}`);
     else matched++;
   }
+
+  let upstreamMatched = 0;
+  const pinned = pin?.files && typeof pin.files === 'object' ? pin.files : null;
+  if (!pinned) {
+    issues.push('No upstream pin (scripts/runtime-upstream.json); run scripts/pin-runtime.mjs');
+  } else {
+    for (const f of Object.keys(pinned)) if (!setA.has(f)) issues.push(`Upstream file missing from runtime: ${f}`);
+    for (const f of filesA) {
+      if (!(f in pinned)) { issues.push(`Not in upstream runtime: ${f}`); continue; }
+      const h = fileSha256(path.join(dirA, f));
+      if (h !== pinned[f]) issues.push(`Differs from upstream in ${f}: ${h.slice(0, 12)} != ${pinned[f].slice(0, 12)}`);
+      else upstreamMatched++;
+    }
+  }
+
+  const upstream = pin?.commit ? `agentic-web ${pin.commit.slice(0, 7)}` : 'upstream';
   return {
     id: 'I1',
-    name: 'Runtime byte-identity',
+    name: 'Runtime matches upstream',
     ok: issues.length === 0 && filesA.length > 0,
-    detail: issues.length === 0 ? `${matched}/${filesA.length} runtime files SHA-256 identical` : issues.join('; '),
+    detail: issues.length === 0
+      ? `${matched}/${filesA.length} runtime files identical in both sites and ${upstreamMatched}/${filesA.length} match ${upstream} (SHA-256)`
+      : issues.join('; '),
     issues,
   };
 }
