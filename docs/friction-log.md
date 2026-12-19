@@ -50,9 +50,10 @@ The first benchmark had two problems:
 - the "time to payoff" column dropped to 0 because the code moves the final scene first,
   not because anything was measured.
 
-The judge-sample row is now measured from the real file's audio and frames, the other
-timelines are labelled synthetic, and the payoff column is explained as a structural
-change. The README's numbers come straight from `npm run bench`.
+The judge-sample row now uses the real file's measured audio, which a test re-checks when
+ffmpeg is available. Its frame timeline was measured once and is checked in as a fixture.
+The other timelines are labelled synthetic, and the payoff column is explained as a
+structural change. The README's numbers come straight from `npm run bench`.
 
 ## 6. Say what a simulated number means
 

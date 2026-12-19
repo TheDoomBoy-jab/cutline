@@ -50,7 +50,7 @@ Most short videos don't fail because they're bad. They fail because **the best m
 
 ## 📊 The numbers
 
-The same Reel three ways: untouched, after Cutline's cut planner, and after the Pattern Atlas reorder used in the judge demo. The Reel is the judge sample (`creator-studio/judge-sample.mp4`, 9.07 s), measured from its real audio and frames. Reproduce with `npm run bench`.
+The same Reel three ways: untouched, after Cutline's cut planner, and after the Pattern Atlas reorder used in the judge demo. The Reel is the judge sample (`creator-studio/judge-sample.mp4`, 9.07 s), measured from the file: its audio is re-measured by `tests/benchmark-fixture.test.mjs` whenever ffmpeg is available, and its frame timeline (scene changes at 2.80 s and 6.30 s, motion per sample) was measured once and is checked in as a fixture. Reproduce with `npm run bench`.
 
 | Judge sample (measured) | No agent (raw Reel) | Cutline's cut planner | Pattern Atlas reorder |
 |---|---|---|---|
