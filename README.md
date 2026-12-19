@@ -13,6 +13,7 @@
 [![Demo video](https://img.shields.io/badge/Demo_video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/7L_5hzIjirI)
 
 [![Tests](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/tests.yml)
+[![CodeQL](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/codeql.yml)
 ![Open Agentic Web Challenge](https://img.shields.io/badge/Open_Agentic_Web_Challenge-entry-addfc6?style=flat-square&labelColor=252044)
 ![Runtime](https://img.shields.io/badge/agentic--web_runtime-unmodified-ffcd64?style=flat-square&labelColor=252044)
 ![Agents](https://img.shields.io/badge/agents-5_+_4_site_tools_+_1_partner-f6b4d7?style=flat-square&labelColor=252044)
@@ -227,7 +228,9 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-at
 git clone https://github.com/cognizant-ai-labs/agentic-web.git
 git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
-npm test                 # node --test tests/*.test.mjs
+npm test                 # unit, invariant & contract replay tests
+npm run verify           # invariants I1-I6, runtime SHA-256 parity & security audit
+npm run bench            # deterministic ablation benchmark (raw vs local vs Pattern Atlas)
 npm run dev              # Cutline at http://127.0.0.1:8088/
 npm run dev:atlas        # Pattern Atlas at http://127.0.0.1:8089/ (second terminal)
 ```

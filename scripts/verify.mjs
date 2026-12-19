@@ -1,0 +1,276 @@
+// One-command invariant and security verifier for Cutline + Pattern Atlas.
+// Zero external dependencies. Exits 0 only when all invariants (I1-I6) pass.
+//
+// Usage:
+//   node scripts/verify.mjs
+//   node scripts/verify.mjs --json
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {validatePeerRequest} from '../creator-studio/privacy.js';
+import {addReceipt, getReceipts, resetReceipts, verifyReceiptChain, sha256Hex} from '../creator-studio/receipts.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function walkFiles(dir, base = dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full, base));
+    else if (entry.isFile()) out.push(path.relative(base, full).replace(/\\/g, '/'));
+  }
+  return out.sort();
+}
+
+function fileSha256(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function readJson(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+export function checkRuntimeParity(dirA, dirB) {
+  const filesA = walkFiles(dirA);
+  const filesB = walkFiles(dirB);
+  const issues = [];
+  const setA = new Set(filesA);
+  const setB = new Set(filesB);
+  for (const f of filesA) if (!setB.has(f)) issues.push(`Missing in pattern-atlas/runtime: ${f}`);
+  for (const f of filesB) if (!setA.has(f)) issues.push(`Missing in creator-studio/runtime: ${f}`);
+  let matched = 0;
+  for (const f of filesA) {
+    if (!setB.has(f)) continue;
+    const hA = fileSha256(path.join(dirA, f));
+    const hB = fileSha256(path.join(dirB, f));
+    if (hA !== hB) issues.push(`Hash mismatch in ${f}: ${hA.slice(0, 12)} != ${hB.slice(0, 12)}`);
+    else matched++;
+  }
+  return {
+    id: 'I1',
+    name: 'Runtime byte-identity',
+    ok: issues.length === 0 && filesA.length > 0,
+    detail: issues.length === 0 ? `${matched}/${filesA.length} runtime files SHA-256 identical` : issues.join('; '),
+    issues,
+  };
+}
+
+export function checkManifestsAndPolicies(root = ROOT) {
+  const issues = [];
+  const studioManifest = readJson(path.join(root, 'creator-studio/agent-manifest.json'));
+  const atlasManifest = readJson(path.join(root, 'pattern-atlas/agent-manifest.json'));
+  const studioMcp = readJson(path.join(root, 'creator-studio/agent-mcp.json'));
+  const atlasMcp = readJson(path.join(root, 'pattern-atlas/agent-mcp.json'));
+  const studioCfg = readJson(path.join(root, 'creator-studio/config.json'));
+
+  if (studioManifest.peer_policy?.mode !== 'closed') issues.push('Cutline peer_policy.mode must be "closed"');
+  if (atlasManifest.peer_policy?.mode !== 'closed') issues.push('Pattern Atlas peer_policy.mode must be "closed"');
+  if (studioManifest.deployment?.browser_mock !== false) issues.push('Cutline deployment.browser_mock must be false');
+  if (atlasManifest.deployment?.browser_mock !== false) issues.push('Pattern Atlas deployment.browser_mock must be false');
+
+  const peerOrigin = new URL(studioCfg.peerNetworkUrl).origin;
+  if (!Array.isArray(studioManifest.allowed_peers) || !studioManifest.allowed_peers.includes(peerOrigin)) {
+    issues.push(`allowed_peers does not match configured peer origin (${peerOrigin})`);
+  }
+  if (!Array.isArray(atlasManifest.allowed_peers) || atlasManifest.allowed_peers.length !== 0) {
+    issues.push('Pattern Atlas allowed_peers must stay empty (read-only public peer)');
+  }
+
+  for (const [label, manifest, mcp] of [
+    ['Cutline', studioManifest, studioMcp],
+    ['Pattern Atlas', atlasManifest, atlasMcp],
+  ]) {
+    if (!manifest.actions?.agentTools?.length) issues.push(`${label} agentTools list is empty`);
+    if (manifest.actions?.bridge !== './bridge/action-bridge.html') issues.push(`${label} bridge path unexpected`);
+    if (!mcp || typeof mcp !== 'object') issues.push(`${label} agent-mcp.json invalid`);
+  }
+
+  return {
+    id: 'I2',
+    name: 'Manifest & closed-peer policy',
+    ok: issues.length === 0,
+    detail: issues.length === 0
+      ? `closed policy, ${studioManifest.allowed_peers.length} allowed peer (${peerOrigin}), ${studioManifest.actions.agentTools.length}+${atlasManifest.actions.agentTools.length} tools`
+      : issues.join('; '),
+    issues,
+  };
+}
+
+export function checkConsentFirewall(root = ROOT) {
+  const config = readJson(path.join(root, 'creator-studio/config.json'));
+  const peerOrigin = new URL(config.peerNetworkUrl).host;
+  const validPayload = {
+    niche: config.niches[0],
+    duration_seconds: 30,
+    goal: config.goals[0],
+    desired_arc: config.arcs[0],
+  };
+  const baseInfo = {kind: 'network', peerOrigin, requestText: JSON.stringify(validPayload)};
+
+  const checks = [
+    ['accepts valid allowlisted brief', validatePeerRequest(baseInfo, config) !== null],
+    ['blocks spoofed origin', validatePeerRequest({...baseInfo, peerOrigin: 'evil.example'}, config) === null],
+    ['blocks non-network kind', validatePeerRequest({...baseInfo, kind: 'iframe'}, config) === null],
+    ['blocks extra video field', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, video: 'blob'})}, config) === null],
+    ['blocks extra script/notes field', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, notes: 'private'})}, config) === null],
+    ['blocks extra apiKey field', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, apiKey: 'secret'})}, config) === null],
+    ['blocks unlisted niche', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, niche: 'raw draft text'})}, config) === null],
+    ['blocks out-of-range duration', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, duration_seconds: config.maxDurationSeconds + 1})}, config) === null],
+    ['blocks zero duration', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, duration_seconds: 0})}, config) === null],
+    ['blocks invalid JSON', validatePeerRequest({...baseInfo, requestText: '{not-json'}, config) === null],
+  ];
+  const failed = checks.filter(([, ok]) => !ok).map(([name]) => name);
+  return {
+    id: 'I3',
+    name: 'Consent firewall (adversarial)',
+    ok: failed.length === 0,
+    detail: failed.length === 0 ? `${checks.length}/${checks.length} positive & adversarial cases passed` : `Failed: ${failed.join(', ')}`,
+    issues: failed,
+  };
+}
+
+const SECRET_PATTERNS = [
+  {name: 'Google API key', regex: /AIza[0-9A-Za-z\-_]{35}/},
+  {name: 'OpenAI-style secret key', regex: /sk-[A-Za-z0-9]{20,}/},
+  {name: 'GitHub token', regex: /gh[pousr]_[A-Za-z0-9]{36,}/},
+  {name: 'AWS access key', regex: /AKIA[0-9A-Z]{16}/},
+  {name: 'Private key block', regex: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/},
+];
+
+const UNSAFE_POSTMESSAGE = /\.postMessage\s*\([^)]*,\s*['"]\*['"]\s*\)/;
+
+export function scanCodeForSecurityIssues(root = ROOT) {
+  const issues = [];
+  let filesScanned = 0;
+  for (const site of ['creator-studio', 'pattern-atlas']) {
+    const siteDir = path.join(root, site);
+    for (const rel of walkFiles(siteDir)) {
+      if (rel.startsWith('runtime/') || rel.startsWith('vendor/')) continue;
+      if (!/\.(js|mjs|html|json)$/i.test(rel)) continue;
+      const content = fs.readFileSync(path.join(siteDir, rel), 'utf8');
+      filesScanned++;
+      for (const pat of SECRET_PATTERNS) {
+        if (pat.regex.test(content)) issues.push(`${site}/${rel}: matched ${pat.name}`);
+      }
+      if (UNSAFE_POSTMESSAGE.test(content)) {
+        issues.push(`${site}/${rel}: unsafe wildcard postMessage('*')`);
+      }
+    }
+  }
+
+  const vercelPath = path.join(root, 'creator-studio/vercel.json');
+  if (fs.existsSync(vercelPath)) {
+    const vercel = readJson(vercelPath);
+    const headers = vercel.headers?.[0]?.headers || [];
+    const csp = headers.find(h => h.key.toLowerCase() === 'content-security-policy')?.value || '';
+    const nosniff = headers.find(h => h.key.toLowerCase() === 'x-content-type-options')?.value || '';
+    if (!csp.includes("default-src 'self'")) issues.push('vercel.json CSP missing default-src \'self\'');
+    if (!csp.includes("object-src 'none'")) issues.push('vercel.json CSP missing object-src \'none\'');
+    if (nosniff.toLowerCase() !== 'nosniff') issues.push('vercel.json missing X-Content-Type-Options: nosniff');
+  } else {
+    issues.push('Missing creator-studio/vercel.json');
+  }
+
+  return {
+    id: 'I4',
+    name: 'BridgeCheck security & CSP audit',
+    ok: issues.length === 0,
+    detail: issues.length === 0 ? `${filesScanned} first-party files clean; strict CSP & nosniff verified` : issues.join('; '),
+    issues,
+  };
+}
+
+export function checkReceiptLedger() {
+  resetReceipts();
+  const a = addReceipt({peerOrigin: 'pattern-atlas-omega.vercel.app'}, {niche: 'education', duration_seconds: 30, goal: 'teach', desired_arc: 'before-after'}, 'allow', {at: '2026-12-19T00:00:00.000Z'});
+  const b = addReceipt({peerOrigin: 'pattern-atlas-omega.vercel.app'}, null, 'blocked-invalid-payload', {at: '2026-12-19T00:00:01.000Z'});
+  const cleanCheck = verifyReceiptChain(getReceipts());
+
+  const tampered = getReceipts();
+  tampered[0].decision = 'decline';
+  const tamperCheck = verifyReceiptChain(tampered);
+
+  const reordered = [b, a];
+  const orderCheck = verifyReceiptChain(reordered);
+
+  // Determinism check against pure-JS SHA-256 and Node's crypto SHA-256.
+  const vector = 'cutline-determinism-check';
+  const matchesNode = sha256Hex(vector) === crypto.createHash('sha256').update(vector).digest('hex');
+
+  resetReceipts();
+  const issues = [];
+  if (!cleanCheck.ok) issues.push(`Valid chain failed: ${cleanCheck.reason}`);
+  if (tamperCheck.ok) issues.push('Tampered receipt was NOT detected');
+  if (orderCheck.ok) issues.push('Reordered receipt chain was NOT detected');
+  if (!matchesNode) issues.push('Pure-JS sha256Hex disagrees with node:crypto SHA-256');
+
+  return {
+    id: 'I5',
+    name: 'Hash-chained receipts & SHA-256',
+    ok: issues.length === 0,
+    detail: issues.length === 0 ? 'chain valid, tamper & reorder rejected, SHA-256 matches node:crypto' : issues.join('; '),
+    issues,
+  };
+}
+
+export function computeArtifactFingerprints(root = ROOT) {
+  const targets = [
+    'creator-studio/agent-manifest.json',
+    'creator-studio/agent-mcp.json',
+    'creator-studio/cutline_studio.hocon',
+    'pattern-atlas/agent-manifest.json',
+    'pattern-atlas/agent-mcp.json',
+    'pattern-atlas/pattern_atlas.hocon',
+  ];
+  const fingerprints = {};
+  const issues = [];
+  for (const rel of targets) {
+    const full = path.join(root, rel);
+    if (!fs.existsSync(full)) issues.push(`Missing artifact: ${rel}`);
+    else fingerprints[rel] = fileSha256(full);
+  }
+  return {
+    id: 'I6',
+    name: 'Deterministic artifact fingerprints',
+    ok: issues.length === 0,
+    detail: issues.length === 0 ? `${targets.length} manifests/HOCON configs fingerprinted` : issues.join('; '),
+    issues,
+    fingerprints,
+  };
+}
+
+export function runVerification(root = ROOT) {
+  const results = [
+    checkRuntimeParity(path.join(root, 'creator-studio/runtime'), path.join(root, 'pattern-atlas/runtime')),
+    checkManifestsAndPolicies(root),
+    checkConsentFirewall(root),
+    scanCodeForSecurityIssues(root),
+    checkReceiptLedger(),
+    computeArtifactFingerprints(root),
+  ];
+  return {ok: results.every(r => r.ok), results};
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const report = runVerification();
+  if (process.argv.includes('--json')) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log('Cutline Verification Ledger (I1-I6)');
+    console.log('-----------------------------------');
+    for (const r of report.results) {
+      console.log(`${r.ok ? 'PASS' : 'FAIL'} [${r.id}] ${r.name}: ${r.detail}`);
+    }
+    const fp = report.results.find(r => r.id === 'I6')?.fingerprints || {};
+    if (Object.keys(fp).length) {
+      console.log('\nArtifact SHA-256 Fingerprints (short):');
+      for (const [k, v] of Object.entries(fp)) console.log(`  ${v.slice(0, 12)}  ${k}`);
+    }
+    console.log(`\nResult: ${report.ok ? 'ALL INVARIANTS PASSED' : 'FAILED'}`);
+  }
+  process.exit(report.ok ? 0 : 1);
+}
