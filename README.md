@@ -23,7 +23,9 @@
 [**Features**](#-what-it-does) ·
 [**Agentic web**](#-the-agentic-web-part) ·
 [**Architecture**](#-architecture) ·
+[**The numbers**](#-the-numbers) ·
 [**Early feedback**](#-early-feedback) ·
+[**Status**](#-status-honest) ·
 [**Run it locally**](#-run-it-locally)
 
 </div>
@@ -45,6 +47,22 @@
 Most short videos don't fail because they're bad. They fail because **the best moment shows up too late.** In a 30-second Reel, a slow first three seconds means most people never see the payoff. Creators know it, but finding the dead air and deciding what to show first still means a lot of scrubbing and guessing.
 
 **Cutline looks at the actual footage**, says in plain English what is slowing it down, helps fix it, and leaves every decision to the creator.
+
+## 📊 The numbers
+
+The same Reel three ways: untouched, after Cutline's cut planner, and after the Pattern Atlas reorder used in the judge demo. The Reel is the judge sample (`creator-studio/judge-sample.mp4`, 9.07 s), measured from its real audio and frames. Reproduce with `npm run bench`.
+
+| Judge sample (measured) | No agent (raw Reel) | Cutline's cut planner | Pattern Atlas reorder |
+|---|---|---|---|
+| Length | 9.07 s | **7.87 s** (−1.20 s, 13%) | 9.07 s (reorder only, nothing cut) |
+| Cuts applied | 0 | 1 (1.30–2.50 s, quiet *and* still) | 0 |
+| Final (payoff) scene starts at | 6.30 s | 5.10 s | **0.00 s**\* |
+
+\*The payoff-first pattern moves the final scene to the opening by design, so this row shows the structural change, not a measured viewer outcome.
+
+- **Four synthetic timelines** (coding, dance, cooking, fitness) in the same benchmark trim 1.7–4.3 s each (8.5–18.8%). They are labelled synthetic in the output.
+- **Real Reels:** three people who posted an edit reported trimming 2.8–6 s (≈14–23%). Self-reported, see [Early feedback](#-early-feedback).
+- **What we don't claim:** no retention or reach numbers. Nothing here has been tested on real audiences yet.
 
 ## ⚡ Try it in 30 seconds
 
@@ -209,6 +227,23 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 
 *Self-reported and approximate, not a controlled study. Protocol for the larger, measured trial: [docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial). The four creators' results are also in the "What creators said" section of the [live site](https://creator-studio-pi-three.vercel.app/#guest).*
 
+## 📋 Status (honest)
+
+| Area | State |
+|---|---|
+| Browser analysis, cut planner, preview and MP4 export | **Live.** Runs on the visitor's device with WebAudio, Canvas and FFmpeg.wasm |
+| Agent network (`studio_director` + 4 specialists) | **Live.** Every agent lists its `website_*` tools; both networks pass `build_network.mjs --check` |
+| Pattern Atlas partner call with consent card | **Live** on a separately deployed site; the agentic-web Stage 1 page check passes on the live URL |
+| Runtime conformance | `runtime/` byte-identical to agentic-web, SHA-256 pinned in `scripts/runtime-upstream.json` (`npm run verify`, I1–I6) |
+| Tests | 178 passing (`npm test`), CodeQL on every push |
+| Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled |
+| Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)). The shared Supabase counter is optional; without it, counts are per server instance |
+| Creator trial | 5 people, informal and self-reported. The protocol for a measured trial is written ([docs/hackathon-demo.md](docs/hackathon-demo.md#creator-trial)) but not run yet |
+| Simulated viewers | Rule-based illustrations, **not** predictions |
+| Batch service, music worker, private vault | Optional extras, not part of the judge path |
+
+**Limitations.** Cuts are heuristics from audio and motion, not judgement about content. Pattern Atlas holds a small, curated pattern library. No claim here is about real-audience retention or reach. Lessons from building it are in the [build friction log](docs/friction-log.md).
+
 ## ✅ Built to the rules
 
 - `creator-studio/runtime/` and `pattern-atlas/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing runtime from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
@@ -240,6 +275,7 @@ npm run dev:atlas        # Pattern Atlas at http://127.0.0.1:8089/ (second termi
 ## 📚 More docs
 
 - [Setup and operations guide](docs/SETUP.md): Instagram connection, publishing, batch review and the Kafka service, the private Reel vault, running the assistant on-device
+- [Build friction log](docs/friction-log.md): what went wrong while building Cutline and how it was fixed
 - [Hackathon demo notes](docs/hackathon-demo.md): walkthrough script, judge links, creator trial protocol
 - [V1 status](docs/V1-STATUS.md) and [product roadmap status](docs/PRODUCT-ROADMAP-STATUS.md)
 - [Instagram account tracking](docs/INSTAGRAM-ACCOUNT-TRACKING.md)
