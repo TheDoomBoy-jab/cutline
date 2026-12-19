@@ -202,7 +202,7 @@ export function scanCodeForSecurityIssues(root = ROOT) {
 
   return {
     id: 'I4',
-    name: 'BridgeCheck security & CSP audit',
+    name: 'Security & CSP audit',
     ok: issues.length === 0,
     detail: issues.length === 0 ? `${filesScanned} first-party files clean; strict CSP & nosniff verified` : issues.join('; '),
     issues,
