@@ -53,8 +53,12 @@ export function captionLines(chars, duration) {
 }
 
 export async function recognizeWindows(samples, infer, tokens, audible, progress) {
+  return captionLines(await recognizeChars(samples, infer, tokens, audible, progress), samples.length / RATE);
+}
+
+// Character timings (spaces included) for re-matching caption words against the audio.
+export async function recognizeChars(samples, infer, tokens, audible, progress = () => {}) {
   const chars = [];
-  const duration = samples.length / RATE;
   // Each frame belongs to one 8-second block. Adjacent audio supplies acoustic context.
   for (let first = 0; first < samples.length; first += RATE * 8) {
     const end = Math.min(first + RATE * 8, samples.length);
@@ -69,5 +73,5 @@ export async function recognizeWindows(samples, infer, tokens, audible, progress
     }
     progress(to, captionLines(chars.slice(firstChar), to));
   }
-  return captionLines(chars, duration);
+  return chars;
 }

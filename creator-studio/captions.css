@@ -1,0 +1,17 @@
+/* Checked captions: word chips coloured by how well the second listen agreed. */
+.caption-row { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: end; padding: .6rem 0; border-bottom: 1px solid rgba(127,127,127,.25); }
+.caption-words { flex-basis: 100%; margin: .2rem 0; line-height: 2; }
+.caption-word { font: inherit; border: 1px solid transparent; border-radius: .4rem; padding: .05rem .35rem; cursor: pointer; background: rgba(127,127,127,.12); color: inherit; }
+.caption-word:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.caption-word.check-confirmed, .caption-word.check-fixed { background: transparent; }
+.caption-word.check-fixed { text-decoration: underline dotted; }
+.caption-word.check-close { background: rgba(255, 200, 61, .22); border-color: rgba(255, 200, 61, .6); }
+.caption-word.check-disputed, .caption-word.check-unheard { background: rgba(255, 90, 80, .2); border-color: rgba(255, 90, 80, .75); }
+.caption-word.check-unheard { border-style: dashed; }
+.caption-word.check-unchecked { border-color: rgba(127,127,127,.5); border-style: dashed; }
+.caption-word.has-note::after { content: ' •'; }
+.caption-check-notes:empty { display: none; }
+.caption-check-notes .link-button { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+.caption-look { border: 1px solid rgba(127,127,127,.35); border-radius: .6rem; padding: .6rem .8rem; margin: .8rem 0; display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: end; }
+.caption-look .caption-style-prompt { min-width: min(26rem, 100%); }
+.caption-look .caption-style-note { flex-basis: 100%; margin: 0; }

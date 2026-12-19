@@ -2,7 +2,7 @@ import {savedAiCompletion} from './saved-ai.js';
 import {createPreviewVolume,volumeGain,volumePercent} from './preview-volume.js';
 import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
-import {editedCaptions,captionImage,png,makePack} from './finish.js';
+import {editedCaptions,png,makePack,captionOverlayList} from './finish.js';
 import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, exportAudioFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
@@ -12,7 +12,11 @@ import {recommendSongs, buildMusicBrief, extractTrendingSounds} from './music-ad
 import {waitForMusicSearch, waitForMusicPreparation} from './music-search.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
-import {splitIntoReelCues, validateCuesAppropriateness, verifyCaptionsWithGemini, buildFallbackPostCopy, transcribeWithGoogleGemini} from './captions-ai.js';
+import {verifyCaptionsWithGemini, buildFallbackPostCopy, cleanCaptionWord} from './captions-ai.js';
+import {decodeToMono16k, transcribeVerified} from './transcript-client.js';
+import {wordsToCues, retimeCueWords, checkSummary, describeCheck} from './transcript.js';
+import {reviewFlaggedWords} from './caption-check.js';
+import {CAPTION_PRESETS, sanitizeStyle, styleFromPromptWithAI, captionAt, captionStates, drawCaption, captionStateImage, assFile} from './caption-styles.js';
 import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
 import {recommendCameraAnglesWithLlm, sampleCameraTransformAt, upsertCameraAngle} from './camera-plan.js';
@@ -137,12 +141,23 @@ export function setupEditor(state, video) {
       <div class="camera-angles-list small muted">No camera angle keyframes active yet. Plan from speech or add a custom span above.</div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
-      <p>Automatic captions can mishear words, especially when a speaker switches languages. Play the original and edit any mistakes before exporting.</p>
-      <label>Caption engine <select class="caption-engine"><option value="meta">Meta multilingual</option><option value="classic">Gemini or lightweight Whisper</option></select></label>
-      <div class="edit-actions"><button class="button transcribe">Generate captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Check caption text</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div><p class="small">Meta downloads about 313 MB on first use and processes the audio on your device. Captions appear as each section finishes.</p>
+      <p>Whisper writes the captions on your device, then a second speech model (Meta’s, which only writes the sounds it hears) listens again and every word is matched against it. Words the two do not agree on are highlighted so you can listen to them. Agreement makes a mistake less likely, not impossible.</p>
+      <label class="small"><input class="caption-second-listen" type="checkbox" checked> Second listen to check every word (Meta’s model downloads about 313 MB once)</label>
+      <label class="small"><input class="caption-ai-review" type="checkbox" checked> Grammar and sense pass on highlighted words (Cutline’s Gemini; a fix is applied only if it is closer to what the audio model heard)</label>
+      <div class="edit-actions"><button class="button transcribe">Generate checked captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Re-check highlighted words</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div>
       <p class="small caption-verify-status" role="status"></p>
-      <p class="caption-review-summary" role="status"></p><div class="caption-list"></div>
-      <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
+      <p class="caption-review-summary" role="status"></p>
+      <ul class="caption-check-notes small"></ul>
+      <div class="caption-list"></div>
+      <fieldset class="caption-look"><legend>Caption look</legend>
+        <label>Style <select class="caption-style"></select></label>
+        <label>Describe a look <input class="caption-style-prompt" type="text" maxlength="200" placeholder="e.g. big yellow highlight, all caps, one word at a time"></label>
+        <button type="button" class="button apply-caption-style">Apply look</button>
+        <p class="small caption-style-note" role="status"></p>
+        <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
+        <label>Highlight color <input class="caption-highlight" type="color" value="#ffe14d"></label>
+        <button type="button" class="button download-ass">Download styled subtitles (.ass)</button>
+      </fieldset>
       <label><input class="burn" type="checkbox" checked> Overlay Cutline captions on the video</label>
       <label>Brand logo <input class="brand-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="button clear-brand">Remove logo</button><button class="button save-brand">Remember this style</button>
       <label>Post caption <textarea class="post-copy" rows="3"></textarea></label>
@@ -169,8 +184,10 @@ export function setupEditor(state, video) {
   const previewVolume=createPreviewVolume();
   for(const target of [root,video])for(const event of ['pointerdown','keydown'])target.addEventListener(event,()=>previewVolume.resume());
   const draftKey = () => 'cutline-edit-v1:' + JSON.stringify([state.file.name,state.file.size,state.file.lastModified]);
-  let partialCaptions = null, stopCaptionWorker = null;
-  let worker, transcribing=false, logo=null;
+  let stopCaptionWorker = null;
+  let transcribing=false, logo=null;
+  let captionStyle = sanitizeStyle({}, CAPTION_PRESETS.karaoke), heardOnly = [];
+  const FLAGGED_CHECKS = new Set(['close','disputed','unheard']);
   let musicLabel = '';
   let musicOffset = 0, musicDuration = 0, musicBars = [];
   function getProtectedRanges() {
@@ -210,6 +227,7 @@ export function setupEditor(state, video) {
       cameraAngles,
       cues,
       captionColor: $('.caption-color')?.value || '#ffffff',
+      captionStyle,
       burn: $('.burn')?.checked !== false,
       postCopy: $('.post-copy')?.value || '',
       voiceVolume: $('.voice-volume')?.value ?? '1',
@@ -237,8 +255,10 @@ export function setupEditor(state, video) {
     cameraAngles = snap.cameraAngles.map(a => ({...a}));
     renderCameraAngles();
     applyCameraPreview();
-    cues = snap.cues.map(c => ({...c}));
-    if ($('.caption-color')) $('.caption-color').value = snap.captionColor;
+    cues = snap.cues.map(c => ({...c, words: c.words?.map(w => ({...w}))}));
+    captionStyle = sanitizeStyle({...(snap.captionStyle || captionStyle), color: snap.captionColor || captionStyle.color}, CAPTION_PRESETS.clean);
+    if ($('.caption-color')) $('.caption-color').value = captionStyle.color;
+    if ($('.caption-highlight')) $('.caption-highlight').value = captionStyle.highlight;
     if ($('.burn')) $('.burn').checked = snap.burn;
     if ($('.post-copy')) $('.post-copy').value = snap.postCopy;
     if ($('.voice-volume')) { $('.voice-volume').value = snap.voiceVolume; if ($('.voice-volume-out')) $('.voice-volume-out').textContent = volumePercent(snap.voiceVolume); }
@@ -646,134 +666,181 @@ export function setupEditor(state, video) {
     }
   });
   $('.clear-angles').onclick=()=>{if(!cameraAngles.length)return;recordHistory('Reset camera angles');cameraAngles=[];loadCameraForm(null,-1);if($('.camera-plan-summary'))$('.camera-plan-summary').textContent='';applyCameraPreview(false);renderCameraAngles();message('Camera angles reset to 1× framing.');};
-  function previewOverlay(){
-    applyCameraPreview();
-    const cue=(partialCaptions || cues).find(c=>video.currentTime>=c.start&&video.currentTime<c.end);
-    overlay.hidden=(!cue&&!logo)||!video.videoWidth;
+  const styleSelect = $('.caption-style');
+  for (const [id, preset] of [...Object.entries(CAPTION_PRESETS), ['custom', {label: 'Custom (described)'}]]) {
+    const option = document.createElement('option'); option.value = id; option.textContent = preset.label; styleSelect.append(option);
+  }
+  styleSelect.value = 'karaoke';
+  function setCaptionStyle(style, id = 'custom') {
+    captionStyle = sanitizeStyle(style, CAPTION_PRESETS.clean);
+    styleSelect.value = id in CAPTION_PRESETS ? id : 'custom';
+    $('.caption-color').value = captionStyle.color;
+    $('.caption-highlight').value = captionStyle.highlight;
+    previewOverlay();
+  }
+  styleSelect.onchange = () => {
+    if (styleSelect.value === 'custom') return;
+    recordHistory('Caption look');
+    setCaptionStyle(CAPTION_PRESETS[styleSelect.value], styleSelect.value);
+    $('.caption-style-note').textContent = `${CAPTION_PRESETS[styleSelect.value].label} applied.`;
+  };
+  $('.caption-color').addEventListener('input', () => { captionStyle = {...captionStyle, color: $('.caption-color').value}; });
+  $('.caption-highlight').addEventListener('input', () => { captionStyle = {...captionStyle, highlight: $('.caption-highlight').value}; });
+  $('.apply-caption-style').onclick = async () => {
+    const prompt = $('.caption-style-prompt').value.trim();
+    const note = $('.caption-style-note');
+    if (!prompt) { note.textContent = 'Describe the look first, for example “big yellow highlight, all caps, one word at a time”.'; return; }
+    const button = $('.apply-caption-style');
+    button.disabled = true; note.textContent = 'Reading your description…';
+    try {
+      const {style, understood, source} = await styleFromPromptWithAI(prompt, {base: captionStyle});
+      if (source !== 'ai' && !understood.length) {
+        note.textContent = 'Could not read a look from that. Try words like “yellow highlight”, “one word at a time”, “box”, “serif”, “all caps” or “top”.';
+        return;
+      }
+      recordHistory('Describe caption look');
+      setCaptionStyle({...style, label: 'Custom'}, 'custom');
+      note.textContent = source === 'ai'
+        ? 'Applied a look from your description. Adjust the colours below if needed.'
+        : `Applied: ${understood.join(', ')}.`;
+    } finally { button.disabled = false; }
+  };
+  function drawCaptionOverlay(){
+    const shown = $('.burn').checked ? captionAt(cues, video.currentTime, captionStyle) : null;
+    overlay.hidden=(!shown&&!logo)||!video.videoWidth;
     if(overlay.hidden)return;
     overlay.width=video.videoWidth;overlay.height=video.videoHeight;
     const ctx=overlay.getContext('2d');
-    if(cue && $('.burn').checked)ctx.drawImage(captionImage(cue.text,overlay.width,overlay.height,$('.caption-color').value),0,0);
+    if(shown)drawCaption(ctx,shown,captionStyle,overlay.width,overlay.height);
     if(logo)ctx.drawImage(logo,overlay.width*.05,overlay.height*.05,overlay.width*.15,overlay.width*.15*logo.height/logo.width);
   }
+  function previewOverlay(){
+    applyCameraPreview();
+    drawCaptionOverlay();
+  }
+  // Word highlights change faster than timeupdate fires, so redraw every frame while playing.
+  let overlayLoop = null;
+  const followPlayback = () => {
+    drawCaptionOverlay();
+    overlayLoop = video.paused || video.ended ? null : requestAnimationFrame(followPlayback);
+  };
+  video.addEventListener('play', () => { if (overlayLoop === null) overlayLoop = requestAnimationFrame(followPlayback); });
   video.addEventListener('timeupdate',previewOverlay);
   root.addEventListener('input',previewOverlay);
   async function loadLogo(url){const image=new Image();image.src=url;await image.decode();logo=image;previewOverlay();}
-  try{const style=JSON.parse(localStorage.getItem('cutline-brand'));if(style){$('.caption-color').value=style.color;if(style.logo)loadLogo(style.logo).catch(()=>{});}}catch{}
+  try{const brand=JSON.parse(localStorage.getItem('cutline-brand'));if(brand){if(brand.style)setCaptionStyle(brand.style, brand.styleId);$('.caption-color').value=brand.color;captionStyle={...captionStyle,color:brand.color};if(brand.logo)loadLogo(brand.logo).catch(()=>{});}}catch{}
   $('.brand-logo').onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
     if(file.size>512000||!['image/png','image/jpeg','image/webp'].includes(file.type))return message('Choose a PNG, JPEG or WebP logo under 500 KB.');
     const reader=new FileReader();reader.onload=()=>loadLogo(reader.result).catch(()=>message('Could not read that logo.'));reader.readAsDataURL(file);
   };
   $('.clear-brand').onclick=()=>{logo=null;$('.brand-logo').value='';previewOverlay();};
-  $('.save-brand').onclick=()=>{try{localStorage.setItem('cutline-brand',JSON.stringify({color:$('.caption-color').value,logo:logo?.src}));message('Brand style saved for future clips.');}catch{message('Could not save this style.');}};
+  $('.save-brand').onclick=()=>{try{localStorage.setItem('cutline-brand',JSON.stringify({color:$('.caption-color').value,style:captionStyle,styleId:styleSelect.value,logo:logo?.src}));message('Brand style and caption look saved for future clips.');}catch{message('Could not save this style.');}};
+  const captionContext = () => ({niche: document.getElementById('niche')?.value || ''});
+  function cleanWords(words) {
+    return words.map(word => ({...word, text: cleanCaptionWord(word.text)})).filter(word => word.text);
+  }
   async function runTranscribeAndVerify(skipConfirm = false){
     if(transcribing||!real())return null;
     if(!skipConfirm && cues.length&&!confirm('Replace these captions with generated captions?'))return null;
     const source=state.file, initialRevision=editRevision;
+    const controller=new AbortController();
+    const changed=()=>source!==state.file || initialRevision!==editRevision;
+    const status=text=>{$('.caption-verify-status').textContent=text;message(text);};
     transcribing=true;summary();message('Preparing the audio for captions…');
-    const context=new AudioContext({sampleRate:16000});
     try{
-      const buffer=await context.decodeAudioData(await source.arrayBuffer());
-      if(source!==state.file || initialRevision!==editRevision)return null;
-      const samples = new Float32Array(buffer.length);
-      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-        const data = buffer.getChannelData(channel);
-        for (let i = 0; i < samples.length; i++) samples[i] += data[i] / buffer.numberOfChannels;
+      const {samples,duration}=await decodeToMono16k(source);
+      if(changed())return null;
+      stopCaptionWorker=()=>controller.abort();
+      $('.stop-captions').hidden=false;
+      const stages={'loading-model':'Loading Whisper on your device…',transcribing:'Whisper is writing the words…','second-listen':'Second listen: loading Meta’s model to check each word…'};
+      const result=await transcribeVerified(samples,{duration,signal:controller.signal,check:$('.caption-second-listen').checked,onProgress:progress=>{
+        if(changed())return controller.abort();
+        status(progress.stage==='listening'?`Second listen: checked ${Math.floor(progress.seconds)} of ${Math.ceil(duration)} seconds…`:(stages[progress.stage]||'Working on captions…'));
+      }});
+      if(changed())return null;
+      let words=cleanWords(result.words);
+      if(!words.length){status('No clear speech found. Listen to the clip or enter captions by hand.');return null;}
+      if(result.checked&&$('.caption-ai-review').checked&&words.some(w=>FLAGGED_CHECKS.has(w.check))){
+        status('Grammar and sense pass on the highlighted words…');
+        const review=await reviewFlaggedWords(words,{context:captionContext()});
+        if(changed())return null;
+        words=review.words;
       }
-      const meta = $('.caption-engine').value === 'meta';
-      let rawCues, sttProvider;
-      if (!meta) {
-        try {
-          const apiKey = localStorage.getItem('cutline-gemini-key') || localStorage.getItem('gemini-api-key') || '';
-          const result = await transcribeWithGoogleGemini({samples, duration:buffer.duration, apiKey});
-          if (result) { rawCues = result.cues; sttProvider = 'Gemini'; }
-        } catch {}
-      }
-      if (!rawCues) {
-        message(meta ? 'Loading Meta’s multilingual model on your device…' : 'Loading multilingual Whisper…');
-        worker = new Worker(new URL(meta ? './omni-worker.js' : './transcribe-worker.js', import.meta.url), {type:'module'});
-        const response = await new Promise((resolve, reject) => {
-          stopCaptionWorker = () => reject(Error('Caption generation stopped.'));
-          $('.stop-captions').hidden = false;
-          worker.onerror = () => reject(Error('Caption model unavailable. Try another caption engine.'));
-          worker.onmessage = ({data}) => {
-            if (data.type !== 'partial') return resolve(data);
-            if (source !== state.file || initialRevision !== editRevision) return reject(Error('Caption generation stopped because the edit changed.'));
-            (partialCaptions ??= []).push(...data.lines);
-            previewOverlay();
-            const update = `Captioned ${Math.floor(data.seconds)} of ${Math.ceil(buffer.duration)} seconds. ${data.lines.at(-1)?.text || ''}`;
-            $('.caption-verify-status').textContent = update;
-            message(update);
-          };
-          worker.postMessage({samples,duration:buffer.duration}, [samples.buffer]);
-        });
-        stopCaptionWorker = null;
-        $('.stop-captions').hidden = true;
-        if (response.error) throw Error(response.error);
-        rawCues = response.cues;
-        sttProvider = meta ? 'Meta Omnilingual ASR v2' : 'Whisper';
-        if (response.languages?.length) sttProvider += ` (likely languages: ${response.languages.join(', ')})`;
-      }
-      if(source!==state.file || initialRevision!==editRevision)return null;
-      if (!rawCues?.length) {
-        message('No clear speech found. Listen to the clip or enter captions by hand.');
-        return null;
-      }
-      const reelCues = splitIntoReelCues(rawCues, 5);
-      const revision = editRevision;
-      const verified = await verifyCaptionsWithGemini({
-        cues: reelCues,
-        ...(meta ? {fetchImpl:null} : {}),
-        niche: document.getElementById('niche')?.value || '',
-        goal: document.getElementById('goal')?.value || '',
-        seriesNotes: document.getElementById('canon-input')?.value || '',
-      });
-      if (source !== state.file || revision !== editRevision) return null;
       recordHistory('Generate captions');
-      cues = verified.cues;
-      if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
+      cues=wordsToCues(words,{maxWords:5});
+      heardOnly=result.heardOnly||[];
+      if(!$('.post-copy').value.trim())$('.post-copy').value=buildFallbackPostCopy({niche:document.getElementById('niche')?.value||'',goal:document.getElementById('goal')?.value||'',seriesNotes:document.getElementById('canon-input')?.value||'',cues});
       renderCaptions();previewOverlay();
-      const statusText = `Generated ${cues.length} draft captions with ${sttProvider}. Listen back to check the words and timing.`;
-      if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
-      message(statusText);
-      return verified;
+      const check=checkSummary(words);
+      const detail=result.checked?describeCheck(check):`The second listen did not run${result.checkError?` (${result.checkError})`:''}, so no word is checked yet. Listen before publishing.`;
+      status(`Wrote ${cues.length} caption lines (${words.length} words). ${detail}`);
+      return {cues,postCopy:$('.post-copy').value,summary:check,appropriate:true};
     }catch(error){
-      if(source===state.file){message(error.message);$('.caption-verify-status').textContent=error.message;}
+      if(source===state.file)status(controller.signal.aborted?'Caption generation stopped.':(error?.message||'Could not generate captions.'));
       return null;
     }
-    finally{stopCaptionWorker=null;$('.stop-captions').hidden=true;partialCaptions=null;previewOverlay();worker?.terminate();worker=null;transcribing=false;await context.close();summary();}
+    finally{stopCaptionWorker=null;$('.stop-captions').hidden=true;previewOverlay();transcribing=false;summary();}
   }
   $('.stop-captions').onclick=()=>stopCaptionWorker?.();
   $('.transcribe').onclick=()=>runTranscribeAndVerify(false);
   $('.verify-captions').onclick=async()=>{
-    if (!cues.length) {
-      if ($('.caption-verify-status')) $('.caption-verify-status').textContent = 'Add or generate captions first.';
-      return;
-    }
-    recordHistory('Verify captions');
-    const source = state.file, revision = editRevision;
-    const verified = await verifyCaptionsWithGemini({
-      cues,
-      niche: document.getElementById('niche')?.value || '',
-      goal: document.getElementById('goal')?.value || '',
-      seriesNotes: document.getElementById('canon-input')?.value || '',
-    });
-    if (source !== state.file || revision !== editRevision) return;
-    cues = verified.cues;
-    if (!$('.post-copy').value.trim()) $('.post-copy').value = verified.postCopy;
-    renderCaptions();previewOverlay();
-    const statusText = `Checked the text of ${cues.length} captions. ${verified.appropriate ? '' : 'Some wording needs review. '}Play the clip to check what was said.`;
-    if ($('.caption-verify-status')) $('.caption-verify-status').textContent = statusText;
-    message(statusText);
+    const status=text=>{$('.caption-verify-status').textContent=text;};
+    const words=cues.flatMap(c=>c.words||[]);
+    if(!words.some(w=>w.heard!==undefined))return status('Generate checked captions first. Lines typed by hand have no second listen to compare with.');
+    if(!words.some(w=>FLAGGED_CHECKS.has(w.check)))return status('Nothing is highlighted. Listen once before publishing anyway.');
+    const source=state.file, revision=editRevision;
+    const button=$('.verify-captions');button.disabled=true;status('Grammar and sense pass on the highlighted words…');
+    try{
+      const review=await reviewFlaggedWords(words,{context:captionContext()});
+      if(source!==state.file||revision!==editRevision)return;
+      if(review.reviewedBy!=='gemini+audio')return status('The grammar and sense pass is not available right now. Highlighted words are unchanged.');
+      recordHistory('Re-check captions');
+      let next=0;
+      cues=cues.map(cue=>{const count=cue.words?.length||0;const updated=review.words.slice(next,next+count);next+=count;return count?{...cue,words:updated,text:updated.map(w=>w.text).join(' '),reviewed:false}:cue;});
+      renderCaptions();previewOverlay();
+      const applied=review.decisions.filter(d=>d.applied).length, suggested=review.decisions.length-applied;
+      status(`${applied} ${applied===1?'word':'words'} corrected to match the audio, ${suggested} left as suggestions. ${describeCheck(review.summary)}`);
+    }finally{button.disabled=false;}
   };
+  function wordTitle(word){
+    const heard=word.heard?`“${word.heard}”`:'nothing';
+    const base={
+      confirmed:`Both speech models heard this (second model: ${heard}).`,
+      close:`Second model heard ${heard}. Probably right; listen to be sure.`,
+      disputed:`Second model heard ${heard}. Listen to this word.`,
+      unheard:'The second model heard no letters here. Whisper may have added this word.',
+      fixed:`Changed from “${word.fixedFrom}” because it is closer to what the audio model heard (${heard}).`,
+      edited:'Edited by you.',
+    }[word.check]||'Not checked against the audio.';
+    return [base,word.suggestion?`Suggested “${word.suggestion}”, not applied because it is not closer to the audio.`:'',word.note?`Note: ${word.note}`:''].filter(Boolean).join(' ');
+  }
+  function listen(start,end){
+    if(!real()||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return;
+    stop();video.currentTime=Math.max(0,start-.25);
+    captionReviewEnd=Math.min(state.duration,end+.25);
+    video.play().catch(()=>message('Press play to listen to this part.'));
+  }
   function renderCaptions() {
     const list = $('.caption-list');
-    const remaining = cues.filter(c => !c.reviewed).length;
-    $('.caption-review-summary').textContent = remaining ? `${remaining} lines still need your review. Generated captions can mishear words; listen before publishing.` : cues.length ? 'All lines marked reviewed by you.' : 'No captions yet.';
+    const open = cues.filter(c => !c.reviewed);
+    const toListen = open.flatMap(c => c.words || []).filter(w => FLAGGED_CHECKS.has(w.check) || !w.check).length;
+    $('.caption-review-summary').textContent = !cues.length ? 'No captions yet.'
+      : open.length ? `${open.length} lines not yet marked reviewed${toListen ? `, with ${toListen} highlighted ${toListen === 1 ? 'word' : 'words'} to listen to` : ''}. Automatic captions can still be wrong where both models agree.`
+      : 'All lines marked reviewed by you.';
+    const notes = $('.caption-check-notes');
+    notes.replaceChildren(...heardOnly.map(item => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'link-button';
+      button.textContent = `At ${item.start.toFixed(1)} s the second model heard “${item.text}”, which is not in the captions (often a repeat or false start). Listen`;
+      button.onclick = () => listen(item.start, item.end);
+      li.append(button); return li;
+    }));
     list.replaceChildren();
     for (const cue of cues) {
       const row = document.createElement('div');
+      row.className = 'caption-row';
       for (const field of ['start','end','text']) {
         const label = document.createElement('label');
         label.textContent = {start:'From (s)',end:'Until (s)',text:'Caption'}[field];
@@ -781,27 +848,69 @@ export function setupEditor(state, video) {
         input.type = field === 'text' ? 'text' : 'number';
         input.step = '0.01'; input.maxLength = 240; input.value = cue[field];
         let editing = false;
-        input.onchange = () => { editing = false; };
-        input.oninput = () => { if (!editing) { recordHistory('Edit caption'); editing = true; } else editRevision++; cue[field] = field === 'text' ? input.value : input.valueAsNumber; cue.reviewed = false; row.querySelector('.caption-reviewed').textContent = 'Mark reviewed'; $('.caption-review-summary').textContent = 'Caption changed. Listen and review it again before publishing.'; previewOverlay(); };
+        input.onchange = () => { editing = false; renderCaptions(); };
+        input.oninput = () => {
+          if (!editing) { recordHistory('Edit caption'); editing = true; } else editRevision++;
+          cue[field] = field === 'text' ? input.value : input.valueAsNumber;
+          cue.words = retimeCueWords(cue);
+          cue.reviewed = false;
+          row.querySelector('.caption-reviewed').textContent = 'Mark reviewed';
+          $('.caption-review-summary').textContent = 'Caption changed. Listen and review it again before publishing.';
+          previewOverlay();
+        };
         label.append(input); row.append(label);
+      }
+      if (cue.words?.length) {
+        const chips = document.createElement('p');
+        chips.className = 'caption-words';
+        for (const word of cue.words) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `caption-word check-${word.check || 'unchecked'}${word.suggestion || word.note ? ' has-note' : ''}`;
+          chip.textContent = word.text;
+          chip.title = wordTitle(word) + ' Click to listen.';
+          chip.setAttribute('aria-label', `${word.text}. ${chip.title}`);
+          chip.onclick = () => listen(word.start, word.end);
+          chips.append(chip, ' ');
+        }
+        for (const [i, word] of cue.words.entries()) {
+          if (!word.suggestion) continue;
+          const use = document.createElement('button');
+          use.type = 'button'; use.className = 'button small';
+          use.textContent = `Use “${word.suggestion}”`;
+          use.onclick = () => {
+            recordHistory('Use caption suggestion');
+            const words = cue.words.map((w, j) => j === i ? {...w, text: w.suggestion, fixedFrom: w.text, suggestion: undefined, check: 'edited'} : w);
+            Object.assign(cue, {words, text: words.map(w => w.text).join(' '), reviewed: false});
+            renderCaptions(); previewOverlay();
+          };
+          chips.append(use);
+        }
+        row.append(chips);
       }
       const remove = document.createElement('button');
       remove.className = 'button'; remove.textContent = 'Remove caption';
       remove.onclick = () => { recordHistory('Remove caption'); cues = cues.filter(item => item !== cue); renderCaptions(); previewOverlay(); };
-      const listen = document.createElement('button');
-      listen.className = 'button'; listen.textContent = 'Listen to this line';
-      listen.onclick = async () => {
-        if (!real() || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) || cue.end <= cue.start) return;
-        stop(); video.currentTime = Math.max(0, cue.start - .2);
-        captionReviewEnd = Math.min(state.duration, cue.end + .2);
-        try { await video.play(); } catch { message('Press play to listen to this line.'); }
-      };
+      const play = document.createElement('button');
+      play.className = 'button'; play.textContent = 'Listen to this line';
+      play.onclick = () => listen(cue.start, cue.end);
       const reviewed = document.createElement('button');
       reviewed.className = 'button caption-reviewed'; reviewed.textContent = cue.reviewed ? 'Reviewed ✓' : 'Mark reviewed';
       reviewed.onclick = () => { recordHistory('Review caption'); cue.reviewed = !cue.reviewed; renderCaptions(); };
-      row.append(listen, reviewed, remove); list.append(row);
+      row.append(play, reviewed, remove); list.append(row);
     }
   }
+  $('.download-ass').onclick = () => {
+    if (!real() || !cues.length) return message('Generate or add captions first.');
+    const speed = playbackSpeed();
+    const timed = editedCaptions(cues, retainedSegments(state.duration, cuts))
+      .map(c => speed === 1 ? c : {...c, start: c.start / speed, end: c.end / speed, words: c.words?.map(w => ({...w, start: w.start / speed, end: w.end / speed}))});
+    const url = URL.createObjectURL(new Blob([assFile(timed, captionStyle, video.videoWidth || 1080, video.videoHeight || 1920)], {type: 'text/plain'}));
+    const link = document.createElement('a');
+    link.href = url; link.download = 'cutline-captions.ass'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    message('Styled subtitles saved. They follow the edited MP4’s timing; export with the caption overlay off if you add them in another editor.');
+  };
   $('.clear-captions').onclick = () => {
     if (!cues.length) return;
     recordHistory('Clear captions');
@@ -1147,7 +1256,7 @@ export function setupEditor(state, video) {
     applyPreset: preset => {
       recordHistory(`Preset: ${preset.name}`);
       if ($('.speed')) { $('.speed').value = String(preset.speed || '1'); previousSpeed = $('.speed').value; video.playbackRate = playbackSpeed(); }
-      if ($('.caption-color') && preset.captionColor) $('.caption-color').value = preset.captionColor;
+      if ($('.caption-color') && preset.captionColor) { $('.caption-color').value = preset.captionColor; captionStyle = {...captionStyle, color: preset.captionColor}; }
       if ($('.burn')) $('.burn').checked = preset.burn !== false;
       previewOverlay();
       summary();
@@ -1156,7 +1265,7 @@ export function setupEditor(state, video) {
   });
   function refresh() {
     versionLibrary.refresh();
-    if (draftFile !== state.file) { stopCaptionWorker?.(); partialCaptions=null; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
+    if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}
@@ -1915,7 +2024,7 @@ export function setupEditor(state, video) {
     if (!returnBytes) $('.save-draft').click();
     const credit = overrideSnapshot ? (exportSnapshot.musicCredit || '') : musicCredit;
     const copy = [exportSnapshot.postCopy ?? $('.post-copy').value, credit].filter(Boolean).join('\n\n');
-    const color = exportSnapshot.captionColor ?? $('.caption-color').value;
+    const exportStyle = sanitizeStyle({...(exportSnapshot.captionStyle || captionStyle), color: exportSnapshot.captionColor ?? captionStyle.color}, CAPTION_PRESETS.clean);
     const burn = typeof exportSnapshot.burn === 'boolean' ? exportSnapshot.burn : $('.burn').checked;
     stop();const segments=retainedSegments(state.duration,activeCuts);if(!segments.length)return;
     const file=state.file, originalDuration=state.duration, version=++generation;exporting=true;summary();$('.cancel').disabled=false;
@@ -1935,18 +2044,25 @@ export function setupEditor(state, video) {
       await encoder.writeFile('input',new Uint8Array(await file.arrayBuffer()));
       const speed=Number(exportSnapshot.speed);
       const audio=exportAudioFilter(segments,speed);
-      const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed});
+      const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed,words:c.words?.map(w=>({...w,start:w.start/speed,end:w.end/speed}))});
       const base=['-i','input'];
       let filter=exportFilter(segments,speed,exportSnapshot.cameraAngles,{width:exportWidth,height:exportHeight}), output='outv';
       let nextInputIndex = 1;
-      if(burn){
-        for(const [i,cue] of subtitles.entries()){
-          const name='caption-'+i+'.png';
-          await encoder.writeFile(name,await png(captionImage(cue.text,exportWidth,exportHeight,color)));
-          base.push('-i',name);
-          filter+=';['+output+']['+(nextInputIndex++)+":v]overlay=enable='gte(t,"+cue.start+")*lt(t,"+cue.end+")'[caption"+i+']';
-          output='caption'+i;
+      if(burn&&subtitles.length){
+        // One image per caption state (line, or line with the spoken word lit), played as a
+        // timed image stream so memory stays at one frame however many words there are.
+        const states=captionStates(subtitles,exportStyle);
+        const names=[];
+        await encoder.writeFile('caption-blank.png',await png(captionStateImage({words:[]},exportStyle,exportWidth,exportHeight)));
+        for(const [i,item] of states.entries()){
+          if(version!==generation)return;
+          names.push('caption-'+i+'.png');
+          await encoder.writeFile(names[i],await png(captionStateImage(item,exportStyle,exportWidth,exportHeight)));
         }
+        await encoder.writeFile('captions.txt',captionOverlayList(states,names,'caption-blank.png'));
+        base.push('-f','concat','-safe','0','-i','captions.txt');
+        filter+=';['+(nextInputIndex++)+':v]format=rgba,setpts=PTS-STARTPTS[captionstream];['+output+'][captionstream]overlay=eof_action=pass:repeatlast=0[captioned]';
+        output='captioned';
       }
       if(exportLogo){
         const stamp=document.createElement('canvas');stamp.width=Math.max(1,Math.round(exportWidth*.15));
@@ -1999,7 +2115,7 @@ export function setupEditor(state, video) {
       if(pack){
         const cover=document.createElement('canvas');cover.width=video.videoWidth;cover.height=video.videoHeight;
         cover.getContext('2d').drawImage(video,0,0);
-        payload=makePack(data,await png(state.cover?document.querySelector('#reel-canvas'):cover),subtitles,copy);
+        payload=makePack(data,await png(state.cover?document.querySelector('#reel-canvas'):cover),subtitles,copy,assFile(subtitles,exportStyle,exportWidth,exportHeight));
       }
       if(version!==generation)return;
       if(returnBytes)return payload;
@@ -2064,9 +2180,10 @@ export function setupEditor(state, video) {
     if (directives.generateCaptions && cues.length && !verified) {
       verified = await verifyCaptionsWithGemini({cues, niche, goal, seriesNotes});
       if (source !== state.file || revision !== editRevision) return null;
-      cues = verified.cues;
+      // Checked captions keep their word timings; only hand-typed lines are re-split.
+      if (!cues.some(c => c.words?.length)) cues = verified.cues;
     }
-    if ($('.caption-color') && directives.captionColor) $('.caption-color').value = directives.captionColor;
+    if ($('.caption-color') && directives.captionColor) { $('.caption-color').value = directives.captionColor; captionStyle = {...captionStyle, color: directives.captionColor}; }
     if (!$('.post-copy').value.trim()) {
       $('.post-copy').value = verified?.postCopy || buildFallbackPostCopy({niche, goal, seriesNotes, cues});
     }
