@@ -1,0 +1,420 @@
+// Smart merge planner: turns several raw clips (each with word timings) into
+// one ordered list of kept ranges, with a plain reason for every cut.
+//
+// It removes: repeated lines (keeps the strongest take), false starts,
+// stutters, standalone fillers ("um", "uh") and dead air. "Delivery cues"
+// are measurable audio signals only (pace, mid-line pauses, fillers,
+// volume, trailing off). They are not a judgment of how the speaker feels.
+// Pure functions, no DOM, so the planner runs in Node tests and browsers.
+
+export const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'ah', 'ahh', 'hmm', 'mm', 'mmm']);
+const SOFT_FILLERS = new Set(['like', 'basically', 'actually', 'literally', 'so']);
+
+export const DEFAULTS = Object.freeze({
+  phraseGap: 0.55,        // a pause longer than this ends a line
+  repeatSimilarity: 0.6,  // share of words two lines must have in common to count as retakes
+  minRepeatWords: 3,      // shorter lines ("okay", "so yeah") are never treated as retakes
+  keepPause: 0.18,        // breathing room kept around each line
+  deadAir: 0.5,           // pauses longer than this are tightened
+  minSegment: 0.25,       // kept ranges shorter than this are dropped
+});
+
+export function naturalCompare(a, b) {
+  return String(a).localeCompare(String(b), undefined, {numeric: true, sensitivity: 'base'});
+}
+
+export function normalizeWord(text) {
+  return String(text || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}']+/gu, '').replace(/^'+|'+$/g, '');
+}
+
+// Whisper sometimes gives only phrase-level chunks. Spread their words evenly
+// so the rest of the planner can still work at word level.
+export function wordsFromChunks(chunks = []) {
+  const words = [];
+  for (const chunk of chunks) {
+    const start = Number(chunk.start ?? chunk.timestamp?.[0]);
+    const end = Number(chunk.end ?? chunk.timestamp?.[1]);
+    const parts = String(chunk.text || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length || !Number.isFinite(start) || !(end > start)) continue;
+    const step = (end - start) / parts.length;
+    parts.forEach((text, i) => words.push({text, start: start + i * step, end: start + (i + 1) * step}));
+  }
+  return words;
+}
+
+export function cleanWords(words = [], duration = Infinity) {
+  return words
+    .map(w => ({text: String(w.text ?? '').trim(), start: Number(w.start ?? w.timestamp?.[0]), end: Number(w.end ?? w.timestamp?.[1])}))
+    .filter(w => w.text && Number.isFinite(w.start) && Number.isFinite(w.end))
+    .map(w => ({...w, start: Math.max(0, Math.min(w.start, duration)), end: Math.max(0, Math.min(Math.max(w.end, w.start + 0.04), duration)), norm: normalizeWord(w.text)}))
+    .filter(w => w.end > w.start)
+    .sort((a, b) => a.start - b.start);
+}
+
+// Whisper often stretches a word over the silence before or after it (the
+// first word after a pause can "start" a second early). Pull each word's
+// edges in to where there is actual sound, using the loudness envelope.
+export function snapWordsToAudio(words, envelope) {
+  if (!envelope?.values?.length || !(envelope.rate > 0)) return words;
+  const sorted = [...envelope.values].sort((a, b) => a - b);
+  const loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  const floor = Math.max(0.008, loud * 0.1);
+  const voiced = t => (envelope.values[Math.floor(t * envelope.rate)] ?? 0) >= floor;
+  const step = 1 / envelope.rate;
+  return words.map(w => {
+    let start = w.start, end = w.end;
+    while (start + step < end - 0.08 && !voiced(start)) start += step;
+    while (end - step > start + 0.08 && !voiced(end - step)) end -= step;
+    return start === w.start && end === w.end ? w : {...w, start, end};
+  });
+}
+
+export function phrasesFromWords(words, {phraseGap = DEFAULTS.phraseGap} = {}) {
+  const phrases = [];
+  let current = [];
+  const flush = () => {
+    if (!current.length) return;
+    phrases.push({
+      start: current[0].start,
+      end: current.at(-1).end,
+      words: current,
+      text: current.map(w => w.text).join(' '),
+      tokens: current.map(w => w.norm).filter(t => t && !FILLERS.has(t)),
+    });
+    current = [];
+  };
+  for (const word of words) {
+    const previous = current.at(-1);
+    if (previous && (word.start - previous.end > phraseGap || /[.!?]["')\]]*$/.test(previous.text))) flush();
+    current.push(word);
+  }
+  flush();
+  return phrases;
+}
+
+function lcsLength(a, b) {
+  const row = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const above = row[j];
+      row[j] = a[i - 1] === b[j - 1] ? diagonal + 1 : Math.max(row[j], row[j - 1]);
+      diagonal = above;
+    }
+  }
+  return row[b.length];
+}
+
+// 0..1 share of words, in order, that two lines have in common.
+export function lineSimilarity(a, b) {
+  if (!a.length || !b.length) return 0;
+  return 2 * lcsLength(a, b) / (a.length + b.length);
+}
+
+// How much of `short` appears, in order, inside `long` (1 = fully contained).
+export function containment(short, long) {
+  if (!short.length) return 0;
+  return lcsLength(short, long) / short.length;
+}
+
+function median(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+// Root-mean-square loudness for a time range, from an optional envelope
+// {rate, values} (one value per 1/rate seconds).
+export function loudness(envelope, start, end) {
+  if (!envelope?.values?.length || !(envelope.rate > 0)) return null;
+  const from = Math.max(0, Math.floor(start * envelope.rate));
+  const to = Math.min(envelope.values.length, Math.max(from + 1, Math.ceil(end * envelope.rate)));
+  let sum = 0, count = 0;
+  for (let i = from; i < to; i++) { sum += envelope.values[i] ** 2; count++; }
+  return count ? Math.sqrt(sum / count) : null;
+}
+
+// Measurable delivery cues for one line. Score is 0-100; higher = steadier.
+export function deliveryCues(phrase, baseline = {}, envelope = null) {
+  const words = phrase.words;
+  const notes = [];
+  let score = 100;
+  const spoken = words.filter(w => !FILLERS.has(w.norm));
+  const fillers = words.length - spoken.length;
+  const soft = words.filter(w => SOFT_FILLERS.has(w.norm)).length;
+  if (fillers) { score -= Math.min(30, fillers * 12); notes.push(fillers === 1 ? '1 filler word' : `${fillers} filler words`); }
+  if (soft >= 3) { score -= 6; notes.push('several "like/so/basically"'); }
+  let hesitation = 0;
+  for (let i = 1; i < words.length; i++) {
+    const gap = words[i].start - words[i - 1].end;
+    if (gap > 0.35) hesitation += gap;
+  }
+  if (hesitation > 0.3) { score -= Math.min(25, Math.round(hesitation * 20)); notes.push(`${hesitation.toFixed(1)}s of mid-line pauses`); }
+  const talking = Math.max(0.2, phrase.end - phrase.start);
+  const pace = spoken.length / talking;
+  if (baseline.pace && spoken.length >= 3) {
+    if (pace < baseline.pace * 0.7) { score -= 12; notes.push('slower than this speaker usually talks'); }
+    else if (pace > baseline.pace * 1.45) { score -= 6; notes.push('faster than this speaker usually talks'); }
+  }
+  const level = loudness(envelope, phrase.start, phrase.end);
+  if (level !== null && baseline.level) {
+    if (level < baseline.level * 0.55) { score -= 12; notes.push('quieter than the rest'); }
+    const tailStart = phrase.start + talking * 0.7;
+    const head = loudness(envelope, phrase.start, tailStart);
+    const tail = loudness(envelope, tailStart, phrase.end);
+    if (head && tail !== null && talking > 1.2 && tail < head * 0.45) { score -= 10; notes.push('trails off at the end'); }
+  }
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  const label = score >= 80 ? 'steady' : score >= 55 ? 'some hesitation' : 'hesitant';
+  return {score, label, notes, pace: Number(pace.toFixed(2)), fillers};
+}
+
+// Union-find over lines that look like retakes of the same sentence.
+function groupRetakes(lines, {repeatSimilarity, minRepeatWords}) {
+  const parent = lines.map((_, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < lines.length; i++) {
+    const a = lines[i].tokens;
+    if (a.length < minRepeatWords) continue;
+    for (let j = i + 1; j < lines.length; j++) {
+      const b = lines[j].tokens;
+      if (b.length < minRepeatWords) continue;
+      // Short lines share common words by chance, so they must match more closely.
+      const needed = Math.min(a.length, b.length) < 6 ? Math.max(repeatSimilarity, 0.8) : repeatSimilarity;
+      const similar = lineSimilarity(a, b) >= needed;
+      // A shorter take fully inside a longer one ("Hi I'm Ria" vs "Hi I'm Ria and today...").
+      const inside = Math.min(a.length, b.length) >= minRepeatWords + 1 &&
+        containment(a.length <= b.length ? a : b, a.length <= b.length ? b : a) >= 0.85;
+      if (similar || inside) parent[find(j)] = find(i);
+    }
+  }
+  const groups = new Map();
+  lines.forEach((line, i) => {
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(i);
+  });
+  return [...groups.values()].filter(g => g.length > 1);
+}
+
+function fmt(seconds) {
+  const s = Math.max(0, seconds);
+  return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+}
+
+export function mergeRanges(ranges, joinGap = 0.05) {
+  const sorted = ranges.filter(r => r.end > r.start).sort((a, b) => a.start - b.start);
+  const out = [];
+  for (const range of sorted) {
+    const last = out.at(-1);
+    if (last && range.start <= last.end + joinGap) last.end = Math.max(last.end, range.end);
+    else out.push({start: range.start, end: range.end});
+  }
+  return out;
+}
+
+/**
+ * Plan a smart merge.
+ * clips: [{id, name, duration, words?: [{text,start,end}], chunks?, envelope?: {rate, values}, silent?: [{start,end}]}]
+ * Returns {clips:[{id,name,duration,keep:[{start,end}],cuts:[{start,end,kind,reason}],lines:[...]}], takes, summary}
+ */
+export function planSmartMerge(inputClips, options = {}) {
+  const opts = {...DEFAULTS, ...options};
+  const clips = [...inputClips].map((clip, index) => ({...clip, index}));
+  if (!options.keepOrder) clips.sort((a, b) => naturalCompare(a.name, b.name));
+
+  // 1. Lines per clip.
+  const lines = [];
+  for (const clip of clips) {
+    const raw = clip.words?.length ? clip.words : wordsFromChunks(clip.chunks);
+    clip.cleanWords = snapWordsToAudio(cleanWords(raw, clip.duration), clip.envelope);
+    for (const phrase of phrasesFromWords(clip.cleanWords, opts)) lines.push({...phrase, clip});
+  }
+
+  // 2. Speaker baseline (median pace and loudness over every line).
+  const baseline = {
+    pace: median(lines.filter(l => l.tokens.length >= 3).map(l => l.tokens.length / Math.max(0.2, l.end - l.start))),
+    level: median(lines.map(l => loudness(l.clip.envelope, l.start, l.end))),
+  };
+  lines.forEach((line, i) => { line.order = i; line.cues = deliveryCues(line, baseline, line.clip.envelope); });
+
+  const cuts = new Map(clips.map(c => [c, []]));
+  const cutLine = (line, kind, reason) => { line.cut = {kind, reason}; cuts.get(line.clip).push({start: line.start, end: line.end, kind, reason, wholeLine: true}); };
+
+  // 3. False starts: a short line that the very next line (same clip) restarts.
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const a = lines[i], b = lines[i + 1];
+    if (a.clip !== b.clip || a.cut || !a.tokens.length) continue;
+    const head = b.tokens.slice(0, a.tokens.length);
+    if (a.tokens.length < b.tokens.length && a.tokens.length <= 8 &&
+        lineSimilarity(a.tokens, head) >= 0.75 && b.start - a.end < 3) {
+      cutLine(a, 'false-start', `False start: "${a.text}" is restarted right after`);
+    }
+  }
+
+  // 4. Retakes across all clips: keep the strongest take of each repeated line.
+  const takes = [];
+  const candidates = lines.filter(l => !l.cut);
+  for (const group of groupRetakes(candidates, opts)) {
+    const members = group.map(i => candidates[i]);
+    const longest = Math.max(...members.map(m => m.tokens.length));
+    const rank = m => m.cues.score + 25 * (m.tokens.length / longest) + m.order * 0.01; // later take wins ties
+    const best = members.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+    for (const m of members) {
+      if (m === best) continue;
+      const where = best.clip === m.clip ? `at ${fmt(best.start)}` : `in ${best.clip.name} at ${fmt(best.start)}`;
+      const why = m.tokens.length < best.tokens.length * 0.8 ? 'it is more complete'
+        : m.cues.score < best.cues.score ? `its delivery is steadier (${best.cues.score} vs ${m.cues.score})` : 'it is the later take';
+      cutLine(m, 'repeat', `Repeated line. Kept the take ${where} because ${why}`);
+    }
+    takes.push({text: best.text, kept: {clip: best.clip.id, start: best.start, end: best.end, score: best.cues.score},
+      dropped: members.filter(m => m !== best).map(m => ({clip: m.clip.id, start: m.start, end: m.end, score: m.cues.score}))});
+  }
+
+  // 5. Inside kept lines: restarts ("so today I so today I want"), stutters
+  // ("I I I") and standalone fillers ("um").
+  for (const line of lines) {
+    if (line.cut) continue;
+    const words = line.words.filter(w => !FILLERS.has(w.norm));
+    for (const w of line.words) {
+      if (FILLERS.has(w.norm) && w.end - w.start >= 0.12) {
+        cuts.get(line.clip).push({start: w.start, end: w.end, kind: 'filler', reason: `Filler "${w.text.replace(/[^\p{L}]/gu, '')}"`});
+      }
+    }
+    for (let i = 0; i < words.length; i++) {
+      for (let k = Math.min(6, (words.length - i) >> 1); k >= 1; k--) {
+        let same = true;
+        for (let j = 0; j < k && same; j++) same = Boolean(words[i + j].norm) && words[i + j].norm === words[i + k + j].norm;
+        if (!same || words[i + k].start - words[i + k - 1].end > 1.2) continue;
+        if (k === 1 && words[i].norm.length > 6) continue; // "very very" style emphasis on long words is rare; skip
+        const said = words.slice(i, i + k).map(w => w.text).join(' ');
+        cuts.get(line.clip).push({start: words[i].start, end: words[i + k].start,
+          kind: k === 1 ? 'stutter' : 'false-start', reason: k === 1 ? `Stutter: "${said} ${words[i + 1].text}"` : `Restart: "${said}" is said again right after`});
+        i += k - 1;
+        break;
+      }
+    }
+  }
+
+  // 6. Keep ranges per clip: spoken lines that survived, with a little air.
+  const result = clips.map(clip => {
+    const clipLines = lines.filter(l => l.clip === clip);
+    const clipCuts = cuts.get(clip);
+    let keep;
+    if (clipLines.length) {
+      keep = mergeRanges(clipLines.filter(l => !l.cut).map(l => ({
+        start: Math.max(0, l.start - opts.keepPause), end: Math.min(clip.duration, l.end + opts.keepPause),
+      })), opts.deadAir - 2 * opts.keepPause);
+    } else if (clip.silent?.length) {
+      // No speech found: fall back to removing long quiet stretches.
+      const quiet = mergeRanges(clip.silent.filter(s => s.end - s.start >= 1));
+      keep = invert(quiet, clip.duration);
+      for (const q of quiet) clipCuts.push({start: q.start, end: q.end, kind: 'dead-air', reason: 'Quiet stretch with no speech'});
+    } else {
+      keep = [{start: 0, end: clip.duration}];
+    }
+    // Remove word-level cuts (fillers, stutters) from kept ranges.
+    const inner = clipCuts.filter(c => ['filler', 'stutter', 'false-start'].includes(c.kind) && !c.wholeLine);
+    keep = subtract(keep, inner).filter(r => r.end - r.start >= opts.minSegment);
+    // Everything else not kept is dead air (lead-in, tail, long pauses).
+    const explained = mergeRanges(clipCuts);
+    for (const gap of invert(keep, clip.duration)) {
+      for (const piece of subtract([gap], explained)) {
+        if (piece.end - piece.start >= 0.3) clipCuts.push({start: piece.start, end: piece.end, kind: 'dead-air',
+          reason: piece.start < 0.05 ? 'Lead-in before the first word' : piece.end > clip.duration - 0.05 ? 'Tail after the last word' : 'Long pause'});
+      }
+    }
+    clipCuts.sort((a, b) => a.start - b.start);
+    const round = ({wholeLine, ...r}) => ({...r, start: +r.start.toFixed(3), end: +r.end.toFixed(3)});
+    return {
+      id: clip.id, name: clip.name, duration: clip.duration,
+      keep: keep.map(round), cuts: clipCuts.map(round),
+      lines: clipLines.map(l => ({start: +l.start.toFixed(3), end: +l.end.toFixed(3), text: l.text,
+        kept: !l.cut, cut: l.cut || null, delivery: l.cues, review: reviewNote(l)})),
+    };
+  });
+
+  const total = result.reduce((s, c) => s + c.duration, 0);
+  const kept = result.reduce((s, c) => s + c.keep.reduce((t, r) => t + r.end - r.start, 0), 0);
+  const counts = {};
+  for (const c of result.flatMap(r => r.cuts)) counts[c.kind] = (counts[c.kind] || 0) + 1;
+  return {
+    clips: result, takes,
+    summary: {clips: result.length, sourceSeconds: +total.toFixed(2), mergedSeconds: +kept.toFixed(2),
+      removedSeconds: +(total - kept).toFixed(2), counts, baseline: {pace: baseline.pace && +baseline.pace.toFixed(2)}},
+  };
+}
+
+// Whisper tends to tidy speech: a quick restart ("so today I, so today I want")
+// can come back as one stretched word. Flag those lines for a listen
+// instead of guessing what to cut.
+export function reviewNote(line) {
+  const long = line.words.find(w => w.end - w.start > 0.95 && w.norm.length <= 8);
+  return long ? `“${long.text}” runs ${(long.end - long.start).toFixed(1)}s, so the speech model may have skipped a quick repeat here. Listen to this line.` : null;
+}
+
+export function invert(ranges, duration) {
+  const out = [];
+  let at = 0;
+  for (const r of mergeRanges(ranges)) {
+    if (r.start > at) out.push({start: at, end: Math.min(r.start, duration)});
+    at = Math.max(at, r.end);
+  }
+  if (at < duration) out.push({start: at, end: duration});
+  return out;
+}
+
+export function subtract(ranges, holes) {
+  let out = ranges.map(r => ({...r}));
+  for (const hole of holes) {
+    const next = [];
+    for (const r of out) {
+      if (hole.end <= r.start || hole.start >= r.end) { next.push(r); continue; }
+      if (hole.start > r.start) next.push({start: r.start, end: hole.start});
+      if (hole.end < r.end) next.push({start: hole.end, end: r.end});
+    }
+    out = next;
+  }
+  return out;
+}
+
+// The merged timeline as an ordered list of {clipId, start, end}.
+export function mergedTimeline(plan) {
+  return plan.clips.flatMap(clip => clip.keep.map(r => ({clipId: clip.id, start: r.start, end: r.end})));
+}
+
+// ffmpeg arguments that render one clip's kept ranges as a normalized part
+// (same size, frame rate and audio format for every part) so parts can be
+// joined losslessly with the concat demuxer.
+export function partArgs({input, output, keep, width, height, fps = 30, hasAudio = true}) {
+  if (!keep.length) throw Error('Nothing to keep in this clip.');
+  const v = [], a = [], labels = [];
+  keep.forEach((r, i) => {
+    const s = r.start.toFixed(3), e = r.end.toFixed(3), d = (r.end - r.start).toFixed(3);
+    v.push(`[0:v]trim=start=${s}:end=${e},setpts=PTS-STARTPTS,scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
+      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+    const fadeOut = Math.max(0, r.end - r.start - 0.02).toFixed(3);
+    a.push(hasAudio
+      ? `[0:a]atrim=start=${s}:end=${e},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.02[a${i}]`
+      : `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`);
+    labels.push(`[v${i}][a${i}]`);
+  });
+  const filter = [...v, ...a, `${labels.join('')}concat=n=${keep.length}:v=1:a=1[outv][outa]`].join(';');
+  return ['-i', input, '-filter_complex', filter, '-map', '[outv]', '-map', '[outa]',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', String(fps),
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', output];
+}
+
+export function concatList(parts) {
+  return parts.map(p => `file '${String(p).replace(/'/g, "'\\''")}'`).join('\n') + '\n';
+}
+
+// Pick an output frame size: the most common orientation among clips,
+// capped at 1080 on the short side, even numbers only.
+export function outputSize(sizes = []) {
+  const valid = sizes.filter(s => s?.width > 0 && s?.height > 0);
+  if (!valid.length) return {width: 1080, height: 1920};
+  const portrait = valid.filter(s => s.height >= s.width).length >= valid.length / 2;
+  return portrait ? {width: 1080, height: 1920} : {width: 1920, height: 1080};
+}

@@ -9,6 +9,10 @@
       "destination": "/api/vault?action=music"
     },
     {
+      "source": "/api/drive-folder",
+      "destination": "/api/vault?action=drive-folder"
+    },
+    {
       "source": "/api/viewer-tests",
       "destination": "/api/vault?action=viewer-test"
     }
