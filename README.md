@@ -217,7 +217,8 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-at
 ## 🚀 Run it locally
 
 ```sh
-git clone https://github.com/TheDoomBoy-jab/cutline
+git clone https://github.com/cognizant-ai-labs/agentic-web.git
+git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
 npm test                 # node --test tests/*.test.mjs
 npm run dev              # Cutline at http://127.0.0.1:8088/
@@ -230,7 +231,8 @@ npm run dev:atlas        # Pattern Atlas at http://127.0.0.1:8089/ (second termi
 
 - [Setup and operations guide](docs/SETUP.md): Instagram connection, publishing, batch review and the Kafka service, the private Reel vault, running the assistant on-device
 - [Hackathon demo notes](docs/hackathon-demo.md): walkthrough script, judge links, creator trial protocol
-- [V1 status](V1-STATUS.md) and [product roadmap status](docs/PRODUCT-ROADMAP-STATUS.md)
+- [V1 status](docs/V1-STATUS.md) and [product roadmap status](docs/PRODUCT-ROADMAP-STATUS.md)
+- [Instagram account tracking](docs/INSTAGRAM-ACCOUNT-TRACKING.md)
 
 ## ⚖️ Guardrails
 
