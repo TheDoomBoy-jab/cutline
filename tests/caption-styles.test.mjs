@@ -73,3 +73,19 @@ test('cuts keep only the surviving words, shifted onto the edited timeline', () 
   const files = unzipSync(makePack(new Uint8Array([1]), new Uint8Array([2]), edited, 'Post', assFile(edited, CAPTION_PRESETS.karaoke)));
   assert.ok(files['captions.ass']);
 });
+
+test('animated looks are .ass with libass animation tags and bundled fonts', async () => {
+  const {FANCY_LOOKS, fancyAssFile, isFancy} = await import('../creator-studio/caption-fancy.js');
+  const pop = fancyAssFile([cue], FANCY_LOOKS.pop, 1080, 1920);
+  assert.match(pop, /Style: Cutline,Anton,/);
+  assert.match(pop, /\\t\(\d+,\d+,\\c&H[0-9A-F]{8}\\fscx124/);
+  assert.match(pop, /ONE/);
+  const glow = fancyAssFile([cue], FANCY_LOOKS.glow);
+  assert.match(glow, /Dialogue: 0,.*,Glow,.*\\blur12/);
+  assert.match(glow, /\\kf\d+/);
+  assert.match(fancyAssFile([cue], FANCY_LOOKS.rise), /\\move\(/);
+  assert.ok(isFancy(FANCY_LOOKS.sticker));
+  assert.equal(styleFromPrompt('make it fancier, bouncy pop').style.fancy, 'pop');
+  assert.equal(sanitizeStyle({fancy: 'explode'}).fancy, undefined);
+  assert.equal(sanitizeStyle({...FANCY_LOOKS.pop, fancy: ''}).fancy, undefined);
+});
