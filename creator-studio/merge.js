@@ -1,6 +1,7 @@
 // Smart merge page: bring clips -> transcribe on device -> plan -> review -> export.
 import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, concatList, outputSize} from './take-plan.js';
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo} from './merge-sources.js';
+import {clipExtension, convertedFileName, normalizeArgs, shouldTryTranscodeFallback} from './merge-convert.js';
 import {analyzeLevels} from './analyzer.js';
 
 const $ = selector => document.querySelector(selector);
@@ -201,15 +202,59 @@ function transcribe(id, samples, duration, onProgress) {
   });
 }
 
+let sharedEncoder = null;
+let sharedEncoderPromise = null;
+let ffmpegChain = Promise.resolve();
+function runWithFFmpeg(task) {
+  const next = ffmpegChain.then(async () => {
+    if (!sharedEncoder) {
+      sharedEncoderPromise ||= (async () => {
+        const {FFmpeg} = await import('./vendor/ffmpeg/index.js');
+        const inst = new FFmpeg();
+        await inst.load({
+          coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
+          wasmURL: new URL('./vendor/core/ffmpeg-core.wasm', import.meta.url).href,
+        });
+        sharedEncoder = inst;
+        return inst;
+      })().catch(error => { sharedEncoderPromise = null; throw error; });
+      await sharedEncoderPromise;
+    }
+    return task(sharedEncoder);
+  });
+  ffmpegChain = next.catch(() => {});
+  return next;
+}
+
+async function convertClipToMp4(clip, onStatus) {
+  const ext = clipExtension(clip.name);
+  const input = `conv_${clip.id}.${ext}`;
+  const output = `conv_${clip.id}.mp4`;
+  return runWithFFmpeg(async encoder => {
+    onStatus?.(`converting .${ext} to MP4 on this device`);
+    await encoder.writeFile(input, new Uint8Array(await clip.file.arrayBuffer()));
+    try {
+      const code = await encoder.exec(normalizeArgs({input, output}));
+      if (code !== 0) throw Error(`Could not convert ${clip.name} (${ext.toUpperCase()}) in this browser.`);
+      const data = await encoder.readFile(output);
+      return new File([data], convertedFileName(clip.name), {type: 'video/mp4'});
+    } finally {
+      try { await encoder.deleteFile(input); } catch {}
+      try { await encoder.deleteFile(output); } catch {}
+    }
+  });
+}
+
 async function prepareClip(clip) {
-  try {
-    const meta = await metadata(clip);
-    let samples = null;
+  let meta = null;
+  let metaError = null;
+  let samples = null;
+  try { meta = await metadata(clip); } catch (err) { metaError = err; }
+  if (!metaError) {
     try { samples = await audio16k(clip.file); } catch { samples = null; }
-    return {meta, samples, error: null};
-  } catch (error) {
-    return {meta: null, samples: null, error};
   }
+  const needsFallback = shouldTryTranscodeFallback(clip.file, metaError, Boolean(samples?.length));
+  return {meta, samples, metaError, needsFallback};
 }
 
 $('#analyze').addEventListener('click', async () => {
@@ -232,8 +277,22 @@ $('#analyze').addEventListener('click', async () => {
       try {
         clip.error = null;
         step('reading video and audio');
-        const {meta, samples, error: prepError} = await prepared.get(clip.id);
-        if (prepError) throw prepError;
+        let {meta, samples, metaError, needsFallback} = await prepared.get(clip.id);
+        if (needsFallback && !clip.converted) {
+          try {
+            const convertedFile = await convertClipToMp4(clip, step);
+            if (clip.url) { URL.revokeObjectURL(clip.url); clip.url = null; }
+            clip.sourceFile = clip.file;
+            clip.file = convertedFile;
+            clip.converted = true;
+            meta = await metadata(clip);
+            metaError = null;
+            try { samples = await audio16k(clip.file); } catch { samples = null; }
+          } catch (convErr) {
+            if (metaError) throw convErr;
+          }
+        }
+        if (metaError) throw metaError;
         Object.assign(clip, meta);
         // Overlap decoding the next clip while Whisper transcribes the current one.
         if (idx + 1 < todo.length) startPrepare(todo[idx + 1]);
@@ -246,11 +305,11 @@ $('#analyze').addEventListener('click', async () => {
           const result = await transcribe(clip.id, samples, clip.duration, p => step(p === 'loading-model' ? 'loading speech model' : 'transcribing'));
           clip.words = result.words;
           clip.status = 'done';
-          clip.note = `${fmt(clip.duration)} · ${result.words.length} words`;
+          clip.note = `${fmt(clip.duration)} · ${result.words.length} words${clip.converted ? ' · converted to MP4' : ''}`;
         } else {
           clip.words = [];
           clip.status = 'done';
-          clip.note = `${fmt(clip.duration)} · no audio track, kept whole`;
+          clip.note = `${fmt(clip.duration)} · no audio track, kept whole${clip.converted ? ' · converted to MP4' : ''}`;
         }
       } catch (error) {
         clip.error = error.message;
@@ -385,38 +444,44 @@ $('#export').addEventListener('click', async () => {
   let encoder = null;
   try {
     say('#export-status', 'Loading the video encoder on this device…');
-    const {FFmpeg} = await import('./vendor/ffmpeg/index.js');
-    encoder = new FFmpeg();
-    await encoder.load({coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
-      wasmURL: new URL('./vendor/core/ffmpeg-core.wasm', import.meta.url).href});
-    const used = plan.clips.map(c => ({plan: c, clip: clips.find(x => x.id === c.id), keep: finalKeep(c)})).filter(x => x.keep.length);
-    if (!used.length) throw Error('Every part is cut. Keep at least one line.');
-    const {width, height} = outputSize(used.map(x => x.clip));
-    const parts = [];
-    let current = 0;
-    encoder.on('progress', ({progress}) => say('#export-status', `Encoding clip ${current + 1} of ${used.length}… ${Math.max(0, Math.min(99, Math.round(progress * 100)))}%`));
-    for (const [i, item] of used.entries()) {
-      current = i;
-      const ext = (item.clip.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
-      const input = `in${i}.${ext}`, output = `part${i}.mp4`;
-      say('#export-status', `Encoding clip ${i + 1} of ${used.length}…`);
-      await encoder.writeFile(input, new Uint8Array(await item.clip.file.arrayBuffer()));
-      const code = await encoder.exec(partArgs({input, output, keep: item.keep, width, height, hasAudio: item.clip.hasAudio}));
-      await encoder.deleteFile(input);
-      if (code !== 0) throw Error(`Could not encode ${item.clip.name}.`);
-      parts.push(output);
-    }
-    say('#export-status', 'Joining the parts…');
-    await encoder.writeFile('parts.txt', new TextEncoder().encode(concatList(parts)));
-    const code = await encoder.exec(['-f', 'concat', '-safe', '0', '-i', 'parts.txt', '-c', 'copy', '-movflags', '+faststart', 'merged.mp4']);
-    if (code !== 0) throw Error('Could not join the parts.');
-    const data = await encoder.readFile('merged.mp4');
-    save(new Blob([data], {type: 'video/mp4'}), 'cutline-merged.mp4');
-    say('#export-status', 'Merged MP4 exported. Watch it once before you post it.');
+    await runWithFFmpeg(async loaded => {
+      encoder = loaded;
+      const used = plan.clips.map(c => ({plan: c, clip: clips.find(x => x.id === c.id), keep: finalKeep(c)})).filter(x => x.keep.length);
+      if (!used.length) throw Error('Every part is cut. Keep at least one line.');
+      const {width, height} = outputSize(used.map(x => x.clip));
+      const parts = [];
+      let current = 0;
+      const onProgress = ({progress}) => say('#export-status', `Encoding clip ${current + 1} of ${used.length}… ${Math.max(0, Math.min(99, Math.round(progress * 100)))}%`);
+      encoder.on('progress', onProgress);
+      try {
+        for (const [i, item] of used.entries()) {
+          current = i;
+          const ext = clipExtension(item.clip.file?.name || item.clip.name);
+          const input = `in${i}.${ext}`, output = `part${i}.mp4`;
+          say('#export-status', `Encoding clip ${i + 1} of ${used.length}…`);
+          await encoder.writeFile(input, new Uint8Array(await item.clip.file.arrayBuffer()));
+          const code = await encoder.exec(partArgs({input, output, keep: item.keep, width, height, hasAudio: item.clip.hasAudio}));
+          await encoder.deleteFile(input);
+          if (code !== 0) throw Error(`Could not encode ${item.clip.name}.`);
+          parts.push(output);
+        }
+        say('#export-status', 'Joining the parts…');
+        await encoder.writeFile('parts.txt', new TextEncoder().encode(concatList(parts)));
+        const code = await encoder.exec(['-f', 'concat', '-safe', '0', '-i', 'parts.txt', '-c', 'copy', '-movflags', '+faststart', 'merged.mp4']);
+        if (code !== 0) throw Error('Could not join the parts.');
+        const data = await encoder.readFile('merged.mp4');
+        save(new Blob([data], {type: 'video/mp4'}), 'cutline-merged.mp4');
+        say('#export-status', 'Merged MP4 exported. Watch it once before you post it.');
+      } finally {
+        encoder.off?.('progress', onProgress);
+        for (const f of [...parts, 'parts.txt', 'merged.mp4']) {
+          try { await encoder.deleteFile(f); } catch {}
+        }
+      }
+    });
   } catch (error) {
     say('#export-status', 'Export failed: ' + error.message);
   } finally {
-    encoder?.terminate();
     busy = false;
     $('#export').disabled = false;
   }

@@ -37,6 +37,7 @@
           <div id="logo">cutline</div>
           <div id="nav-links">
             <a href="#page2">What's inside</a>
+            <a href="./merge.html">Smart merge</a>
             <a href="#sign-in-card-wrap">Sign in</a>
           </div>
           <div id="btn-right">
@@ -146,7 +147,7 @@
   <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#live-insights">Insights</a><a href="#studio">Studio</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
+    <nav aria-label="Page sections"><a href="#live-insights">Insights</a><a href="#studio">Studio</a><a href="./merge.html">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#pack">Export</a><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
   </header>
   <main id="studio">
     <section class="poster" aria-labelledby="poster-title">
@@ -155,14 +156,15 @@
         <h1 id="poster-title">Cutline<canvas id="studio-water" aria-hidden="true"></canvas></h1>
         <p>Find the moments to cut before your Reel goes live.</p>
         <div class="intro-actions">
-          <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
+          <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime,.mov,.m4v,.mkv"></label>
+          <a class="button" href="./merge.html">Merge raw clips</a>
           <button class="button watch-run" type="button" data-guided-run>▶ Watch Cutline work</button>
           <a class="button" href="./judge-demo.html">Try a sample Reel</a>
           <button id="load-sample" class="button">Load studio sample</button>
           <button id="sprint-mode-toggle" class="button" type="button" aria-pressed="false">7-Day Sprint Mode</button>
           <button id="focus-mode-toggle" class="button" type="button" aria-pressed="false">Focus studio view</button>
         </div>
-        <small>Your footage stays in this browser.</small>
+        <small>Your footage stays in this browser. Also included: <a href="./merge.html">Smart merge</a> for raw clips (MP4, MOV/HEVC, M4V, WebM, MKV with in-browser conversion) and checked, styled captions inside the editor.</small>
       </div>
     </section>
     <section id="creator-feedback" class="creator-feedback" data-creator-feedback hidden></section>
