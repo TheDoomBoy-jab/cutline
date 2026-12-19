@@ -1,4 +1,13 @@
-import {chromium} from 'playwright-core';
+// playwright-core is loaded on first use, so the pure helpers below (and the
+// test suite) work on a fresh clone without `npm ci --prefix music-worker`.
+async function loadChromium() {
+  try {
+    return (await import('playwright-core')).chromium;
+  } catch (error) {
+    if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    throw Error('playwright-core is not installed. Run `npm ci --prefix music-worker` first.');
+  }
+}
 
 export function brightDataEndpoint(username, password) {
   if (!username || !password || /[\r\n]/.test(username + password))
@@ -18,6 +27,7 @@ export function browserMode(env = process.env) {
 
 export async function openRemotePage(endpoint, signal = null) {
   if (signal?.aborted) throw Error('Music job cancelled.');
+  const chromium = await loadChromium();
   const browser = await chromium.connectOverCDP(endpoint, {timeout: 20000});
   try {
     if (signal?.aborted) throw Error('Music job cancelled.');
