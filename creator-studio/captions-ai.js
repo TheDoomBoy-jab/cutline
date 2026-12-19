@@ -95,6 +95,16 @@ export async function transcribeWithGoogleGemini({
   };
 }
 
+// One caption word: drop sound tags like [Music], mask blocked words, keep the rest verbatim.
+export function cleanCaptionWord(text) {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(NOISE_ARTIFACT_RE, ' ')
+    .replace(BLOCKED_WORDS_RE, (m) => m[0] + '*'.repeat(Math.max(2, m.length - 1)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function sanitizeCaptionText(text) {
   if (typeof text !== 'string') return '';
   const cleaned = text
