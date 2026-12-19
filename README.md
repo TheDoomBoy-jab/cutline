@@ -12,6 +12,7 @@
 [![Judge demo](https://img.shields.io/badge/Judge_demo-2_minutes-252044?style=for-the-badge)](https://creator-studio-pi-three.vercel.app/judge-demo.html)
 [![Demo video](https://img.shields.io/badge/Demo_video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/7L_5hzIjirI)
 
+[![Tests](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/tests.yml)
 ![Open Agentic Web Challenge](https://img.shields.io/badge/Open_Agentic_Web_Challenge-entry-addfc6?style=flat-square&labelColor=252044)
 ![Runtime](https://img.shields.io/badge/agentic--web_runtime-unmodified-ffcd64?style=flat-square&labelColor=252044)
 ![Agents](https://img.shields.io/badge/agents-5_+_4_site_tools_+_1_partner-f6b4d7?style=flat-square&labelColor=252044)
@@ -21,7 +22,7 @@
 [**Features**](#-what-it-does) ·
 [**Agentic web**](#-the-agentic-web-part) ·
 [**Architecture**](#-architecture) ·
-[**Creator feedback**](#-what-creators-said) ·
+[**Early feedback**](#-early-feedback) ·
 [**Run it locally**](#-run-it-locally)
 
 </div>
@@ -193,19 +194,19 @@ flowchart LR
 
 Prefer fully local? Use **AI model settings → Use Ollama on this device** (see the [setup guide](docs/SETUP.md#run-the-assistant-on-this-device)).
 
-## 💬 What creators said
+## 💬 Early feedback
 
-Four creators tried Cutline and gave early, informal feedback: **@vanshimakes**, **@elishayew**, **@aanchalgarii** and **@soumya._.pathak**. They were positive. Paraphrased, not word-for-word:
+Four creators tried Cutline in a small, informal trial, and I tested it on one of my own Reels.
 
-> 🎯 **Useful for UGC work.** They found it very helpful for UGC content.
->
-> 👥 **AI personas.** The simulated personas helped them judge an edit before posting.
->
-> 📍 **Everything in one place.** Connecting an Instagram profile let them see their Reels and insights together.
->
-> 💃 **Camera spans for dance.** As a dance creator, @soumya._.pathak found the camera spans pretty useful.
+| Creator | What they changed | Cut / Duration | Most useful feature |
+|---|---|---|---|
+| @soumya._.pathak | Trimmed low-engagement footage | -6s (≈23%) · ≈20s posted | Camera spans (dance Reel) |
+| @elishayew | Trimmed while clipping | -4s (≈18%) · ≈18s posted | AI personas & Instagram insights |
+| @vanshimakes | Few cuts via Pattern Atlas | — | Camera spans & song suggestions |
+| @aanchalgarii | Feedback (no posted edit) | — | AI personas & Instagram insights |
+| @ahanrrr (entrant) | Trimmed own Reel | -2.8s (≈14%) · ≈17s posted | Simulated viewers (AI personas) |
 
-This is a small, informal sample, not a controlled study. A [structured trial protocol](docs/hackathon-demo.md#creator-trial) is in the repo.
+*Self-reported and approximate, not a controlled study. Protocol for the larger, measured trial: [docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial). The four creators' results are also in the "What creators said" section of the [live site](https://creator-studio-pi-three.vercel.app/#guest).*
 
 ## ✅ Built to the rules
 
