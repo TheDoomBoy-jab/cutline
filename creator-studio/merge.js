@@ -173,11 +173,13 @@ async function audio16k(file) {
 }
 
 let worker = null;
+let warmed = false;
 const pending = new Map();
-function transcribe(id, samples, duration, onProgress) {
+function ensureWorker() {
   if (!worker) {
     worker = new Worker(new URL('./word-transcribe-worker.js', import.meta.url), {type: 'module'});
     worker.onmessage = ({data}) => {
+      if (data.warmed !== undefined) { warmed = Boolean(data.warmed); return; }
       const job = pending.get(data.id);
       if (!job) return;
       if (data.progress) return job.onProgress(data.progress);
@@ -185,26 +187,56 @@ function transcribe(id, samples, duration, onProgress) {
       data.error ? job.reject(Error(data.error)) : job.resolve(data);
     };
   }
+  return worker;
+}
+function warmWorker() {
+  if (warmed) return;
+  try { ensureWorker().postMessage({id: 'warmup', action: 'warmup'}); } catch {}
+}
+function transcribe(id, samples, duration, onProgress) {
+  ensureWorker();
   return new Promise((resolve, reject) => {
     pending.set(id, {resolve, reject, onProgress});
     worker.postMessage({id, samples, duration});
   });
 }
 
+async function prepareClip(clip) {
+  try {
+    const meta = await metadata(clip);
+    let samples = null;
+    try { samples = await audio16k(clip.file); } catch { samples = null; }
+    return {meta, samples, error: null};
+  } catch (error) {
+    return {meta: null, samples: null, error};
+  }
+}
+
 $('#analyze').addEventListener('click', async () => {
   if (busy) return;
   busy = true; renderClips();
+  // Start downloading/compiling the speech model immediately while decoding clip 1.
+  warmWorker();
   try {
-    for (const [i, clip] of clips.entries()) {
-      if (clip.status === 'done') continue;
+    const todo = clips.filter(c => c.status !== 'done');
+    const prepared = new Map();
+    const startPrepare = clip => {
+      if (!clip || prepared.has(clip.id)) return;
+      prepared.set(clip.id, prepareClip(clip));
+    };
+    if (todo.length) startPrepare(todo[0]);
+
+    for (const [idx, clip] of todo.entries()) {
+      const i = clips.indexOf(clip);
       const step = text => { clip.note = text; renderClips(); say('#analyze-status', `Clip ${i + 1} of ${clips.length}: ${text}`); };
       try {
         clip.error = null;
-        step('reading video');
-        Object.assign(clip, await metadata(clip));
-        step('reading audio');
-        let samples = null;
-        try { samples = await audio16k(clip.file); } catch { samples = null; }
+        step('reading video and audio');
+        const {meta, samples, error: prepError} = await prepared.get(clip.id);
+        if (prepError) throw prepError;
+        Object.assign(clip, meta);
+        // Overlap decoding the next clip while Whisper transcribes the current one.
+        if (idx + 1 < todo.length) startPrepare(todo[idx + 1]);
         clip.hasAudio = Boolean(samples?.length);
         if (clip.hasAudio) {
           const levels = analyzeLevels(samples, 16000);
@@ -223,6 +255,7 @@ $('#analyze').addEventListener('click', async () => {
       } catch (error) {
         clip.error = error.message;
         clip.status = 'failed';
+        if (idx + 1 < todo.length) startPrepare(todo[idx + 1]);
       }
       renderClips();
     }
