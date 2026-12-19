@@ -211,7 +211,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 
 ## ✅ Built to the rules
 
-- `creator-studio/runtime/` and `pattern-atlas/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web).
+- `creator-studio/runtime/` and `pattern-atlas/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing runtime from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
 - Every agent lists the `website_*` tools it calls.
 - Both networks pass the official check:
 
@@ -229,8 +229,8 @@ git clone https://github.com/cognizant-ai-labs/agentic-web.git
 git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
 npm test                 # unit, invariant & contract replay tests
-npm run verify           # invariants I1-I6, runtime SHA-256 parity & security audit
-npm run bench            # deterministic ablation benchmark (raw vs local vs Pattern Atlas)
+npm run verify           # invariants I1-I6: runtime matches pinned upstream agentic-web, security audit
+npm run bench            # cut planner + Pattern Atlas reorder on the judge sample (measured) and 4 synthetic timelines
 npm run dev              # Cutline at http://127.0.0.1:8088/
 npm run dev:atlas        # Pattern Atlas at http://127.0.0.1:8089/ (second terminal)
 ```
