@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="reel-dashboard.css">
   <link rel="stylesheet" href="smart-merge.css">
   <link rel="stylesheet" href="gentle-rain/theme.css">
+  <link rel="stylesheet" href="studio-hero.css">
 </head>
 <body>
   <div id="sign-in">
@@ -156,19 +157,29 @@
         <p id="studio-name" class="studio-label">Creator pre-flight studio</p>
         <h1 id="poster-title">Cutline<canvas id="studio-water" aria-hidden="true"></canvas></h1>
         <p>Find the moments to cut before your Reel goes live.</p>
-        <div class="start-modes" role="group" aria-label="What are you starting with?">
-          <button type="button" data-start-mode="single" aria-pressed="true">One finished video</button>
-          <button type="button" data-start-mode="merge" aria-pressed="false">Many raw clips → one take</button>
+        <div class="start-card">
+          <div class="start-modes" role="group" aria-label="What are you starting with?">
+            <span class="start-modes-label" aria-hidden="true">Start with</span>
+            <button type="button" data-start-mode="single" aria-pressed="true">One finished video</button>
+            <button type="button" data-start-mode="merge" aria-pressed="false">Many raw clips</button>
+          </div>
+          <div class="intro-actions single-actions">
+            <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime,.mov,.m4v,.mkv"></label>
+            <button class="button watch-run" type="button" data-guided-run>▶ Watch Cutline work</button>
+          </div>
+          <p class="merge-hint">Add your raw clips in the <a href="#studio-smart-merge">Smart merge panel below</a>. Cutline keeps the best take of each line and opens one clean video here.</p>
+          <p class="start-alt">No video handy? <a href="./judge-demo.html">Try a sample Reel</a> or <button id="load-sample" class="link-button" type="button">load the studio sample</button></p>
         </div>
-        <div class="intro-actions">
-          <label class="button primary upload-trigger">Load a video<input id="video-file" type="file" accept="video/mp4,video/webm,video/quicktime,.mov,.m4v,.mkv"></label>
-          <button class="button watch-run" type="button" data-guided-run>▶ Watch Cutline work</button>
-          <a class="button" href="./judge-demo.html">Try a sample Reel</a>
-          <button id="load-sample" class="button">Load studio sample</button>
-          <button id="sprint-mode-toggle" class="button" type="button" aria-pressed="false">7-Day Sprint Mode</button>
-          <button id="focus-mode-toggle" class="button" type="button" aria-pressed="false">Focus studio view</button>
+        <div class="hero-foot">
+          <small>Your footage stays in this browser. Works with MP4, MOV, M4V, WebM and MKV.</small>
+          <details class="studio-options">
+            <summary>Studio view</summary>
+            <div class="studio-options-menu">
+              <button id="focus-mode-toggle" class="option-switch" type="button" aria-pressed="false"><span class="option-text"><strong>Focus view</strong><span>Hide the library, insights and edit help</span></span></button>
+              <button id="sprint-mode-toggle" class="option-switch" type="button" aria-pressed="false"><span class="option-text"><strong>7-day sprint</strong><span>Hide the library, history and extra tools</span></span></button>
+            </div>
+          </details>
         </div>
-        <small>Your footage stays in this browser. Also included: <a href="#merge">Smart merge</a> for raw clips (MP4, MOV/HEVC, M4V, WebM, MKV with in-browser conversion) and checked, styled captions inside the editor.</small>
       </div>
     </section>
     <section id="studio-smart-merge" class="panel studio-smart-merge" data-start-panel="merge" aria-labelledby="studio-smart-merge-heading" hidden>

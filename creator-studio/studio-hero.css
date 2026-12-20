@@ -1,0 +1,94 @@
+/* Studio hero: one clear start action, quieter extras.
+   Loaded last so it settles the poster over gentle-rain/theme.css. */
+#studio .poster { padding: clamp(1.6rem, 3.5vw, 2.4rem) clamp(1.2rem, 4vw, 3rem); justify-items: start; }
+#studio .poster .hero-copy { max-width: min(40rem, 58%); margin-inline: 0; justify-self: start; }
+#studio .poster .hero-copy > p:not(.studio-label) { font-size: 1.08rem; margin: .2rem 0 1.1rem; }
+
+#studio .start-card {
+  display: grid; gap: .9rem; justify-items: start; width: max-content; max-width: 100%;
+  padding: 1rem 1.1rem 1.05rem; border-radius: 18px;
+  background: color-mix(in srgb, #fd7024 86%, #fff0b3); border: 1.5px solid rgba(50, 35, 12, .3);
+  box-shadow: 0 3px 0 rgba(50, 35, 12, .18);
+}
+
+/* Segmented "Start with" switch */
+#studio .start-modes {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0; margin: 0;
+  padding: 4px; border-radius: 999px; background: rgba(50, 35, 12, .14);
+}
+#studio .start-modes-label { font: 700 .72rem/1 monospace; letter-spacing: .1em; text-transform: uppercase; padding: 0 .75rem 0 .6rem; color: #32230c; opacity: .8; }
+#studio .start-modes button {
+  border: 0; background: transparent; color: #32230c; border-radius: 999px;
+  padding: .5rem 1rem; min-height: 38px; font-weight: 700; cursor: pointer;
+}
+#studio .start-modes button[aria-pressed="true"] { background: #32230c; color: #fff0b3; box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+#studio .start-modes button:focus-visible { outline: 3px solid #fff0b3; outline-offset: 2px; }
+
+/* Main actions: one primary, one secondary */
+#studio .poster .intro-actions { gap: .7rem; flex-wrap: wrap; }
+#studio .poster .upload-trigger { padding: .75rem 1.5rem; font-size: 1.02rem; }
+#studio .poster .button.watch-run { background: transparent; color: #32230c; border: 1.5px solid #32230c; }
+
+/* Merge mode: the merge panel below takes over */
+#studio .merge-hint { display: none; margin: 0; max-width: 44ch; font-weight: 600; line-height: 1.45; }
+#studio .merge-hint a { color: inherit; }
+#studio .poster:has([data-start-mode="merge"][aria-pressed="true"]) .single-actions,
+#studio .poster:has([data-start-mode="merge"][aria-pressed="true"]) .start-alt { display: none; }
+#studio .poster:has([data-start-mode="merge"][aria-pressed="true"]) .merge-hint { display: block; }
+
+/* Secondary starts as quiet links */
+#studio .start-alt { margin: 0; font-size: .92rem; color: #32230c; line-height: 1.6; }
+#studio .start-alt a, #studio .link-button {
+  color: #32230c; font: inherit; font-weight: 700; text-decoration: underline;
+  text-underline-offset: 3px; text-decoration-thickness: 1.5px;
+}
+#studio .link-button { background: none; border: 0; padding: 0; min-height: 0; cursor: pointer; }
+#studio .link-button:disabled { opacity: .55; cursor: progress; }
+#studio .start-alt a:hover, #studio .link-button:hover:enabled { color: #fff0b3; }
+#studio .start-alt a, #studio .start-alt .link-button { white-space: nowrap; }
+
+/* Footer row: privacy note + view options */
+#studio .hero-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1rem; }
+#studio .hero-foot small { margin: 0; color: #32230c; opacity: .85; font-size: .85rem; }
+#studio .studio-options { position: relative; }
+#studio .studio-options summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem;
+  padding: .35rem .8rem; border-radius: 999px; font-size: .85rem; font-weight: 700; color: #32230c;
+  border: 1px solid rgba(50, 35, 12, .35);
+}
+#studio .studio-options summary::-webkit-details-marker { display: none; }
+#studio .studio-options summary::before { content: "⚙"; font-size: .95em; }
+#studio .studio-options summary::after { content: "▾"; font-size: .8em; transition: rotate .15s; }
+#studio .studio-options[open] summary::after { rotate: 180deg; }
+#studio .studio-options summary:focus-visible { outline: 3px solid #fff0b3; outline-offset: 2px; }
+#studio .studio-options-menu {
+  position: absolute; z-index: 20; left: 0; bottom: calc(100% + .45rem); width: max-content; max-width: min(21rem, 86vw);
+  display: grid; gap: .25rem; padding: .45rem; border-radius: 14px;
+  background: #fff9ec; color: #32230c; border: 1.5px solid #32230c; box-shadow: 0 10px 28px rgba(50, 35, 12, .22);
+}
+#studio .option-switch {
+  display: flex; align-items: center; gap: .9rem; width: 100%; text-align: left;
+  border: 0; background: transparent; color: inherit; padding: .6rem .7rem; border-radius: 10px; cursor: pointer;
+}
+#studio .option-switch:hover, #studio .option-switch:focus-visible { background: rgba(253, 112, 36, .12); }
+#studio .option-switch:focus-visible { outline: 2px solid #32230c; }
+#studio .option-text { display: grid; gap: .1rem; flex: 1; }
+#studio .option-text strong { font-size: .92rem; }
+#studio .option-text span { font-size: .8rem; opacity: .75; }
+#studio .option-switch::after {
+  content: ""; flex: none; width: 38px; height: 22px; border-radius: 999px; background: #d8ccb0;
+  background-image: radial-gradient(circle at 11px 50%, #fff 8px, transparent 8.5px);
+  transition: background-color .15s, background-position .15s;
+}
+#studio .option-switch[aria-pressed="true"]::after { background-color: #fd7024; background-position: 16px 0; }
+
+@media (min-width: 681px) { #studio .start-alt { white-space: nowrap; } }
+@media (max-width: 680px) {
+  #studio .poster .hero-copy { max-width: 100%; }
+  #studio .start-card { justify-items: stretch; }
+  #studio .start-modes { justify-content: space-between; }
+  #studio .start-modes-label { display: none; }
+  #studio .start-modes button { flex: 1; padding-inline: .6rem; font-size: .92rem; }
+  #studio .poster .intro-actions > * { flex: 1 1 12rem; justify-content: center; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { #studio .option-switch::after, #studio .studio-options summary::after { transition: none; } }
