@@ -157,7 +157,7 @@ html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }
 #studio .editor .music-finder-hint { margin: 0; max-width: 68ch; opacity: .82; }
 #studio .editor .music-search-grid {
   display: grid;
-  grid-template-columns: minmax(190px, 1.8fr) minmax(150px, 1fr) minmax(175px, 1.1fr) auto;
+  grid-template-columns: minmax(190px, 2fr) minmax(220px, 1.2fr) auto;
   gap: .7rem; align-items: end;
 }
 #studio .editor .music-search-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
