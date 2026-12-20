@@ -27,3 +27,10 @@ test('existing insights endpoint routes discovery without a media ID',async t=>{
  await route({method:'POST',headers:{authorization:'Bearer test-key'},body:{action:'discover',days:30}},res);
  assert.equal(res.status,200);assert.equal(res.data.reels.length,1);
 });
+test('"All time" asks Windsor for every Reel since Reels launched',async t=>{
+ let seen;t.mock.method(globalThis,'fetch',async url=>{seen=url;return Response.json({data:[row]});});
+ const res={writeHead(status){this.status=status;},end(body){this.data=JSON.parse(body);}};
+ await handler({method:'POST',headers:{authorization:'Bearer test-key'},body:{days:'all'}},res);
+ assert.equal(res.status,200);assert.equal(res.data.days,'all');
+ assert.equal(seen.searchParams.get('date_from'),'2020-08-01');assert.match(seen.searchParams.get('date_to'),/^\d{4}-\d{2}-\d{2}$/);assert.equal(seen.searchParams.has('date_preset'),false);
+});

@@ -1,5 +1,6 @@
 import {respond} from './instagram.js';
 import {getWindsorKey,VaultError} from './vault.js';
+export const ALL_TIME_FROM='2020-08-01';
 const metrics=['media_views','media_reach','media_saved','media_shares'];
 export const discoveryFields=['account_id','user_name','media_id','media_caption','media_permalink','media_thumbnail_url','media_type','media_product_type','timestamp','data_fetched_at',...metrics];
 function utc(value) {
@@ -29,10 +30,12 @@ export default async function handler(req,res) {
     const key=await getWindsorKey(req);
     if(!key)return respond(res,401,{error:'Connect Windsor in your vault first.'});
     const days=req.body?.days??30;
-    if(![30,90,365].includes(days))return respond(res,400,{error:'Choose 30, 90, or 365 days.'});
+    if(![30,90,365,'all'].includes(days))return respond(res,400,{error:'Choose 30, 90 or 365 days, or all time.'});
     const url=new URL('https://connectors.windsor.ai/instagram');
-    url.search=new URLSearchParams({api_key:key,fields:discoveryFields.join(','),date_preset:`last_${days}dT`}).toString();
-    const upstream=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
+    // "all": every Reel since Instagram launched Reels (Aug 2020), not just recent ones.
+    const range=days==='all'?{date_from:ALL_TIME_FROM,date_to:new Date().toISOString().slice(0,10)}:{date_preset:`last_${days}dT`};
+    url.search=new URLSearchParams({api_key:key,fields:discoveryFields.join(','),...range}).toString();
+    const upstream=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(days==='all'?25000:12000)});
     if([401,403].includes(upstream.status))return respond(res,403,{error:'Windsor access needs attention. Check your saved connection.'});
     if(upstream.status===429)return respond(res,429,{error:'Windsor is busy. Automatic checking will retry later.'},{'Retry-After':'120'});
     if(!upstream.ok)return respond(res,502,{error:'Windsor could not return the Reel library.'});

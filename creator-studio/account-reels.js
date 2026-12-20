@@ -12,7 +12,6 @@ let directAccounts = [];
 let directConfigured = false;
 let pages = new Map();
 let tickets = new Map();
-const openedFolders = new Set();
 const connectionStatuses = {
   connected:'Instagram connected.',
   permission:'Reconnect Instagram and approve Insights access.',
@@ -29,115 +28,52 @@ if (connectionFeedback) {
   history.replaceState(null,'',callbackURL.pathname + callbackURL.search + callbackURL.hash);
 }
 const interval=120000;
-const format=value=>Number.isFinite(value)?value.toLocaleString():'—';
-function element(tag,text) { const node=document.createElement(tag);node.textContent=text;return node; }
-function render() {
-  $('grid').replaceChildren();
-  const folders = new Map();
-  const filteredId = $('account').value;
-  function folder(id, name, connection) {
-    if (!folders.has(id)) {
-      const el = element('details','');
-      el.className = 'reel-account-folder';
-      el.open = openedFolders.has(id) || filteredId === id;
-      const summary = element('summary','');
-      const body = element('div','');
-      body.className = 'account-reels-grid';
-      el.append(summary,body);
-      $('grid').append(el);
-      el.ontoggle = () => {
-        if (!el.isConnected) return;
-        if (el.open) openedFolders.add(id);
-        else openedFolders.delete(id);
-      };
-      if (connection) {
-        const actions = element('div','');
-        actions.className = 'instagram-actions';
-        if (!connection.connected) actions.append(element('p','Reconnect this account to update Insights.'));
-        const disconnect = element('button','Disconnect @' + connection.username);
-        disconnect.type = 'button';
-        disconnect.className = 'button';
-        disconnect.onclick = () => disconnectAccount(connection,disconnect);
-        actions.append(disconnect);
-        el.insertBefore(actions,body);
-      }
-      folders.set(id,{summary,body,name,n:0});
-    }
-    return folders.get(id);
-  }
-  for (const account of directAccounts) {
-    if (!filteredId || filteredId === account.accountId) folder(account.accountId,'@' + account.username,account);
-  }
+const rangeDays=()=>$('range').value==='all'?'all':Number($('range').value);
+const sinceDate=()=>rangeDays()==='all'?'':new Date(Date.now()-rangeDays()*86400000).toISOString().slice(0,10);
+// The Insights explorer (reel-explorer.js) draws folders and files from this state.
+function knownAccounts() {
+  const list = new Map();
+  for (const account of directAccounts) list.set(account.accountId,{id:account.accountId,name:'@' + account.username,username:account.username,connected:account.connected,direct:true});
   for (const reel of records.values()) {
-    if($('account').value && reel.accountId!==$('account').value)continue;
-    if($('only-tracked').checked&&!tracked.has(reel.mediaId))continue;
-    const card=element('article','');
-    card.className='account-reel-card reel-file-card';
-
-    const tile=document.createElement('button');
-    tile.type='button';
-    tile.className='reel-file-tile';
-    tile.setAttribute('aria-label',`Open full insights for ${reel.caption || 'Reel ' + reel.mediaId}`);
-    tile.onclick=()=>{
-      showReport(reel,tile);
-      document.dispatchEvent(new CustomEvent('cutline-windsor-reel-selected', {detail: {reel}}));
-      document.getElementById('live-insights-result')?.scrollIntoView({behavior:'smooth',block:'nearest'});
-    };
-
-    const tab=element('span',format(reel.metrics?.media_views)+' views');
-    tab.className='reel-file-tab';
-    tile.append(tab);
-
-    if (typeof reel.thumbnailUrl === 'string' && /^https:\/\/.+/.test(reel.thumbnailUrl)) {
-      const img=document.createElement('img');
-      img.className='reel-file-thumb';
-      img.src=reel.thumbnailUrl;
-      img.alt=reel.caption || 'Reel cover';
-      img.loading='lazy';
-      img.referrerPolicy='no-referrer';
-      img.onerror=()=>{ img.hidden=true; };
-      tile.append(img);
-    } else {
-      const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      icon.setAttribute('viewBox','0 0 64 64');
-      icon.setAttribute('class','reel-file-fallback');
-      icon.setAttribute('aria-hidden','true');
-      icon.innerHTML='<path d="M14 10h24l12 12v32a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="#fffaf0" stroke="#32230c" stroke-width="3"/><path d="M38 10v12h12" fill="none" stroke="#32230c" stroke-width="3"/><polygon points="27,28 27,44 41,36" fill="#32230c"/>';
-      tile.append(icon);
-    }
-
-    const title=element('h3',reel.caption || 'Untitled Reel');
-    title.className='reel-file-title';
-    const meta=element('p',(reel.publishedDate || '') + (reel.uploadedByCutline ? ' · Cutline' : ''));
-    meta.className='reel-file-meta';
-
-    const foot=element('div','');
-    foot.className='reel-file-foot';
-    const label=element('label','');
-    const check=document.createElement('input');check.type='checkbox';check.checked=tracked.has(reel.mediaId);
-    check.setAttribute('aria-label','Track ' + (reel.caption || reel.publishedDate));
-    check.onchange=()=>{
-      if(check.checked) tracked.add(reel.mediaId);else tracked.delete(reel.mediaId);
-      try {localStorage.setItem(owner+'-tracked',JSON.stringify([...tracked]));} catch {}
-      render();
-    };
-    label.append(check,document.createTextNode(' Track'));
-    foot.append(label);
-    if(/^https:\/\/(www\.)?instagram\.com\/(reel|p)\/[\w-]+\/?$/.test(reel.permalink)) {
-      const link=element('a','IG ↗');
-      link.href=reel.permalink;link.target='_blank';link.rel='noopener';
-      foot.append(link);
-    }
-
-    card.append(tile,title,meta,foot);
-    const group = folder(reel.accountId || '',reel.username ? '@' + reel.username : reel.accountId ? 'Account ' + reel.accountId : 'Saved Reels');
-    group.body.append(card);
-    group.n++;
+    const id = reel.accountId || '';
+    if (list.has(id)) continue;
+    list.set(id,{id,name:reel.username ? '@' + reel.username : id ? 'Account ' + id : 'Saved Reels',username:reel.username || '',connected:Boolean(activeVault?.connected),direct:false});
   }
-  for (const {summary,body,name,n} of folders.values()) {
-    summary.textContent = name + ' · ' + n + (n === 1 ? ' Reel' : ' Reels');
-    if (!n) body.append(element('p','No Reels to show in this date range.'));
-  }
+  return [...list.values()];
+}
+export function getExplorerState() {
+  return {
+    signedIn:Boolean(activeVault),
+    windsorConnected:Boolean(activeVault?.connected),
+    directConfigured,
+    accounts:knownAccounts(),
+    reels:[...records.values()],
+    tracked:[...tracked],
+    hasMore:!$('more').hidden,
+    busy,
+  };
+}
+function emitState() {
+  document.dispatchEvent(new CustomEvent('cutline-explorer-state',{detail:getExplorerState()}));
+}
+export function setTracked(mediaId,on) {
+  if (on) tracked.add(mediaId); else tracked.delete(mediaId);
+  try {localStorage.setItem(owner+'-tracked',JSON.stringify([...tracked]));} catch {}
+  emitState();
+}
+export function disconnectAccountById(accountId,button) {
+  const account = directAccounts.find(item=>item.accountId===accountId);
+  if (account) return disconnectAccount(account,button || {});
+}
+export function openReel(mediaId) {
+  const reel = records.get(mediaId);
+  if (!reel) return;
+  document.dispatchEvent(new CustomEvent('cutline-windsor-reel-selected', {detail: {reel}}));
+  if (reel.source === 'instagram') showReport(reel,{});
+  else document.dispatchEvent(new CustomEvent('cutline-open-reel',{detail:reel}));
+}
+function render() {
+  emitState();
   const briefingBox=document.getElementById('account-briefing');
   const briefingText=document.getElementById('account-briefing-text');
   if(briefingBox&&briefingText){
@@ -202,7 +138,7 @@ async function loadDirectAccount(session, account, signal, nextPage = false) {
   if (nextPage && !after) return [];
   const data = await requestInstagram(session,{account:accountId, ...(after ? {after} : {})},undefined,signal);
   if (!pages.has(accountId) || nextPage) pages.set(accountId,data.after);
-  const since = new Date(Date.now()-Number($('range').value)*86400000).toISOString().slice(0,10);
+  const since = sinceDate();
   const reels = data.reels.filter(reel=>reel.publishedDate>=since);
   if (data.reels.some(reel=>reel.publishedDate<since)) pages.set(accountId,null);
   if (signal.aborted) return [];
@@ -239,6 +175,7 @@ async function disconnectAccount(account,button) {
   try {
     await requestInstagram(session,{action:'connections'},{action:'disconnect',accountId:account.accountId});
     if (session===activeVault) await activate(session);
+    return true;
   } catch(error) {
     if (session===activeVault) $('status').textContent = error.message;
     button.disabled = false;
@@ -275,7 +212,7 @@ async function refresh(nextPage = false){
     return;
   }
   if (!session.connected) return;
-  const response=await fetch('/api/instagram/live-insights',{method:'POST',headers:{'Content-Type':'application/json',Authorization:await session.auth()},body:JSON.stringify({action:'discover',days:Number($('range').value)}),signal:abort.signal});
+  const response=await fetch('/api/instagram/live-insights',{method:'POST',headers:{'Content-Type':'application/json',Authorization:await session.auth()},body:JSON.stringify({action:'discover',days:rangeDays()}),signal:abort.signal});
   const data=await response.json();
   if(run!==epoch||abort.signal.aborted)return;
   if(!response.ok){if([401,403].includes(response.status))paused=true;throw Error(data.error||'Could not load Reels.');}
@@ -294,18 +231,18 @@ async function refresh(nextPage = false){
   records.clear();for(const [id,reel]of next)records.set(id,reel);
   try{localStorage.setItem(owner+'-tracked',JSON.stringify([...tracked]));}catch{cacheFailed=true;}
   accounts();render();
-  $('status').textContent=data.reels.length+(data.reels.length===1?' Reel':' Reels')+' found in the last '+data.days+' days. Checked '+new Date(data.checkedAt).toLocaleTimeString()+'.'+(data.truncated?' Showing the newest 500. Choose a smaller date range for a complete list.':'')+(cacheFailed?' Device storage unavailable; this session still works.':'');
+  $('status').textContent=data.reels.length+(data.reels.length===1?' Reel':' Reels')+(data.days==='all'?' found.':' found in the last '+data.days+' days.')+' Checked '+new Date(data.checkedAt).toLocaleTimeString()+'.'+(data.truncated?' Showing the newest 500. Choose a shorter period for a complete list.':'')+(cacheFailed?' Device storage unavailable; this session still works.':'');
  }catch(error){if(run===epoch&&!abort.signal.aborted)$('status').textContent=error.message;}
  finally{if(run===epoch){busy=false;schedule();}}
 }
 async function activate(session){
  epoch++;const run=epoch;controller?.abort();clearTimeout(timer);busy=false;paused=false;
- activeVault=session;records.clear();tracked.clear();directAccounts=[];pages=new Map();tickets=new Map();openedFolders.clear();
+ activeVault=session;records.clear();tracked.clear();directAccounts=[];pages=new Map();tickets=new Map();
  directConfigured=false;
  $('grid').replaceChildren();$('more').hidden=true;$('direct').hidden=true;$('connect').hidden=true;
  for(const id of ['load','refresh','pause']) $(id).hidden=true;
  $('pause').textContent='Pause updates';
- if(!session){$('status').textContent=document.getElementById('sign-in')?.hidden?'Checking your connected accounts…':'Sign in to open your Reel library.';return;}
+ if(!session){$('status').textContent=document.getElementById('sign-in')?.hidden?'Sign in to open your Reel explorer.':'Sign in to open your Reel library.';emitState();return;}
  owner=session.owner;
  try{tracked=new Set(JSON.parse(localStorage.getItem(owner+'-tracked')||'[]'));}catch{}
  const connectionCheck = new AbortController();
@@ -317,9 +254,8 @@ async function activate(session){
  if(run!==epoch)return;
  directAccounts=meta?.accounts||[];
  directConfigured=Boolean(meta?.configured);
- const since=new Date(Date.now()-Number($('range').value)*86400000).toISOString().slice(0,10);
+ const since=sinceDate();
  for(const reel of cached) if(reel.publishedDate>=since) records.set(reel.mediaId,reel);
- for(const account of directAccounts) openedFolders.add(account.accountId);
  $('direct').hidden=!directConfigured;
  $('direct').textContent=directAccounts.length ? 'Connect another Instagram account' : 'Connect Instagram';
  $('connect').hidden=!!session.connected || directAccounts.some(account=>account.connected);
@@ -351,7 +287,6 @@ $('account').onchange=$('only-tracked').onchange=render;
 document.addEventListener('cutline-reel-published',({detail})=>{
   if (!activeVault || !detail?.mediaId) return;
   records.set(detail.mediaId,{...records.get(detail.mediaId),...detail});
-  if(detail.accountId) openedFolders.add(detail.accountId);
   accounts();render();
 });
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume updates':'Pause updates';if(paused){clearTimeout(timer);controller?.abort();$('status').textContent='Updates paused.';}else refresh();};
