@@ -17,7 +17,7 @@ import {decodeToMono16k, transcribeVerified} from './transcript-client.js';
 import {wordsToCues, retimeCueWords, checkSummary, describeCheck} from './transcript.js';
 import {reviewFlaggedWords} from './caption-check.js';
 import {FANCY_LOOKS, FANCY_FONTS, isFancy, fancyAssFile, createFancyPreview} from './caption-fancy.js';
-import {CAPTION_PRESETS, sanitizeStyle, styleFromPromptWithAI, captionAt, captionStates, drawCaption, captionStateImage, assFile} from './caption-styles.js';
+import {CAPTION_PRESETS, sanitizeStyle, styleFromPromptWithAI, captionAt, captionStates, drawCaption, captionStateImage, assFile, cleanPlace} from './caption-styles.js';
 import {createEditHistory} from './edit-history.js';
 import {saveEditDraft, loadEditDraft, restoreLegacyDraft} from './edit-drafts.js';
 import {recommendCameraAnglesWithLlm, sampleCameraTransformAt, upsertCameraAngle} from './camera-plan.js';
@@ -158,6 +158,11 @@ export function setupEditor(state, video) {
         <p class="small caption-style-note" role="status"></p>
         <label>Caption color <input class="caption-color" type="color" value="#ffffff"></label>
         <label>Highlight color <input class="caption-highlight" type="color" value="#ffe14d"></label>
+        <div class="caption-place"><strong>Position</strong>
+          <p class="small muted">Drag the captions on the video to move them. The export puts them in the same spot.</p>
+          <div class="edit-actions"><button type="button" class="button move-captions" aria-pressed="false">Move captions on the video</button><button type="button" class="button reset-caption-place" disabled>Reset position</button></div>
+          <p class="small caption-place-note" role="status"></p>
+        </div>
         <button type="button" class="button download-ass">Download styled subtitles (.ass)</button>
       </fieldset>
       <label><input class="burn" type="checkbox" checked> Overlay Cutline captions on the video</label>
@@ -189,6 +194,7 @@ export function setupEditor(state, video) {
   let stopCaptionWorker = null;
   let transcribing=false, logo=null;
   let captionStyle = sanitizeStyle({}, CAPTION_PRESETS.karaoke), heardOnly = [];
+  let moving = false, placeDrag = null, captionBox = null, measureCanvas = null;
   const FLAGGED_CHECKS = new Set(['close','disputed','unheard']);
   let musicLabel = '';
   let musicOffset = 0, musicDuration = 0, musicBars = [];
@@ -687,7 +693,8 @@ export function setupEditor(state, video) {
     if (styleSelect.value === 'custom') return;
     recordHistory('Caption look');
     const look = LOOKS[styleSelect.value];
-    setCaptionStyle(look, styleSelect.value);
+    // A position the creator dragged to stays when they try another look.
+    setCaptionStyle(captionStyle.place ? {...look, place: captionStyle.place} : look, styleSelect.value);
     $('.caption-style-note').textContent = isFancy(look)
       ? `${look.label} applied. Animated looks are drawn by libass (JASSUB in the preview, FFmpeg in the export).`
       : `${look.label} applied.`;
@@ -730,19 +737,171 @@ export function setupEditor(state, video) {
     }, 200);
   }
   function drawCaptionOverlay(){
-    const shown = $('.burn').checked && !isFancy(captionStyle) ? captionAt(cues, video.currentTime, captionStyle) : null;
-    overlay.hidden=(!shown&&!logo)||!video.videoWidth;
+    const burn = $('.burn').checked, fancy = isFancy(captionStyle);
+    const placing = burn && (moving || placeDrag) && video.videoWidth;
+    let shown = burn && (!fancy || placeDrag) ? captionAt(cues, video.currentTime, captionStyle) : null;
+    if (!shown && placing) shown = sampleCaption();
+    captionBox = null;
+    overlay.hidden=(!shown&&!logo&&!placing)||!video.videoWidth;
     if(overlay.hidden)return;
     overlay.width=video.videoWidth;overlay.height=video.videoHeight;
     const ctx=overlay.getContext('2d');
-    if(shown)drawCaption(ctx,shown,captionStyle,overlay.width,overlay.height);
+    if(shown)captionBox=drawCaption(ctx,shown,placeDrawStyle(),overlay.width,overlay.height);
+    if(placing){
+      captionBox ??= measureCaption(sampleCaption());
+      drawPlaceGuide(ctx, captionBox);
+    }
     if(logo)ctx.drawImage(logo,overlay.width*.05,overlay.height*.05,overlay.width*.15,overlay.width*.15*logo.height/logo.width);
   }
   function previewOverlay(){
     applyCameraPreview();
     drawCaptionOverlay();
     syncFancyPreview();
+    syncPlaceControls();
   }
+
+  // Drag and drop caption position. The position is the centre of the caption
+  // block as a fraction of the frame (captionStyle.place), so the canvas preview,
+  // the JASSUB preview and both export paths put the captions in the same spot.
+  const wrap = video.parentElement;
+  const moveButton = $('.move-captions'), resetPlace = $('.reset-caption-place'), placeNote = $('.caption-place-note');
+  // Animated looks are drawn by libass at a larger size; the canvas ghost shown
+  // while dragging is scaled to match so the box is about the same size.
+  let ghostFonts = null;
+  function placeDrawStyle(){
+    if (!isFancy(captionStyle)) return captionStyle;
+    // Load the same bundled fonts libass uses, so the ghost wraps like the real thing.
+    ghostFonts ??= Promise.all(['display', 'rounded'].map(async key => {
+      const font = FANCY_FONTS[key];
+      const face = new FontFace(font.family, `url(${new URL(font.file, import.meta.url).href})`);
+      document.fonts.add(await face.load());
+    })).then(() => drawCaptionOverlay()).catch(() => {});
+    const w = video.videoWidth || 1080, h = video.videoHeight || 1920;
+    const font = FANCY_FONTS[captionStyle.font] || FANCY_FONTS.display;
+    return {...captionStyle, fontFamily: `"${font.family}", Impact, sans-serif`, scaleDraw: font.em * Math.min(w * .085, h * .08) / Math.min(w * .055, h * .07)};
+  }
+  function sampleCaption(){
+    const near = cues.find(c => c.end > (video.currentTime || 0)) || cues[0];
+    if (near) { const state = captionAt([near], (near.start + near.end) / 2, captionStyle); if (state) return state; }
+    return {words: ['Your', 'captions', 'here'].map(text => ({text})), active: -1};
+  }
+  function measureCaption(state){
+    measureCanvas ??= document.createElement('canvas');
+    measureCanvas.width = video.videoWidth || 1080; measureCanvas.height = video.videoHeight || 1920;
+    return drawCaption(measureCanvas.getContext('2d'), state, placeDrawStyle(), measureCanvas.width, measureCanvas.height);
+  }
+  function drawPlaceGuide(ctx, box){
+    if (!box) return;
+    const pad = box.size * .35, line = Math.max(2, overlay.width / 270);
+    ctx.save();
+    ctx.lineWidth = line; ctx.setLineDash([line * 4, line * 3]);
+    ctx.strokeStyle = '#d5ff70'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = line * 2;
+    ctx.strokeRect(box.x - pad, box.y - pad, box.w + pad * 2, box.h + pad * 2);
+    if (placeDrag?.snapped) { ctx.setLineDash([]); ctx.globalAlpha = .7; ctx.beginPath(); ctx.moveTo(overlay.width / 2, 0); ctx.lineTo(overlay.width / 2, overlay.height); ctx.stroke(); }
+    ctx.restore();
+  }
+  // Pointer position as a fraction of the video frame (the preview crops with object-fit: cover).
+  function framePoint(event){
+    const rect = wrap.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+    const scale = Math.max(rect.width / vw, rect.height / vh);
+    return {x: (event.clientX - rect.left - (rect.width - vw * scale) / 2) / scale / vw, y: (event.clientY - rect.top - (rect.height - vh * scale) / 2) / scale / vh};
+  }
+  function boxFractions(){
+    const box = captionBox || (video.videoWidth && cues.length && $('.burn').checked ? measureCaption(captionAt(cues, video.currentTime, captionStyle) || sampleCaption()) : null);
+    if (!box) return null;
+    const w = video.videoWidth, h = video.videoHeight, pad = box.size * .35;
+    return {x0: (box.x - pad) / w, x1: (box.x + box.w + pad) / w, y0: (box.y - pad) / h, y1: (box.y + box.h + pad) / h, cx: (box.x + box.w / 2) / w, cy: (box.y + box.h / 2) / h};
+  }
+  const captionsVisible = () => $('.burn').checked && video.videoWidth && (moving || (cues.length && captionAt(cues, video.currentTime, captionStyle)));
+  const inside = (p, b) => b && p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
+  function setPlace(place){
+    captionStyle = {...captionStyle, place: cleanPlace(place)};
+    drawCaptionOverlay();
+  }
+  wrap.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !captionsVisible()) return;
+    const p = framePoint(event), b = boxFractions();
+    if (!moving && !inside(p, b)) return;
+    event.preventDefault(); event.stopPropagation();
+    recordHistory('Move captions');
+    // Grabbing the captions keeps the grab point under the finger; a tap elsewhere in move mode jumps them there.
+    const centre = b ? {x: b.cx, y: b.cy} : p;
+    placeDrag = inside(p, b) ? {dx: p.x - centre.x, dy: p.y - centre.y} : {dx: 0, dy: 0};
+    wrap.setPointerCapture(event.pointerId);
+    wrap.style.cursor = 'grabbing';
+    wrap.classList.add('dragging-captions');
+    setPlace({x: p.x - placeDrag.dx, y: p.y - placeDrag.dy});
+  }, true);
+  wrap.addEventListener('pointermove', event => {
+    if (!video.videoWidth) return;
+    const p = framePoint(event);
+    if (!placeDrag) { wrap.style.cursor = moving ? 'move' : captionsVisible() && inside(p, boxFractions()) ? 'grab' : ''; return; }
+    let x = p.x - placeDrag.dx;
+    placeDrag.snapped = Math.abs(x - .5) < .025;
+    if (placeDrag.snapped) x = .5;
+    setPlace({x, y: p.y - placeDrag.dy});
+  }, true);
+  const endPlaceDrag = event => {
+    if (!placeDrag) return;
+    placeDrag = null;
+    wrap.classList.remove('dragging-captions');
+    if (wrap.hasPointerCapture?.(event.pointerId)) wrap.releasePointerCapture(event.pointerId);
+    wrap.style.cursor = moving ? 'move' : '';
+    previewOverlay();
+    placeNote.textContent = placeMessage();
+  };
+  wrap.addEventListener('pointerup', endPlaceDrag, true);
+  wrap.addEventListener('pointercancel', endPlaceDrag, true);
+  // A tap that started a drag must not also reach the video's click handlers.
+  wrap.addEventListener('click', event => { if (moving) { event.preventDefault(); event.stopPropagation(); } }, true);
+  function placeMessage(){
+    if (!captionStyle.place) return 'Captions use the look’s own position.';
+    const b = boxFractions(), inset = (Number(document.querySelector('#inset')?.value) || 12) / 100;
+    const outside = b && (b.x0 < inset || b.x1 > 1 - inset || b.y0 < inset || b.y1 > 1 - inset);
+    return outside
+      ? 'Part of the captions is outside the safe area, where Instagram and TikTok buttons can cover them.'
+      : `Captions moved to ${Math.round(captionStyle.place.x * 100)}% across, ${Math.round(captionStyle.place.y * 100)}% down. The export uses this spot.`;
+  }
+  function setMoving(on){
+    moving = on;
+    moveButton.setAttribute('aria-pressed', String(on));
+    moveButton.textContent = on ? 'Done moving' : 'Move captions on the video';
+    wrap.classList.toggle('placing-captions', on);
+    overlay.tabIndex = on ? 0 : -1;
+    overlay.setAttribute('aria-hidden', String(!on));
+    if (on) overlay.setAttribute('aria-label', 'Caption position. Drag, or use the arrow keys to move the captions.'); else overlay.removeAttribute('aria-label');
+    wrap.style.cursor = on ? 'move' : '';
+    if (on) {
+      if (!video.videoWidth) { placeNote.textContent = 'Load a video first.'; return setMoving(false); }
+      if (!$('.burn').checked) { $('.burn').checked = true; }
+      wrap.scrollIntoView({block: 'center', behavior: 'smooth'});
+      overlay.focus({preventScroll: true});
+      placeNote.textContent = 'Drag the captions on the video, or tap where they should go. Arrow keys nudge them.';
+    } else placeNote.textContent = placeMessage();
+    previewOverlay();
+  }
+  moveButton.onclick = () => setMoving(!moving);
+  resetPlace.onclick = () => {
+    if (!captionStyle.place) return;
+    recordHistory('Reset caption position');
+    const {place, ...rest} = captionStyle; captionStyle = rest;
+    previewOverlay();
+    placeNote.textContent = placeMessage();
+  };
+  overlay.addEventListener('keydown', event => {
+    if (!moving) return;
+    if (event.key === 'Escape' || event.key === 'Enter') { event.preventDefault(); return setMoving(false); }
+    const step = event.shiftKey ? .05 : .01;
+    const delta = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    const b = boxFractions(), from = captionStyle.place || (b ? {x: b.cx, y: b.cy} : {x: .5, y: .8});
+    if (!event.repeat) recordHistory('Move captions');
+    setPlace({x: from.x + delta[0], y: from.y + delta[1]});
+    syncFancyPreview();
+    placeNote.textContent = placeMessage();
+  });
+  function syncPlaceControls(){ const reset = $('.reset-caption-place'); if (reset) reset.disabled = !captionStyle.place; }
   // Word highlights change faster than timeupdate fires, so redraw every frame while playing.
   let overlayLoop = null;
   const followPlayback = () => {

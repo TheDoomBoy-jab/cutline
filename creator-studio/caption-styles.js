@@ -38,7 +38,38 @@ export function sanitizeStyle(input = {}, base = CAPTION_PRESETS.clean) {
   else if (FANCY_IDS.includes(input.fancy)) s.fancy = input.fancy;
   if (s.fancy && s.mode === 'line') s.mode = 'karaoke';
   if (s.mode === 'word') s.maxWords = 1;
+  // A dragged position (centre of the caption block, as fractions of the frame).
+  // Choosing top/middle/bottom again in words drops it.
+  if (input.place === null || (input.position !== undefined && base.place && input.position !== base.position && !input.place)) delete s.place;
+  else if (input.place !== undefined) {
+    const place = cleanPlace(input.place);
+    if (place) s.place = place; else delete s.place;
+  }
   return s;
+}
+
+// x stops at 10% from an edge, where the narrowest wrap (20% of the width) still fits.
+export const PLACE_LIMITS = {x: [0.1, 0.9], y: [0.05, 0.95]};
+const within = (v, [lo, hi]) => Math.round(Math.min(hi, Math.max(lo, v)) * 1000) / 1000;
+export function cleanPlace(place) {
+  const x = Number(place?.x), y = Number(place?.y);
+  if (place === null || typeof place !== 'object' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return {x: within(x, PLACE_LIMITS.x), y: within(y, PLACE_LIMITS.y)};
+}
+
+// Widest a caption line may be when its centre sits at x (pixels): it must stay
+// inside the frame on both sides, so captions moved toward an edge wrap sooner.
+export function placedWidth(x, width) {
+  return Math.max(width * 0.2, Math.min(width * 0.84, 2 * Math.min(x, width - x) - width * 0.04));
+}
+
+// The ASS override for a dragged caption: centred on the point, with event
+// margins that make libass wrap to the same width the canvas uses.
+export function assPlacement(style, width, height) {
+  if (!style.place) return null;
+  const x = Math.round(style.place.x * width), y = Math.round(style.place.y * height);
+  const margin = Math.max(0, Math.round((width - placedWidth(x, width)) / 2));
+  return {x, y, margin, tag: `\\an5\\pos(${x},${y})`};
 }
 
 // Turn a plain-language request ("big yellow one word at a time, all caps")
@@ -69,9 +100,9 @@ export function styleFromPrompt(prompt = '', base = CAPTION_PRESETS.karaoke) {
   if (/rounded|bubbly|friendly|cute/.test(text)) note('rounded font', {font: 'rounded'});
   if (/all caps|uppercase|capital/.test(text)) note('all caps', {upper: true});
   if (/lower ?case|no caps/.test(text)) note('normal case', {upper: false});
-  if (/\btop\b/.test(text)) note('at the top', {position: 'top'});
-  if (/middle|center|centre/.test(text)) note('in the middle', {position: 'middle'});
-  if (/bottom|lower third/.test(text)) note('at the bottom', {position: 'bottom'});
+  if (/\btop\b/.test(text)) note('at the top', {position: 'top', place: null});
+  if (/middle|center|centre/.test(text)) note('in the middle', {position: 'middle', place: null});
+  if (/bottom|lower third/.test(text)) note('at the bottom', {position: 'bottom', place: null});
   if (/huge|giant|massive/.test(text)) note('huge text', {size: 1.7});
   else if (/big|large|bold/.test(text)) note('big text', {size: Math.max(style.size, 1.3), weight: 900});
   if (/small|subtle|minimal|tiny/.test(text)) note('small text', {size: 0.8, weight: 700});
@@ -177,13 +208,14 @@ export function display(text, style) {
 // Draws one caption state on a 2D canvas context sized width x height.
 export function drawCaption(ctx, {words, active = -1}, style, width, height) {
   if (!words?.length) return;
-  const size = Math.max(12, Math.round(Math.min(width * 0.055, height * 0.07) * style.size));
+  const size = Math.max(12, Math.round(Math.min(width * 0.055, height * 0.07) * style.size * (style.scaleDraw || 1)));
   ctx.save();
-  ctx.font = `${style.weight} ${size}px ${FONTS[style.font] || FONTS.sans}`;
+  ctx.font = `${style.weight} ${size}px ${style.fontFamily || FONTS[style.font] || FONTS.sans}`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   const space = ctx.measureText(' ').width;
-  const maxWidth = width * 0.84;
+  const cx = style.place ? style.place.x * width : width / 2;
+  const maxWidth = style.place ? placedWidth(cx, width) : width * 0.84;
   const lines = [[]];
   let lineWidth = 0;
   words.forEach((word, index) => {
@@ -195,10 +227,13 @@ export function drawCaption(ctx, {words, active = -1}, style, width, height) {
   });
   const leading = size * 1.22;
   const blockHeight = leading * lines.length;
-  const anchor = style.position === 'top' ? height * 0.14 + size : style.position === 'middle' ? height / 2 - blockHeight / 2 + size : height * 0.8 - blockHeight + size;
+  const anchor = style.place ? style.place.y * height - blockHeight / 2 + size
+    : style.position === 'top' ? height * 0.14 + size : style.position === 'middle' ? height / 2 - blockHeight / 2 + size : height * 0.8 - blockHeight + size;
+  let widest = 0;
   lines.forEach((line, row) => {
     const total = line.reduce((sum, item, i) => sum + item.w + (i ? space : 0), 0);
-    let x = (width - total) / 2;
+    widest = Math.max(widest, total);
+    let x = cx - total / 2;
     const y = anchor + row * leading;
     if (style.box) {
       const pad = size * 0.28;
@@ -224,6 +259,8 @@ export function drawCaption(ctx, {words, active = -1}, style, width, height) {
     }
   });
   ctx.restore();
+  // The block's box, for drag handles and safe-area checks.
+  return {x: cx - widest / 2, y: anchor - size, w: widest, h: blockHeight, size};
 }
 
 export function captionStateImage(state, style, width, height) {
@@ -257,6 +294,9 @@ export function assFile(cues, style, width = 1080, height = 1920) {
   const primary = karaoke ? style.highlight : style.color;
   const borderStyle = style.box ? 3 : 1;
   const outline = style.box ? 0 : style.stroke ? Math.max(2, Math.round(size / 9)) : 0;
+  const placed = assPlacement(style, width, height);
+  const head = placed ? `{${placed.tag}}` : '';
+  const margins = placed ? `${placed.margin},${placed.margin},0` : '0,0,0';
   const lines = [
     '[Script Info]', 'Title: Cutline captions', 'ScriptType: v4.00+', `PlayResX: ${width}`, `PlayResY: ${height}`, 'WrapStyle: 0', '',
     '[V4+ Styles]',
@@ -274,7 +314,7 @@ export function assFile(cues, style, width = 1080, height = 1920) {
         page.forEach((word, i) => {
           const from = i === 0 ? start : Math.max(start, word.start);
           const until = i === page.length - 1 ? end : Math.min(end, page[i + 1].start);
-          if (until > from) lines.push(`Dialogue: 0,${assTime(from)},${assTime(until)},Cutline,,0,0,0,,{\\k${Math.round((until - from) * 100)}}${assText(display(word.text, style))}`);
+          if (until > from) lines.push(`Dialogue: 0,${assTime(from)},${assTime(until)},Cutline,,${margins},,${head}{\\k${Math.round((until - from) * 100)}}${assText(display(word.text, style))}`);
         });
         return;
       }
@@ -289,7 +329,7 @@ export function assFile(cues, style, width = 1080, height = 1920) {
       } else {
         text = assText(display(page.map(w => w.text).join(' '), style));
       }
-      lines.push(`Dialogue: 0,${assTime(start)},${assTime(end)},Cutline,,0,0,0,,${text}`);
+      lines.push(`Dialogue: 0,${assTime(start)},${assTime(end)},Cutline,,${margins},,${head}${text}`);
     });
   }
   return lines.join('\n') + '\n';
