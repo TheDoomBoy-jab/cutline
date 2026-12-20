@@ -129,8 +129,10 @@ async function refresh() {
       await remember({...snapshot,...data})
         .catch(() => { if (selection === active) status.textContent += ' Could not save this snapshot.'; });
     } else {
+      const showing = !result.hidden;
       status.textContent = data.status === 'pending' ? 'Windsor is preparing the report. Checking again in a minute.'
-        : 'Windsor has no data for this Reel and date yet. Checking again in a minute.';
+        : showing ? 'Showing the latest numbers from your account. Windsor has no extra detail for this Reel yet; checking again in a minute.'
+        : 'Windsor has no data for this Reel yet. Checking again in a minute.';
     }
   } catch (error) {
     if (!controller.signal.aborted) status.textContent = error.message || 'Could not load insights.';
@@ -215,8 +217,20 @@ function showDirectReport(reel) {
 document.addEventListener('cutline-view-reel',({detail:reel})=>{
   if (!vault) return;
   showDirectReport(reel);
-  document.querySelector('#live-insights-heading').scrollIntoView();
   loadLibrary(reel.mediaId).catch(()=>{});
+});
+// Opening a Reel folder in the explorer: show what the account library already has,
+// then keep it fresh through Windsor while the folder is open.
+document.addEventListener('cutline-open-reel',({detail:reel})=>{
+  if (!vault || !reel?.mediaId) return;
+  if (!saved.some(item => item.mediaId === reel.mediaId)) saved.push(reel);
+  mediaId.value = reel.mediaId;
+  publishedDate.value = reel.publishedDate || '';
+  const key = currentAuth();
+  if (key && /^\d{4}-\d{2}-\d{2}$/.test(reel.publishedDate || '')) {
+    track(reel, key);
+    if (reel.metrics) renderReport(reel);
+  } else showDirectReport(reel);
 });
 library.addEventListener('change', showSavedReel);
 stop.addEventListener('click', () => {
