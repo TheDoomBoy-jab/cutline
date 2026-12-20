@@ -25,6 +25,7 @@ test('Cutline manifest agentTools match registered read-only tool definitions', 
     'get_timeline_findings',
     'get_recent_reel_performance',
     'get_music_brief',
+    'get_smart_merge_results',
     'get_editorial_state',
   ];
   assert.deepEqual(manifest.actions.agentTools, expectedTools);

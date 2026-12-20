@@ -77,7 +77,13 @@ self.onmessage = async ({data}) => {
       .filter(w => w.text && Number.isFinite(w.start))
       .map(w => ({text: w.text, start: Math.max(0, w.start), end: Math.min(duration, Math.max(w.end, w.start + 0.05))}))
       // Whisper invents words over silence; keep only words with real sound under them.
-      .filter(w => hasCaptionAudio(samples, Math.max(0, w.start - 0.1), Math.min(samples.length / RATE, w.end + 0.1)));
+      // Whisper also stretches short words over a pause before or after them, so a
+      // word stays if either its first or its last 0.5 s has sound.
+      .filter(w => {
+        const end = samples.length / RATE;
+        const head = hasCaptionAudio(samples, Math.max(0, w.start - 0.1), Math.min(end, Math.min(w.end, w.start + 0.5) + 0.1));
+        return head || hasCaptionAudio(samples, Math.max(0, Math.max(w.start, w.end - 0.5) - 0.1), Math.min(end, w.end + 0.1));
+      });
     self.postMessage({id, words, text: words.map(w => w.text).join(' '), provider: model.name});
   } catch {
     self.postMessage({id, error: 'Could not transcribe this clip on your device. Check your connection for the one-time speech model download.'});
