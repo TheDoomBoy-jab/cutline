@@ -24,49 +24,67 @@ import {recommendCameraAnglesWithLlm, sampleCameraTransformAt, upsertCameraAngle
 import {clampMusicOffset, formatSongTimestamp, computeWaveformBars, musicAudioTrimFilter, musicTimeForEditedReel} from './music-window.js';
 import {STUDIO_MUSIC_BEDS, synthesizeStudioBedFile} from './studio-music-beds.js';
 
+const seconds = value => `${(Math.round(value * 10) / 10).toFixed(1)}s`;
+// Plain words for the reasons cut-plan.js gives (its own strings stay unchanged for tests and saved drafts).
+function friendlyReason(reason = '') {
+  const quiet = /quiet pause/i.test(reason), still = /static shot/i.test(reason);
+  if (quiet && still) return 'Silent and nothing moves';
+  if (quiet) return 'Nobody is talking';
+  if (still) return 'Nothing moves on screen';
+  if (/opening lead-in/i.test(reason)) return 'Slow start before anything happens';
+  if (/tight start|opening silence/i.test(reason)) return 'Silent start';
+  if (/first visual change/i.test(reason)) return 'Skipped to the first new shot';
+  return reason || 'Suggested cut';
+}
+function friendlyHook(variant) {
+  const at = Number(variant?.cuts?.[0]?.end || 0);
+  if (variant?.id === 'tight-start') return {title: 'Skip the silent start', text: `Your first ${seconds(at)} have no sound. Start right when it gets going.`};
+  if (variant?.id === 'jump-to-motion') return {title: 'Jump to the first new shot', text: `Start at ${seconds(at)}, where the picture first changes.`};
+  return {title: variant?.label || 'New start', text: variant?.description || ''};
+}
+
 export function setupEditor(state, video) {
   const root = document.createElement('section');
   root.className = 'editor panel';
   root.innerHTML = `<h2>Review your cuts</h2>
-    <div class="risk-heatmap-wrap">
-      <div class="risk-heatmap-head"><strong>Moments to review</strong><span class="small muted">Green: movement · Amber: little movement · Red: quiet audio · Click to review</span></div>
-      <div class="risk-heatmap" role="img" aria-label="Retention risk heatmap"></div>
-      <div class="beat-snap-bar" aria-label="Story pattern beat timestamps"></div>
-      <div class="edit-actions"><button class="button watch-original" type="button">Watch original (0s)</button><button class="button preview-edit" type="button">Preview edited cut</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>1× (Normal)</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><strong class="edited-duration-badge" aria-live="polite"></strong></div>
-    </div>
-    <div class="hook-variants-wrap">
-      <div class="edit-actions" style="justify-content:space-between;align-items:center;"><h3>Try a different opening</h3><button class="button undo-edit-inline" type="button" disabled>Undo hook</button></div>
-      <p class="small muted">Test different openings on the same body without re-editing from scratch.</p>
+    <p class="review-intro">Three quick steps: watch it, trim the slow parts, then download. Everything else is optional.</p>
+    <section class="review-step risk-heatmap-wrap" aria-labelledby="review-step-watch">
+      <div class="review-step-head"><span class="review-step-num" aria-hidden="true">1</span><div><h3 id="review-step-watch">Watch your video</h3><p class="small">This bar is your whole video. Tap anywhere on it to jump there.</p></div></div>
+      <ul class="review-legend small" aria-label="What the colours mean"><li><i class="dot dot-green"></i>Something is happening</li><li><i class="dot dot-amber"></i>Same shot for a while</li><li><i class="dot dot-red"></i>No sound</li></ul>
+      <div class="risk-heatmap" role="img" aria-label="Where your video slows down"></div>
+      <p class="review-beats-label small muted">Story moments, tap one to jump to it</p>
+      <div class="beat-snap-bar" aria-label="Story moments"></div>
+      <div class="edit-actions"><button class="button watch-original" type="button">Play original</button><button class="button preview-edit" type="button">Play edited version</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>Normal</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><strong class="edited-duration-badge" aria-live="polite"></strong></div>
+    </section>
+    <section class="review-step review-trim" aria-labelledby="review-step-trim">
+      <div class="review-step-head"><span class="review-step-num" aria-hidden="true">2</span><div><h3 id="review-step-trim">Trim the slow parts</h3><p class="small">We found moments where nobody talks or nothing moves. Tick the ones you want gone. Some pauses are on purpose, so play each one first.</p></div></div>
+      <div class="edit-actions"><button class="button primary apply-all-cuts" type="button">Cut all suggestions</button><button class="button auto-cut">Pick the safe ones and play</button><button class="button undo-edit-inline" type="button" disabled>Undo</button><button class="button redo-edit-inline" type="button" disabled>Redo</button></div>
+      <div class="cuts"></div>
+      <p class="summary"></p>
+      <div class="edit-actions"><button class="button manual-cut">Cut where the video is paused</button><button class="button reset">Put all cuts back</button></div>
+      <details class="studio-disclosure review-settings"><summary>Trim settings</summary>
+        <label class="small"><input class="protect-captions" type="checkbox" checked> Never cut while someone is speaking</label>
+        <label class="small">Words to always keep, separated by commas <input class="keep-phrases" type="text" placeholder="e.g. link in bio, follow for part 2"></label>
+        <label>Shortest pause worth cutting (seconds) <input class="minimum" type="number" min=".3" max="30" step=".1" value="1"></label>
+        <label>Breathing room kept around each cut (seconds) <input class="padding" type="number" min="0" max="2" step=".05" value=".15"></label>
+        <label>Most of the video we may suggest cutting (%) <input class="cut-budget" type="number" min="1" max="50" step="1" value="15"></label>
+        <button class="button suggest">Find slow parts again</button>
+        <p class="small muted">"Pick the safe ones" only picks pauses that are silent or still, and skips anything you have asked to keep.</p>
+      </details>
+    </section>
+    <section class="review-step hook-variants-wrap" aria-labelledby="review-step-hook">
+      <div class="review-step-head"><span class="review-step-num" aria-hidden="true">3</span><div><h3 id="review-step-hook">Start stronger <span class="review-optional">optional</span></h3><p class="small">The first seconds decide if people keep watching. Try a different first moment without redoing your edit.</p></div><button class="button undo-edit-inline" type="button" disabled>Undo</button></div>
       <div class="hook-variants"></div>
-    </div>
-    <div class="edit-versions"></div>
-    <details class="studio-disclosure"><summary>Explore timing graphs</summary><p>Measured audio energy, sampled frame changes, and cut cadence. Click any graph to seek; shaded band marks the first 3 seconds.</p>
-    <div class="telemetry-strip"></div>
-    <label>Playhead <input class="scrub" type="range" min="0" step=".05" value="0"><output class="position">0.00s</output></label>
-    <h3>Audio energy · RMS amplitude &amp; peak transients</h3><canvas class="audio-chart" width="1000" height="140" aria-label="Audio energy timeline"></canvas>
-    <h3>Visual change · mean pixel difference &amp; scene cuts</h3><canvas class="motion-chart" width="1000" height="140" aria-label="Sampled visual change timeline"></canvas>
-    <h3>Cut cadence · detected transitions per window</h3><canvas class="cadence-chart" width="1000" height="110" aria-label="Cut cadence timeline"></canvas>
-    <p class="measurement-note"></p></details>
-    <h3>Quiet moments you could trim</h3>
-    <p>Review each interval before enabling it. Quiet moments can be intentional.</p>
-    <details class="studio-disclosure"><summary>Adjust cut settings</summary><label>Minimum quiet interval (seconds) <input class="minimum" type="number" min=".3" max="30" step=".1" value="1"></label>
-    <label>Keep padding at each edge (seconds) <input class="padding" type="number" min="0" max="2" step=".05" value=".15"></label>
-    <button class="button suggest">Refresh suggestions</button>
-      <label>Maximum video to remove (%) <input class="cut-budget" type="number" min="1" max="50" step="1" value="15"></label>
-    </details>
-    <div class="edit-actions"><button class="button auto-cut">Select quiet cuts and preview</button><button class="button primary apply-all-cuts" type="button">Apply all suggested cuts</button><button class="button undo-edit-inline" type="button" disabled>Undo cut</button><button class="button redo-edit-inline" type="button" disabled>Redo</button>
-    </div>
-    <label class="small"><input class="protect-captions" type="checkbox" checked> Never auto-cut over spoken captions</label>
-    <label class="small">Keep phrases (never auto-cut, comma-separated) <input class="keep-phrases" type="text" placeholder="e.g. we will dm you the research, link in bio"></label>
-    <p class="small">Auto select checks for quiet audio and low sampled motion, and skips protected speech. Review cut rows below before exporting.</p>
-    <div class="edit-actions"><button class="button manual-cut">Trim at playhead</button><button class="button reset">Undo all cuts</button></div>
-    <details class="studio-disclosure music-panel"><summary>Background music</summary>
+    </section>
+    <section class="review-step review-extras" aria-labelledby="review-step-extras">
+      <div class="review-step-head"><span class="review-step-num" aria-hidden="true">4</span><div><h3 id="review-step-extras">Add extras <span class="review-optional">optional</span></h3><p class="small">Open any of these to add music, zooms or captions.</p></div></div>
+    <details class="studio-disclosure music-panel"><summary>🎵 Background music</summary>
       <div class="lucida-reference">
         <h3>Find music for your Reel</h3>
-        <p class="small">Find a track and preview it with your Reel. Choose full songs to select any section. Short previews are a separate option. Availability depends on the source.</p>
+        <p class="small">Find a song, pick the part you like and hear it with your Reel. What you can find depends on the music source.</p>
         <label>What should it feel like? <input class="music-mood" maxlength="160" placeholder="Optional: nostalgic, playful, tense…"></label>
         <button class="button music-recommend" type="button">Suggest songs for my video</button>
-        <p class="small">Uses your captions, pacing and one preview frame with Cutline’s configured Gemini AI (or your saved AI settings). Suggestions are checked in the music source when you search.</p>
+        <p class="small">Cutline’s AI looks at your captions, pace and one frame of the video, then suggests songs you can search for below.</p>
         <div class="music-recommendations" aria-live="polite"></div>
         <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (&lt;1s, instant)</option></select></label>
         <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
@@ -81,7 +99,7 @@ export function setupEditor(state, video) {
         </div>
       </div>
       <p class="small music-credit" hidden></p>
-      <p class="small music-brief">Analyze a video to get a pacing-matched Instagram audio brief.</p>
+      <p class="small music-brief">Load a video to get music ideas that match its pace.</p>
       <details class="studio-disclosure"><summary>Choose music in Instagram instead</summary><div class="edit-actions"><button class="button find-ig-music" type="button">Find Instagram sounds</button></div>
       <div class="music-trending-list" role="status"></div>
       <div class="music-handoff" hidden>
@@ -113,40 +131,40 @@ export function setupEditor(state, video) {
       <label>Original video volume <input class="voice-volume" type="range" min="0" max="2" step="0.025" value="1"><output class="voice-volume-out">100%</output></label>
       <div class="edit-actions"><button class="button test-music" type="button" disabled>Preview Reel with music</button><button class="button clear-music" type="button" disabled>Remove music</button><button class="button undo-edit-inline" type="button" disabled>Undo music</button></div>
     </details>
-    <details class="studio-disclosure camera-panel"><summary>Camera angles &amp; punch-in framing</summary>
-      <p class="small">Restrained 9:16 glides paced across long single-breath sentences and key points, or place custom camera spans anywhere with exact duration, zoom, framing, and glide speed.</p>
-      <div class="edit-actions"><button class="button primary auto-angles" type="button">Plan smart camera spans</button><button class="button new-angle-playhead" type="button">Add span at playhead</button><button class="button clear-angles" type="button">Reset camera angles</button><button class="button undo-edit-inline" type="button" disabled>Undo angle</button></div>
+    <details class="studio-disclosure camera-panel"><summary>🎥 Zooms and camera moves</summary>
+      <p class="small">Slow zooms keep long talking parts from feeling flat. Let Cutline place them on your key lines, or add your own.</p>
+      <div class="edit-actions"><button class="button primary auto-angles" type="button">Add zooms for me</button><button class="button new-angle-playhead" type="button">Add a zoom where the video is paused</button><button class="button clear-angles" type="button">Remove all zooms</button><button class="button undo-edit-inline" type="button" disabled>Undo</button></div>
       <p class="small camera-plan-summary" role="status"></p>
       <div class="camera-timeline-wrap">
-        <div class="camera-timeline-head"><strong class="small">Camera span timeline</strong><span class="small muted camera-timeline-meta">Click anywhere to seek · click a span to edit</span></div>
+        <div class="camera-timeline-head"><strong class="small">Your zooms</strong><span class="small muted camera-timeline-meta">Tap the bar to jump, tap a zoom to change it</span></div>
         <div class="camera-timeline-bar" role="slider" aria-label="Camera spans timeline"><div class="camera-timeline-playhead" aria-hidden="true"></div></div>
       </div>
       <div class="camera-span-editor">
-        <div class="camera-span-editor-head"><strong class="small camera-span-editor-title">Custom camera span</strong><button class="button cam-cancel-edit" type="button" hidden>New custom span</button></div>
+        <div class="camera-span-editor-head"><strong class="small camera-span-editor-title">Add your own zoom</strong><button class="button cam-cancel-edit" type="button" hidden>Start a new zoom</button></div>
         <div class="camera-span-grid">
-          <label class="small">Start (s) <div class="camera-inline-field"><input class="cam-start" type="number" min="0" step="0.1" value="0"><button class="button cam-set-start" type="button">Use playhead</button></div></label>
+          <label class="small">Start (s) <div class="camera-inline-field"><input class="cam-start" type="number" min="0" step="0.1" value="0"><button class="button cam-set-start" type="button">Use paused spot</button></div></label>
           <label class="small">Duration (s) <input class="cam-duration" type="number" min="0.4" step="0.1" value="4.0"></label>
-          <label class="small">End (s) <div class="camera-inline-field"><input class="cam-end" type="number" min="0.4" step="0.1" value="4.0"><button class="button cam-set-end" type="button">End at playhead</button></div></label>
+          <label class="small">End (s) <div class="camera-inline-field"><input class="cam-end" type="number" min="0.4" step="0.1" value="4.0"><button class="button cam-set-end" type="button">Use paused spot</button></div></label>
         </div>
-        <div class="camera-presets"><span class="small muted">Quick span length:</span> <button class="button cam-preset" type="button" data-dur="2.5">2.5s punch</button> <button class="button cam-preset" type="button" data-dur="4.5">4.5s beat</button> <button class="button cam-preset" type="button" data-dur="7.5">7.5s breath</button> <button class="button cam-preset" type="button" data-dur="11">11s long breath</button></div>
+        <div class="camera-presets"><span class="small muted">How long:</span> <button class="button cam-preset" type="button" data-dur="2.5">Quick (2.5s)</button> <button class="button cam-preset" type="button" data-dur="4.5">Short (4.5s)</button> <button class="button cam-preset" type="button" data-dur="7.5">Medium (7.5s)</button> <button class="button cam-preset" type="button" data-dur="11">Long (11s)</button></div>
         <div class="camera-sliders-grid">
           <label class="small">Zoom <output class="cam-zoom-out">1.12×</output><input class="cam-zoom" type="range" min="1.02" max="1.45" step="0.01" value="1.12"></label>
-          <label class="small">Slow drift <output class="cam-drift-out">+0.015×</output><input class="cam-drift" type="range" min="0" max="0.06" step="0.005" value="0.015"></label>
-          <label class="small">Glide ease <output class="cam-ease-out">0.90s</output><input class="cam-ease" type="range" min="0.15" max="2.0" step="0.05" value="0.9"></label>
-          <label class="small">Focus X <output class="cam-panx-out">0.00</output><input class="cam-panx" type="range" min="-0.25" max="0.25" step="0.01" value="0"></label>
-          <label class="small">Focus Y <output class="cam-pany-out">-0.04</output><input class="cam-pany" type="range" min="-0.25" max="0.25" step="0.01" value="-0.035"></label>
-          <label class="small">Note <input class="cam-reason" type="text" maxlength="80" placeholder="Optional: e.g. Single-breath setup"></label>
+          <label class="small">Slow push-in <output class="cam-drift-out">+0.015×</output><input class="cam-drift" type="range" min="0" max="0.06" step="0.005" value="0.015"></label>
+          <label class="small">Smoothness <output class="cam-ease-out">0.90s</output><input class="cam-ease" type="range" min="0.15" max="2.0" step="0.05" value="0.9"></label>
+          <label class="small">Left / right <output class="cam-panx-out">0.00</output><input class="cam-panx" type="range" min="-0.25" max="0.25" step="0.01" value="0"></label>
+          <label class="small">Up / down <output class="cam-pany-out">-0.04</output><input class="cam-pany" type="range" min="-0.25" max="0.25" step="0.01" value="-0.035"></label>
+          <label class="small">Note <input class="cam-reason" type="text" maxlength="80" placeholder="Optional, e.g. the big reveal"></label>
         </div>
-        <div class="edit-actions"><button class="button primary cam-save-span" type="button">Add camera span</button><button class="button cam-preview-span" type="button">Preview span on player</button><button class="button cam-center-focus" type="button">Center focus</button></div>
+        <div class="edit-actions"><button class="button primary cam-save-span" type="button">Add this zoom</button><button class="button cam-preview-span" type="button">Preview this zoom</button><button class="button cam-center-focus" type="button">Center it</button></div>
       </div>
-      <div class="camera-angles-list small muted">No camera angle keyframes active yet. Plan from speech or add a custom span above.</div>
+      <div class="camera-angles-list small muted">No zooms yet. Tap “Add zooms for me” or add your own above.</div>
     </details>
-    <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
-      <p>Whisper writes the captions on your device (Hindi and Hinglish in Devanagari, like YouTube’s Hindi captions), then a second speech model (Meta’s, which only writes the sounds it hears) listens again and every word is matched against it. Words the two do not agree on are highlighted so you can listen to them. Agreement makes a mistake less likely, not impossible.</p>
+    <details class="studio-disclosure finish"><summary>💬 Captions, logo and post text</summary>
+      <p>Cutline writes captions on your device, then listens a second time to double-check every word. Any word it is unsure about is highlighted so you can play it and fix it. Hindi and Hinglish are written in देवनागरी.</p>
       <label class="small">Spoken language <select class="caption-language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (captions in देवनागरी)</option><option value="en">English</option></select></label>
-      <label class="small"><input class="caption-second-listen" type="checkbox" checked> Second listen to check every word (Meta’s model downloads about 313 MB once)</label>
-      <label class="small"><input class="caption-ai-review" type="checkbox" checked> Grammar and sense pass on highlighted words (Cutline’s Gemini; a fix is applied only if it is closer to what the audio model heard)</label>
-      <div class="edit-actions"><button class="button transcribe">Generate checked captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Re-check highlighted words</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div>
+      <label class="small"><input class="caption-second-listen" type="checkbox" checked> Double-check every word (one-time download, about 313 MB)</label>
+      <label class="small"><input class="caption-ai-review" type="checkbox" checked> Let AI fix spelling on highlighted words (only when the fix matches what was said)</label>
+      <div class="edit-actions"><button class="button transcribe">Make captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Check highlighted words again</button><button class="button add-caption">Add a caption where paused</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo</button></div>
       <p class="small caption-verify-status" role="status"></p>
       <p class="caption-review-summary" role="status"></p>
       <ul class="caption-check-notes small"></ul>
@@ -163,22 +181,32 @@ export function setupEditor(state, video) {
           <div class="edit-actions"><button type="button" class="button move-captions" aria-pressed="false">Move captions on the video</button><button type="button" class="button reset-caption-place" disabled>Reset position</button></div>
           <p class="small caption-place-note" role="status"></p>
         </div>
-        <button type="button" class="button download-ass">Download styled subtitles (.ass)</button>
+        <button type="button" class="button download-ass">Download subtitle file (.ass)</button>
       </fieldset>
-      <label><input class="burn" type="checkbox" checked> Overlay Cutline captions on the video</label>
+      <label><input class="burn" type="checkbox" checked> Show captions on the downloaded video</label>
       <label>Brand logo <input class="brand-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="button clear-brand">Remove logo</button><button class="button save-brand">Remember this style</button>
-      <label>Post caption <textarea class="post-copy" rows="3"></textarea></label>
+      <label>Text for your post <textarea class="post-copy" rows="3"></textarea></label>
       <button type="button" class="button export-motion">Export After Effects motion script</button><p class="small">Run the JSX in After Effects with your edited Reel. Choose an optional AI image or clip for the opening, then adjust the animated caption layers.</p>
-      <button class="button save-draft">Save edit on this device</button>
-      <button class="button restore-draft">Restore saved edit</button>
-      <p>Reopen the same source video to restore a saved edit.</p>
-      <button class="button primary pack">Download posting pack</button><p><a href="review.html" target="_blank" rel="noopener">Review an exported MP4 with someone</a></p>
+      <button class="button save-draft">Save my edit on this device</button>
+      <button class="button restore-draft">Bring back my saved edit</button>
+      <p class="small">To bring it back later, open the same video again.</p>
+      <button class="button primary pack">Download video + captions + post text</button><p><a href="review.html" target="_blank" rel="noopener">Review an exported MP4 with someone</a></p>
     </details>
-    <div class="cuts"></div><p class="summary"></p>
-    <div class="edit-actions"><button class="button preview">Preview selected cuts</button>
-    <button class="button stop">Stop preview</button><button class="button reset-all-edits" type="button">Reset all edits</button>
-    <button class="button primary encode">Export edited MP4</button><button class="button cancel" disabled>Cancel export</button></div>
-    <p class="editor-status" role="status">Analyze a video to begin.</p>`;
+      <div class="edit-versions"></div>
+      <details class="studio-disclosure"><summary>Sound and motion graphs (for detail lovers)</summary><p class="small">How loud your video is, how much the picture changes and how often the shot changes, second by second. Tap a graph to jump there. The shaded part is the first 3 seconds.</p>
+      <div class="telemetry-strip"></div>
+      <label>Jump to <input class="scrub" type="range" min="0" step=".05" value="0"><output class="position">0.00s</output></label>
+      <h3>Loudness</h3><canvas class="audio-chart" width="1000" height="140" aria-label="Loudness over time"></canvas>
+      <h3>How much the picture changes</h3><canvas class="motion-chart" width="1000" height="140" aria-label="Picture change over time"></canvas>
+      <h3>How often the shot changes</h3><canvas class="cadence-chart" width="1000" height="110" aria-label="Shot changes over time"></canvas>
+      <p class="measurement-note"></p></details>
+    </section>
+    <section class="review-step review-finish" aria-labelledby="review-step-finish">
+      <div class="review-step-head"><span class="review-step-num" aria-hidden="true">5</span><div><h3 id="review-step-finish">Download your video</h3><p class="small">Play it once more, then save it as an MP4.</p></div></div>
+      <div class="edit-actions"><button class="button primary encode">Download edited video</button><button class="button preview">Play with cuts</button>
+      <button class="button stop">Stop</button><button class="button cancel" disabled>Cancel download</button><button class="button reset-all-edits" type="button">Start over</button></div>
+      <p class="editor-status" role="status">Load a video to begin.</p>
+    </section>`;
   document.querySelector('#metrics').after(root);
   const $ = selector => root.querySelector(selector);
   let cuts = [], previewing = false, previewFrame = null, previewRequest = 0, ffmpeg = null, exporting = false, generation = 0, hoverAt = null;
@@ -427,10 +455,10 @@ export function setupEditor(state, video) {
     if ($('.cam-reason')) $('.cam-reason').value = data.reason || '';
     if ($('.camera-span-editor-title')) {
       $('.camera-span-editor-title').textContent = index >= 0
-        ? `Editing span #${index + 1} (${Number(data.start).toFixed(1)}s–${Number(data.end).toFixed(1)}s)`
-        : 'Custom camera span';
+        ? `Changing zoom ${index + 1} (${Number(data.start).toFixed(1)}s–${Number(data.end).toFixed(1)}s)`
+        : 'Add your own zoom';
     }
-    if ($('.cam-save-span')) $('.cam-save-span').textContent = index >= 0 ? 'Update span' : 'Add camera span';
+    if ($('.cam-save-span')) $('.cam-save-span').textContent = index >= 0 ? 'Save changes' : 'Add this zoom';
     if ($('.cam-cancel-edit')) $('.cam-cancel-edit').hidden = index < 0;
     updateCameraFormOutputs();
   }
@@ -469,7 +497,7 @@ export function setupEditor(state, video) {
     if(!host)return;
     host.replaceChildren();
     if(!cameraAngles.length){
-      host.textContent='No camera angle keyframes active yet. Plan from speech or add a custom span above.';
+      host.textContent='No zooms yet. Tap “Add zooms for me” or add your own above.';
       return;
     }
     cameraAngles.forEach((a, idx) => {
@@ -964,7 +992,7 @@ export function setupEditor(state, video) {
   $('.verify-captions').onclick=async()=>{
     const status=text=>{$('.caption-verify-status').textContent=text;};
     const words=cues.flatMap(c=>c.words||[]);
-    if(!words.some(w=>w.heard!==undefined))return status('Generate checked captions first. Lines typed by hand have no second listen to compare with.');
+    if(!words.some(w=>w.heard!==undefined))return status('Make captions first. Lines typed by hand have no second listen to compare with.');
     if(!words.some(w=>FLAGGED_CHECKS.has(w.check)))return status('Nothing is highlighted. Listen once before publishing anyway.');
     const source=state.file, revision=editRevision;
     const button=$('.verify-captions');button.disabled=true;status('Grammar and sense pass on the highlighted words…');
@@ -1243,7 +1271,7 @@ export function setupEditor(state, video) {
         seg.className = 'risk-seg risk-red';
         seg.style.left = `${(s.start / duration) * 100}%`;
         seg.style.width = `${Math.max(1.5, ((s.end - s.start) / duration) * 100)}%`;
-        seg.title = `Quiet drop: ${s.start.toFixed(1)}s–${s.end.toFixed(1)}s`;
+        seg.title = `No sound: ${s.start.toFixed(1)}s to ${s.end.toFixed(1)}s`;
         bar.append(seg);
       }
       const cutTimes = [0, ...(state.frames?.cuts || []), duration];
@@ -1254,7 +1282,7 @@ export function setupEditor(state, video) {
           seg.className = 'risk-seg risk-amber';
           seg.style.left = `${(cutTimes[i - 1] / duration) * 100}%`;
           seg.style.width = `${Math.max(1.5, (gap / duration) * 100)}%`;
-          seg.title = `Static shot (${gap.toFixed(1)}s): ${cutTimes[i - 1].toFixed(1)}s–${cutTimes[i].toFixed(1)}s`;
+          seg.title = `Same shot for ${gap.toFixed(1)}s: ${cutTimes[i - 1].toFixed(1)}s to ${cutTimes[i].toFixed(1)}s`;
           bar.append(seg);
         }
       }
@@ -1291,7 +1319,7 @@ export function setupEditor(state, video) {
     if (!variants.length) {
       const empty = document.createElement('p');
       empty.className = 'small muted';
-      empty.textContent = 'No evidence-based opening changes found. Your original opening is still available.';
+      empty.textContent = 'Your opening already starts on something, so there is nothing to suggest here.';
       host.append(empty);
       return;
     }
@@ -1299,14 +1327,14 @@ export function setupEditor(state, video) {
       const card = document.createElement('div');
       card.className = 'hook-variant-card';
       const title = document.createElement('strong');
-      title.textContent = variant.label;
+      title.textContent = friendlyHook(variant).title;
       const desc = document.createElement('p');
       desc.className = 'small muted';
-      desc.textContent = variant.description;
+      desc.textContent = friendlyHook(variant).text;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'button';
-      btn.textContent = real() ? 'Apply & preview hook' : 'Apply hook plan';
+      btn.textContent = real() ? 'Try this start' : 'Use this start';
       btn.onclick = () => {
         let nextCuts;
         try { nextCuts = applyOpeningVariant(cuts, variant, getProtectedRanges()); }
@@ -1315,14 +1343,15 @@ export function setupEditor(state, video) {
         stop();
         cuts = nextCuts;
         render();
-        if (real()) preview(`Previewing ${variant.label}`, 0);
-        else message(`Applied ${variant.label}. Load a real video to preview playback.`);
+        if (real()) preview(`Playing: ${friendlyHook(variant).title}`, 0);
+        else message(`Using: ${friendlyHook(variant).title}. Load your own video to play it.`);
       };
       const branchBtn = document.createElement('button');
       branchBtn.type = 'button';
       branchBtn.className = 'button';
       branchBtn.disabled = !real();
-      branchBtn.textContent = real() ? 'Branch A/B viewer test' : 'Branch A/B (upload video)';
+      branchBtn.textContent = 'Save both to compare';
+      branchBtn.title = real() ? 'Saves your current start and this one as two versions, so you can test which keeps viewers longer' : 'Load your own video to compare two starts';
       branchBtn.onclick = async () => {
         if (!real()) { message('Upload and analyze your own video to branch a blind viewer test.'); return; }
         let nextCuts;
@@ -1363,10 +1392,11 @@ export function setupEditor(state, video) {
     const speed=playbackSpeed();
     const rawDuration=segments.reduce((sum,s)=>sum+s.end-s.start,0);
     const duration=rawDuration/speed;
-    const summaryText = state.duration ? `${state.duration.toFixed(2)}s original · ${duration.toFixed(2)}s edited${speed===1?'':` (${speed}×)`} · ${(state.duration-rawDuration).toFixed(2)}s cut` : 'No video analyzed.';
+    const removed = state.duration - rawDuration;
+    const summaryText = state.duration ? `Your video: ${seconds(state.duration)} → ${seconds(duration)}${speed===1?'':` at ${speed}× speed`}. ${removed > .05 ? `${seconds(removed)} trimmed so far.` : 'Nothing trimmed yet.'}` : 'Load a video to see what can be trimmed.';
     $('.summary').textContent = summaryText;
     const badge = $('.edited-duration-badge');
-    if (badge) badge.textContent = state.duration ? `Output: ${duration.toFixed(2)}s${Math.abs(duration - state.duration) > .01 ? ` (was ${state.duration.toFixed(2)}s)` : ''}` : '';
+    if (badge) badge.textContent = state.duration ? (Math.abs(duration - state.duration) > .01 ? `Now ${seconds(duration)} (was ${seconds(state.duration)})` : `Length ${seconds(duration)}`) : '';
     updatePlayerBar(segments, duration, speed);
     renderMusicWindow();
     const briefEl = $('.music-brief');
@@ -1381,7 +1411,7 @@ export function setupEditor(state, video) {
         audioStatus: state.audioStatus || 'unknown',
         duration: state.duration,
       });
-      briefEl.textContent = state.duration ? `Matched audio brief: ${brief.summary}` : 'Analyze a video to get a pacing-matched Instagram audio brief.';
+      briefEl.textContent = state.duration ? `Music idea for this pace: ${brief.summary}` : 'Load a video to get music ideas that match its pace.';
     }
     document.dispatchEvent(new CustomEvent('cutline-edit-plan-updated', {detail: {originalDuration: state.duration, editedDuration: duration, speed}}));
     $('.scrub').disabled=!real();
@@ -1389,8 +1419,8 @@ export function setupEditor(state, video) {
     for (const button of root.querySelectorAll('.manual-cut,.finish button')) button.disabled = exporting || !real();
     $('.transcribe').disabled=transcribing||exporting||!real()||state.audioStatus!=='audible';
     $('.encode').disabled=exporting||!real()||duration<.1;
-    $('.encode').textContent=hasCuts?'Export edited MP4':'Export MP4 (no cuts)';
-    $('.encode').title=hasCuts?'Export the selected edit':'Export the entire clip without trimming';
+    $('.encode').textContent=hasCuts?'Download edited video':'Download video (no cuts yet)';
+    $('.encode').title=hasCuts?'Save your edited video as an MP4':'Save the whole clip as an MP4, nothing trimmed';
     $('.preview').disabled=exporting||!real()||duration<.1;
     $('.preview-edit').disabled=exporting||!real()||duration<.1;
     $('.watch-original').disabled=exporting||!real()||duration<.1;
@@ -1400,27 +1430,49 @@ export function setupEditor(state, video) {
   }
   function render() {
     $('.cuts').replaceChildren();
+    if (!cuts.length) {
+      const empty=document.createElement('p');empty.className='small muted cuts-empty';
+      empty.textContent=state.duration?'No slow parts found. Nice and tight already!':'Slow parts will show up here once your video is loaded.';
+      $('.cuts').append(empty);
+    }
     cuts.forEach((cut,index) => {
-      const row=document.createElement('div');row.className='cut-row';
+      const row=document.createElement('div');row.className='cut-row'+(cut.enabled?' is-cut':'');
+      const pick=document.createElement('label');pick.className='cut-pick';
       const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=cut.enabled;
-      toggle.setAttribute('aria-label',`Enable quiet-interval cut ${index+1}`);
-      toggle.onchange=()=>{recordHistory(`Toggle cut ${index+1}`);stop();cut.enabled=toggle.checked;summary()};
-      row.append(toggle);
-      for(const edge of ['start','end']) {
-        const label=document.createElement('label');label.textContent=edge+' (s)';
-        const input=document.createElement('input');input.type='number';input.min='0';input.max=String(state.duration);input.step='.05';input.value=cut[edge].toFixed(2);
-        input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}recordHistory(`Adjust cut ${index+1}`);stop();cut[edge]=value;summary()};
-        label.append(input);row.append(label);
-      }
-      const reason=document.createElement('span');
+      toggle.setAttribute('aria-label',`Cut slow part ${index+1}`);
+      toggle.onchange=()=>{recordHistory(`Toggle cut ${index+1}`);stop();cut.enabled=toggle.checked;row.classList.toggle('is-cut',cut.enabled);pickText.textContent=cut.enabled?'Will be cut':'Keep';apply.hidden=cut.enabled;summary()};
+      const pickText=document.createElement('span');pickText.textContent=cut.enabled?'Will be cut':'Keep';
+      pick.append(toggle,pickText);row.append(pick);
+      const info=document.createElement('div');info.className='cut-info';
+      const why=document.createElement('strong');
+      why.textContent=cut.manual?'Your own cut':friendlyReason(cut.reason);
+      const len=document.createElement('span');len.className='small muted cut-length';
+      len.textContent=`${seconds(cut.end-cut.start)} long`;
+      info.append(why,len);
       const protectedHit = findProtectedOverlap(cut, getProtectedRanges());
-      reason.textContent = (cut.manual ? 'Manual trim' : (cut.reason || 'Suggested cut')) + (protectedHit ? ` · 🛡 Protected speech: "${protectedHit.text.slice(0, 28)}"` : '');
-      row.append(reason);
-      const watch=document.createElement('button');watch.className='button';watch.textContent='Watch original';
+      if (protectedHit) {
+        const warn=document.createElement('span');warn.className='small cut-warn';
+        warn.textContent=`Someone is talking here: "${protectedHit.text.slice(0, 28)}"`;
+        info.append(warn);
+      }
+      row.append(info);
+      const times=document.createElement('div');times.className='cut-times';
+      for(const edge of ['start','end']) {
+        const label=document.createElement('label');label.className='small';label.textContent=edge==='start'?'From':'To';
+        const input=document.createElement('input');input.type='number';input.min='0';input.max=String(state.duration);input.step='.05';input.value=cut[edge].toFixed(2);
+        input.setAttribute('aria-label',`${edge==='start'?'Start':'End'} of slow part ${index+1}, in seconds`);
+        input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>state.duration||(edge==='start'?value>=cut.end:value<=cut.start)){input.value=cut[edge].toFixed(2);return}recordHistory(`Adjust cut ${index+1}`);stop();cut[edge]=value;len.textContent=`${seconds(cut.end-cut.start)} long`;summary()};
+        const unit=document.createElement('span');unit.className='small muted';unit.textContent='s';
+        label.append(input,unit);times.append(label);
+      }
+      row.append(times);
+      const actions=document.createElement('div');actions.className='cut-actions';
+      const watch=document.createElement('button');watch.className='button';watch.textContent='Play this part';
       watch.onclick=()=>{stop();video.currentTime=Math.max(0,cut.start-.75);video.scrollIntoView({block:'center'});video.play().catch(()=>message('Press play to review this moment.'));};
-      const apply=document.createElement('button');apply.className='button';apply.textContent='Apply & preview';
-      apply.onclick=()=>{recordHistory(`Apply cut ${index+1}`);cut.enabled=true;render();preview('Previewing the cut.',Math.max(0,cut.start-.75));};
-      row.append(watch,apply);$('.cuts').append(row);
+      const apply=document.createElement('button');apply.className='button';apply.textContent='Cut it and play';
+      apply.hidden=cut.enabled;
+      apply.onclick=()=>{recordHistory(`Apply cut ${index+1}`);cut.enabled=true;render();preview('Playing your video with this part cut.',Math.max(0,cut.start-.75));};
+      actions.append(watch,apply);row.append(actions);$('.cuts').append(row);
     });
     summary();
   }
@@ -1452,7 +1504,7 @@ export function setupEditor(state, video) {
     cuts=suggestAllCuts({silent:state.audio?.silent||[],frames:state.frames,duration:state.duration,minimum,padding});
     $('.scrub').max=String(state.duration||0);$('.scrub').disabled=!real();
     $('.measurement-note').textContent=state.sample?'Illustrative fixture data. Export requires your own analyzed video.':`Frame sampling interval: ${state.frames?.sampleInterval?.toFixed(2)??'—'}s. Visual changes include camera movement. Audio energy is not a speech detector.`;
-    message(real()?'Select and preview cuts before exporting.':'Analyze a video to enable playback and export.');
+    message(real()?'Tick the slow parts you want gone, play it, then download.':'Load a video to play and download it.');
     render();
   }
   $('.suggest').onclick=refresh;
@@ -1480,7 +1532,7 @@ export function setupEditor(state, video) {
     } catch (error) {
       if (state.file === source && request === previewRequest && previewing) {
         stop();
-        message(text + ' Playback could not start. Use Preview selected cuts to try again.');
+        message(text + ' Playback could not start. Tap “Play with cuts” to try again.');
       }
     }
   }
@@ -1510,7 +1562,7 @@ export function setupEditor(state, video) {
     for (const index of selected) cuts[index].enabled = true;
     render();
     preview(selected.length + (selected.length === 1 ? ' interval selected. ' : ' intervals selected. ')
-      + 'Watch the preview and adjust the cuts before exporting.');
+      + 'Watch it and adjust the cuts before you download.');
   };
   $('.scrub').oninput=event=>{if(!real())return;stop();video.currentTime=Number(event.target.value)};
   for(const selector of ['.audio-chart','.motion-chart','.cadence-chart']){
