@@ -35,7 +35,7 @@ function jsonError(status, error) {
 }
 
 export async function handleDriveFileRequest(req, fetchImpl = fetch) {
-  if (req.method !== 'GET') return jsonError(405, 'Use GET.');
+  if (req.method !== 'GET' && req.method !== 'HEAD') return jsonError(405, 'Use GET.');
   const site = req.headers.get('sec-fetch-site');
   if (site && site !== 'same-origin') return jsonError(403, 'Cross-site requests are not allowed.');
   const url = new URL(req.url);
@@ -77,7 +77,7 @@ export async function handleDriveFileRequest(req, fetchImpl = fetch) {
   if (!headers.has('content-type')) headers.set('content-type', 'application/octet-stream');
   headers.set('cache-control', 'no-store');
   headers.set('x-content-type-options', 'nosniff');
-  return new Response(upstream.body, {status: 200, headers});
+  return new Response(req.method === 'HEAD' ? null : upstream.body, {status: 200, headers});
 }
 
 export default function handler(req) {

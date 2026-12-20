@@ -369,22 +369,59 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       }
       const files = [];
       const failed = [];
-      for (const [i, item] of remote.entries()) {
-        say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name}`);
-        const progress = (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`);
-        const fetchUrl = item.driveId
+      const active = new Map();
+      let completed = 0;
+      const updateStatus = () => {
+        const current = [...active.values()].slice(0, 2).join(', ');
+        say('source-status', `Downloading ${completed}/${remote.length} via Cutline relay${current ? ` (${current})` : ''}…`);
+      };
+      const downloadOne = async item => {
+        const name = item.name.split('/').pop();
+        const isDrive = Boolean(item.driveId);
+        const fetchUrl = isDrive
           ? './api/drive-file?id=' + encodeURIComponent(item.driveId)
           : item.url;
+        const controller = new AbortController();
+        let timer = setTimeout(() => controller.abort(Error('timed out waiting for Drive')), 45_000);
+        const resetTimer = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => controller.abort(Error('download stalled')), 45_000);
+        };
+        active.set(item.name, name);
+        updateStatus();
         try {
-          files.push(await downloadVideo(fetchUrl, item.name.split('/').pop(), {onProgress: progress}));
+          const file = await downloadVideo(fetchUrl, name, {
+            signal: controller.signal,
+            onProgress: (share, bytes) => {
+              resetTimer();
+              active.set(item.name, `${name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`);
+              updateStatus();
+            },
+          });
+          files.push(file);
         } catch (error) {
-          const reason = error instanceof TypeError
-            ? `download blocked (${error.message})`
-            : error.message;
+          const reason = controller.signal.aborted
+            ? (controller.signal.reason?.message || 'download timed out')
+            : error instanceof TypeError
+              ? `download blocked (${error.message})`
+              : error.message;
           failed.push({name: item.name, reason});
-          say('source-status', `Skipped ${item.name}: ${reason}`);
+        } finally {
+          clearTimeout(timer);
+          active.delete(item.name);
+          completed++;
+          updateStatus();
         }
-      }
+      };
+      // Download up to 3 clips concurrently through the Edge relay (~3x faster on 10+ clips).
+      const queue = [...remote];
+      const workers = Array.from({length: Math.min(3, queue.length)}, async () => {
+        while (queue.length) await downloadOne(queue.shift());
+      });
+      await Promise.all(workers);
+
+      busy = false;
+      $('link-load').disabled = false;
       if (files.length) {
         addFiles(files);
         const notes = [];
@@ -404,6 +441,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     } finally {
       busy = false;
       $('link-load').disabled = false;
+      renderClips();
     }
   });
 
