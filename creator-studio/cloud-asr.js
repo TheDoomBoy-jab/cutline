@@ -71,6 +71,39 @@ function buildWavFile(samples, sampleRate = 16000) {
   return new Blob([bytes], {type: 'audio/wav'});
 }
 
+// Sarvam's synchronous speech-to-text accepts at most 30 s per request.
+export const SARVAM_MAX_SECONDS = 30;
+const SARVAM_TARGET_SECONDS = 28;
+const SARVAM_SEARCH_SECONDS = 4;
+
+// Split mono 16 kHz samples into pieces under Sarvam's limit, cutting at the
+// quietest 20 ms frame in the last few seconds of each piece so words stay whole.
+export function splitForSarvam(samples, sampleRate = 16000, {
+  target = SARVAM_TARGET_SECONDS,
+  search = SARVAM_SEARCH_SECONDS,
+} = {}) {
+  const total = samples?.length || 0;
+  const pieces = [];
+  const maxLen = Math.floor(target * sampleRate);
+  const frame = Math.max(1, Math.floor(sampleRate * 0.02));
+  let start = 0;
+  while (start < total) {
+    if (total - start <= maxLen) { pieces.push({start, end: total}); break; }
+    const hardEnd = start + maxLen;
+    const from = Math.max(start + frame, hardEnd - Math.floor(search * sampleRate));
+    let best = hardEnd;
+    let bestEnergy = Infinity;
+    for (let f = from; f + frame <= hardEnd; f += frame) {
+      let energy = 0;
+      for (let i = f; i < f + frame; i++) energy += samples[i] * samples[i];
+      if (energy < bestEnergy) { bestEnergy = energy; best = f + Math.floor(frame / 2); }
+    }
+    pieces.push({start, end: best});
+    start = best;
+  }
+  return pieces;
+}
+
 export async function transcribeWithCloud({
   provider,
   samples,
@@ -84,11 +117,9 @@ export async function transcribeWithCloud({
   if (!key) throw Error('Enter your API key to use the optional fast cloud transcription.');
   if (!samples?.length) return {words: [], text: '', language: '', provider};
 
-  const wav = buildWavFile(samples, 16000);
-  const form = new FormData();
-  form.append('file', wav, 'audio.wav');
-
   if (provider === 'groq') {
+    const form = new FormData();
+    form.append('file', buildWavFile(samples, 16000), 'audio.wav');
     form.append('model', 'whisper-large-v3-turbo');
     form.append('response_format', 'verbose_json');
     form.append('timestamp_granularities[]', 'word');
@@ -104,18 +135,39 @@ export async function transcribeWithCloud({
   }
 
   if (provider === 'sarvam') {
-    form.append('model', 'saarika:v2.5');
-    form.append('with_timestamps', 'true');
     const langCode = isHindiCode(language) ? 'hi-IN' : (language === 'en' ? 'en-IN' : 'unknown');
-    form.append('language_code', langCode);
-    const res = await fetchImpl(SARVAM_ENDPOINT, {
-      method: 'POST',
-      headers: {'api-subscription-key': key},
-      body: form,
-      signal,
-    });
-    if (!res.ok) throw Error(`Sarvam transcription failed (HTTP ${res.status}). Check your API key and quota.`);
-    return parseSarvamResponse(await res.json(), duration);
+    const pieces = splitForSarvam(samples, 16000);
+    const words = [];
+    let heardLanguage = '';
+    // Sarvam's REST endpoint rejects audio over 30 s, so send each piece on its own
+    // (in order, so a quota error stops early) and shift its timings back into place.
+    for (const piece of pieces) {
+      const pieceSamples = samples.subarray
+        ? samples.subarray(piece.start, piece.end)
+        : samples.slice(piece.start, piece.end);
+      const offset = piece.start / 16000;
+      const pieceDuration = pieceSamples.length / 16000;
+      const pieceForm = new FormData();
+      pieceForm.append('file', buildWavFile(pieceSamples, 16000), 'audio.wav');
+      pieceForm.append('model', 'saarika:v2.5');
+      pieceForm.append('with_timestamps', 'true');
+      pieceForm.append('language_code', langCode);
+      const res = await fetchImpl(SARVAM_ENDPOINT, {
+        method: 'POST',
+        headers: {'api-subscription-key': key},
+        body: pieceForm,
+        signal,
+      });
+      if (!res.ok) throw Error(`Sarvam transcription failed (HTTP ${res.status}). Check your API key and quota.`);
+      const part = parseSarvamResponse(await res.json(), pieceDuration);
+      if (!heardLanguage && part.language) heardLanguage = part.language;
+      for (const w of part.words) {
+        words.push({text: w.text, start: +(w.start + offset).toFixed(3), end: +(w.end + offset).toFixed(3)});
+      }
+    }
+    const limit = Number.isFinite(duration) && duration > 0 ? duration : Infinity;
+    const clamped = words.map(w => ({...w, start: Math.min(w.start, limit), end: Math.min(w.end, limit)}));
+    return {words: clamped, text: clamped.map(w => w.text).join(' '), language: heardLanguage, provider: 'sarvam-saarika-v2.5'};
   }
 
   throw Error(`Unsupported cloud transcription provider: ${provider}`);

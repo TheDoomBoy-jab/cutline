@@ -6,6 +6,18 @@
 export const config = {runtime: 'edge'};
 
 const DRIVE_ID = /^[-\w]{10,120}$/;
+// Same cap the browser applies in merge-sources.js downloadVideo().
+const MAX_BYTES = 1.5e9;
+const VIDEO_TYPE = /^(video\/[-\w.+]+|application\/octet-stream|binary\/octet-stream)$/;
+
+function attachmentDisposition(upstreamValue) {
+  const raw = String(upstreamValue || '');
+  const star = /filename\*\s*=\s*([^;]+)/i.exec(raw)?.[1]?.trim();
+  const plain = /filename\s*=\s*"([^"]*)"/i.exec(raw)?.[1] ?? /filename\s*=\s*([^;]+)/i.exec(raw)?.[1]?.trim();
+  if (star) return `attachment; filename*=${star}`;
+  if (plain) return `attachment; filename="${plain.replace(/["\\\r\n]/g, '_')}"`;
+  return 'attachment';
+}
 
 function driveUrl(id, uuid = null) {
   const params = new URLSearchParams({id, export: 'download', confirm: 't'});
@@ -36,8 +48,11 @@ function jsonError(status, error) {
 
 export async function handleDriveFileRequest(req, fetchImpl = fetch) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return jsonError(405, 'Use GET.');
+  // Only Cutline's own page may use the relay: browsers always send Sec-Fetch-Site
+  // on fetch(), so a missing header means a script or another tool, not Smart Merge.
   const site = req.headers.get('sec-fetch-site');
-  if (site && site !== 'same-origin') return jsonError(403, 'Cross-site requests are not allowed.');
+  if (site !== 'same-origin') return jsonError(403, 'Only Cutline can use this download relay.');
+  if (req.headers.get('sec-fetch-mode') === 'navigate') return jsonError(403, 'Open Smart Merge to load Drive videos.');
   const url = new URL(req.url);
   const id = (url.searchParams.get('id') || '').trim();
   if (!DRIVE_ID.test(id)) return jsonError(400, 'Invalid Google Drive file id.');
@@ -68,13 +83,22 @@ export async function handleDriveFileRequest(req, fetchImpl = fetch) {
     return jsonError(502, `Could not reach Google Drive: ${err?.message || 'network error'}`);
   }
 
-  const headers = new Headers();
-  const passthrough = ['content-type', 'content-length', 'content-disposition'];
-  for (const name of passthrough) {
-    const val = upstream.headers.get(name);
-    if (val) headers.set(name, val);
+  // Relay videos only, and always as a download, so nothing Drive hosts can be
+  // served as a page or script from Cutline's origin.
+  const type = (upstream.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+  if (!VIDEO_TYPE.test(type)) {
+    upstream.body?.cancel?.().catch?.(() => {});
+    return jsonError(415, 'That Drive file is not a video.');
   }
-  if (!headers.has('content-type')) headers.set('content-type', 'application/octet-stream');
+  const length = upstream.headers.get('content-length');
+  if (length && Number(length) > MAX_BYTES) {
+    upstream.body?.cancel?.().catch?.(() => {});
+    return jsonError(413, 'That video is too large to edit in the browser (>1.5 GB).');
+  }
+  const headers = new Headers();
+  headers.set('content-type', type);
+  if (length) headers.set('content-length', length);
+  headers.set('content-disposition', attachmentDisposition(upstream.headers.get('content-disposition')));
   headers.set('cache-control', 'no-store');
   headers.set('x-content-type-options', 'nosniff');
   return new Response(req.method === 'HEAD' ? null : upstream.body, {status: 200, headers});

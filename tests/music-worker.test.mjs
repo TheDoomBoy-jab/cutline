@@ -195,3 +195,26 @@ test('fetchWorker retries idempotent GET status polls once and marks network err
     err => err.status === 502 && /connection hiccup/i.test(err.message),
   );
 });
+
+test('full-track prep waits for the real download instead of the first big audio response', async () => {
+  const {waitForTrackAudio} = await import('../music-worker/lib.mjs');
+  const never = new Promise(() => {});
+  const response = {kind: 'response'};
+  const transfer = {kind: 'download', transfer: {}};
+
+  // Short clip: the first big response is good enough.
+  assert.equal(await waitForTrackAudio({download: never, captured: Promise.resolve(response), fullTrack: false}), response);
+
+  // Full track: a response that arrives first still loses to a download inside the grace window.
+  let releaseDownload;
+  const download = new Promise(r => { releaseDownload = r; });
+  const pending = waitForTrackAudio({download, captured: Promise.resolve(response), fullTrack: true, wait: () => never});
+  releaseDownload(transfer);
+  assert.equal(await pending, transfer);
+
+  // Full track with no download inside the grace window falls back to the captured audio.
+  assert.equal(await waitForTrackAudio({download: never, captured: Promise.resolve(response), fullTrack: true, wait: async () => {}}), response);
+
+  // Download timed out and nothing captured.
+  assert.equal(await waitForTrackAudio({download: Promise.resolve(null), captured: never, fullTrack: true}), null);
+});

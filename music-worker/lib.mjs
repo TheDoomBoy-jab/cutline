@@ -143,3 +143,16 @@ export function resolvePrepareItem(foundMap, input, now = Date.now) {
   }
   throw Error('Search for the track again.');
 }
+
+// Decide which audio to keep after clicking Lucida's download button.
+// `download` resolves to {kind:'download', transfer} or null; `captured` resolves
+// to {kind:'response', buf} for the first big audio response the page loaded.
+// A short clip takes whichever comes first. A full track prefers the real
+// download: a captured response is only used if no download shows up within
+// `graceMs`, because the page may also load a preview or an ad.
+export async function waitForTrackAudio({download, captured, fullTrack = false, graceMs = 20000, wait = ms => new Promise(r => setTimeout(r, ms))}) {
+  const first = await Promise.race([download, captured]);
+  if (!first || first.kind === 'download' || !fullTrack) return first || null;
+  const late = await Promise.race([download, wait(graceMs).then(() => null)]);
+  return late?.kind === 'download' ? late : first;
+}

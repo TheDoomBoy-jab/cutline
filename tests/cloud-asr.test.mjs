@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {wasmThreadCount, canUseWebGPU} from '../creator-studio/speech-runtime.js';
-import {ASR_PROVIDERS, parseGroqResponse, parseSarvamResponse, transcribeWithCloud} from '../creator-studio/cloud-asr.js';
+import {ASR_PROVIDERS, parseGroqResponse, parseSarvamResponse, transcribeWithCloud, splitForSarvam, SARVAM_MAX_SECONDS} from '../creator-studio/cloud-asr.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -123,4 +123,42 @@ test('editor captions share BYOK keys with Smart Merge and default 313 MB second
   assert.match(editor, /class="caption-second-listen" type="checkbox">/);
   assert.doesNotMatch(editor, /class="caption-second-listen" type="checkbox" checked>/);
   assert.match(client, /const runCheck = check && !useCloud/);
+});
+
+test('splitForSarvam keeps every piece under 30 s and cuts at a quiet frame', () => {
+  const rate = 16000;
+  const samples = new Float32Array(rate * 70).fill(0.5);
+  // Quiet gap at 26.0-26.2 s: the first cut should land inside it.
+  samples.fill(0, rate * 26, rate * 26.2);
+  const pieces = splitForSarvam(samples, rate);
+  assert.equal(pieces[0].start, 0);
+  assert.equal(pieces.at(-1).end, samples.length);
+  for (let i = 0; i < pieces.length; i++) {
+    assert.ok(pieces[i].end - pieces[i].start <= SARVAM_MAX_SECONDS * rate);
+    if (i) assert.equal(pieces[i].start, pieces[i - 1].end);
+  }
+  assert.ok(pieces[0].end >= rate * 26 && pieces[0].end <= rate * 26.2, `cut at ${pieces[0].end / rate}s`);
+  assert.deepEqual(splitForSarvam(new Float32Array(rate * 10), rate), [{start: 0, end: rate * 10}]);
+});
+
+test('Sarvam transcription of a long clip sends 30 s pieces and shifts their timings', async () => {
+  const rate = 16000;
+  const samples = new Float32Array(rate * 65).fill(0.2);
+  const sizes = [];
+  const fake = async (_url, init) => {
+    const file = init.body.get('file');
+    sizes.push((file.size - 44) / 2 / rate);
+    return {ok: true, json: async () => ({
+      language_code: 'hi-IN',
+      timestamps: {words: ['a', 'b'], start_time_seconds: [0.5, 1], end_time_seconds: [0.9, 1.4]},
+    })};
+  };
+  const out = await transcribeWithCloud({provider: 'sarvam', samples, apiKey: 'k', language: 'hi', duration: 65, fetchImpl: fake});
+  assert.equal(sizes.length, 3);
+  for (const s of sizes) assert.ok(s <= SARVAM_MAX_SECONDS, `piece of ${s}s`);
+  assert.equal(out.words.length, 6);
+  assert.equal(out.words[0].start, 0.5);
+  assert.ok(Math.abs(out.words[2].start - (sizes[0] + 0.5)) < 0.01);
+  assert.ok(out.words.every((w, i) => !i || w.start >= out.words[i - 1].start));
+  assert.equal(out.language, 'hi');
 });
