@@ -80,7 +80,7 @@ test('fillers are removed from kept ranges and lead-in / tail become dead air', 
   assert.ok(clip.cuts.some(c => c.kind === 'filler' && c.start === 1.4));
   assert.ok(clip.cuts.some(c => c.kind === 'dead-air' && /Lead-in/.test(c.reason)));
   assert.ok(clip.cuts.some(c => c.kind === 'dead-air' && /Tail/.test(c.reason)));
-  assert.deepEqual(clip.keep, [{start: 0.82, end: 1.4}, {start: 1.8, end: 2.88}]);
+  assert.deepEqual(clip.keep, [{start: 0.8, end: 1.4}, {start: 1.8, end: 2.9}]);
 });
 
 test('long pauses inside a clip are tightened', () => {
@@ -119,4 +119,36 @@ test('partArgs normalizes every part; concatList quotes names', () => {
   assert.match(silent[silent.indexOf('-filter_complex') + 1], /anullsrc/);
   assert.equal(concatList(["a'b.mp4"]), "file 'a'\\''b.mp4'\n");
   assert.deepEqual(outputSize([{width: 1920, height: 1080}, {width: 1920, height: 1080}, {width: 1080, height: 1920}]), {width: 1920, height: 1080});
+});
+
+test('a quiet word is never cut and kept words keep their air', () => {
+  const words = [
+    {text: 'This', start: 1.0, end: 1.2}, {text: 'is', start: 1.25, end: 1.4}, {text: 'really', start: 1.45, end: 1.8, quiet: true},
+    {text: 'good.', start: 1.85, end: 2.2},
+  ];
+  // Envelope: loud speech except the quiet word, silence elsewhere.
+  const values = Array.from({length: 80}, (_, i) => { const t = i / 20; return t >= 1 && t < 1.45 ? 0.3 : t >= 1.45 && t < 1.8 ? 0.01 : t >= 1.85 && t < 2.2 ? 0.3 : 0; });
+  const plan = planSmartMerge([{id: 'q', name: 'q.mp4', duration: 4, words, envelope: {rate: 20, values}}]);
+  const keep = plan.clips[0].keep;
+  for (const w of words) assert.ok(keep.some(r => r.start <= w.start - 0.05 && r.end >= w.end), `${w.text} kept whole`);
+});
+
+test('editor decisions replace the line rules and only remove whole lines', () => {
+  const words = say([[0, 'so today I want to show you this'], [4, 'wait can you move the light'], [8, 'today I want to show you my new serum'], [12, 'it changed my skin']]);
+  const rules = planSmartMerge([{id: 'a', name: 'a.mp4', duration: 15, words}]);
+  assert.equal(rules.summary.decidedBy, 'rules');
+  const plan = planSmartMerge([{id: 'a', name: 'a.mp4', duration: 15, words}], {editor: [
+    {i: 0, kind: 'repeat', keep: 2, why: 'Repeated line: the later take is complete.'},
+    {i: 1, kind: 'out-of-place', why: 'Does not belong in the video: talking to someone off camera.'},
+  ]});
+  const lines = plan.clips[0].lines;
+  assert.deepEqual(lines.map(l => l.kept), [false, false, true, true]);
+  assert.equal(lines[0].cut.by, 'editor');
+  assert.match(lines[0].cut.reason, /Kept the take at 0:08/);
+  assert.equal(plan.summary.decidedBy, 'editor');
+  assert.equal(plan.takes.length, 1);
+  // Every word of the kept lines is inside a kept range.
+  for (const l of lines.filter(x => x.kept)) for (const w of words.filter(w => w.start >= l.start && w.end <= l.end)) {
+    assert.ok(plan.clips[0].keep.some(r => r.start <= w.start && r.end >= w.end));
+  }
 });

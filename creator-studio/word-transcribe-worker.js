@@ -58,7 +58,7 @@ self.onmessage = async ({data}) => {
     }
     return;
   }
-  const {id, samples, duration} = data;
+  const {id, samples, duration, keepQuiet} = data;
   try {
     self.postMessage({id, progress: 'loading-model'});
     const {run, model} = await load();
@@ -79,11 +79,15 @@ self.onmessage = async ({data}) => {
       // Whisper invents words over silence; keep only words with real sound under them.
       // Whisper also stretches short words over a pause before or after them, so a
       // word stays if either its first or its last 0.5 s has sound.
-      .filter(w => {
+      .map(w => {
         const end = samples.length / RATE;
         const head = hasCaptionAudio(samples, Math.max(0, w.start - 0.1), Math.min(end, Math.min(w.end, w.start + 0.5) + 0.1));
-        return head || hasCaptionAudio(samples, Math.max(0, Math.max(w.start, w.end - 0.5) - 0.1), Math.min(end, w.end + 0.1));
-      });
+        const heard = head || hasCaptionAudio(samples, Math.max(0, Math.max(w.start, w.end - 0.5) - 0.1), Math.min(end, w.end + 0.1));
+        return heard ? w : {...w, quiet: true};
+      })
+      // Captions drop those words. The clip merger keeps them (keepQuiet): a
+      // softly spoken word must never be cut just because it is quiet.
+      .filter(w => keepQuiet || !w.quiet);
     self.postMessage({id, words, text: words.map(w => w.text).join(' '), provider: model.name});
   } catch {
     self.postMessage({id, error: 'Could not transcribe this clip on your device. Check your connection for the one-time speech model download.'});

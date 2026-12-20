@@ -1,5 +1,6 @@
 // Smart merge: bring raw clips -> transcribe on device -> plan -> review -> export.
 // Mounted inside the studio ("Many raw clips") and on the standalone /merge.html.
+import {runEditorPass, editorLines} from './merge-editor.js';
 import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, concatList, outputSize} from './take-plan.js';
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo, parseProbeLog} from './merge-sources.js';
 import {analyzeLevels} from './analyzer.js';
@@ -31,7 +32,7 @@ function transcribe(id, samples, duration, onProgress) {
   ensureWorker();
   return new Promise((resolve, reject) => {
     pending.set(id, {resolve, reject, onProgress});
-    worker.postMessage({id, samples, duration});
+    worker.postMessage({id, samples, duration, keepQuiet: true});
   });
 }
 
@@ -121,6 +122,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
     </div>
     <p class="sm-small">Sorted by file name (IMG_0002 before IMG_0010). Move clips to change the story order.</p>
     <ol data-m="clip-list" class="sm-clip-list"></ol>
+    <label class="sm-small sm-editor-opt"><input type="checkbox" data-m="editor-on" checked> Editor pass: an AI editor reads the script and removes only whole repeated, abandoned or off-script lines. Sends the words (never the audio or video) to Cutline's AI.</label>
     <button class="button primary" data-m="analyze" type="button" disabled>Find the best takes</button>
     <p data-m="analyze-status" role="status" class="sm-status"></p>
   </section>
@@ -160,6 +162,10 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   const clips = [];
   let plan = null;
   let overrides = new Map(); // clipId -> {restored: [], removed: []}
+  // Editor pass decisions keyed by line (clip id + start), so they survive
+  // reordering clips. null = the built-in rules decide.
+  let editorCuts = null;
+  let editorNote = '';
   let busy = false;
   let nextId = 1;
 
@@ -397,8 +403,24 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       const ready = clips.filter(c => c.status === 'done');
       if (!ready.length) throw Error('No clip could be analysed.');
       overrides = new Map();
+      editorCuts = null; editorNote = '';
       buildPlan();
-      say('analyze-status', ready.length === clips.length ? 'Done. Review the cuts below.' : `Done with ${ready.length} of ${clips.length} clips. Failed clips are left out.`);
+      if ($('editor-on').checked) {
+        say('analyze-status', 'Editor pass: reading every line like an editor…');
+        const {decisions, reason} = await runEditorPass(plan);
+        if (decisions) {
+          const flat = editorLines(plan);
+          const key = i => `${flat[i].clipId}@${flat[i].line.start.toFixed(3)}`;
+          editorCuts = new Map(decisions.map(d => [key(d.i), {...d, keepKey: Number.isInteger(d.keep) ? key(d.keep) : null}]));
+          editorNote = `Editor pass removed ${decisions.length} whole line${decisions.length === 1 ? '' : 's'}. No word inside a kept line is cut.`;
+          buildPlan();
+        } else {
+          editorNote = {limit: 'Editor pass skipped: today\'s free AI allowance is used up. Used the built-in rules.',
+            'too-many-lines': 'Editor pass skipped: too many lines for one pass. Used the built-in rules.'}[reason]
+            || 'Editor pass unavailable just now. Used the built-in rules.';
+        }
+      }
+      say('analyze-status', (ready.length === clips.length ? 'Done. Review the cuts below.' : `Done with ${ready.length} of ${clips.length} clips. Failed clips are left out.`) + (editorNote ? ` ${editorNote}` : ''));
     } catch (error) {
       say('analyze-status', error.message);
     } finally {
@@ -410,7 +432,16 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   function buildPlan() {
     const ready = clips.filter(c => c.status === 'done');
     if (!ready.length) { plan = null; $('plan-panel').hidden = true; return; }
-    plan = planSmartMerge(ready.map(c => ({id: c.id, name: c.name, duration: c.duration, words: c.words, envelope: c.envelope, silent: c.silent})), {keepOrder: true});
+    const input = ready.map(c => ({id: c.id, name: c.name, duration: c.duration, words: c.words, envelope: c.envelope, silent: c.silent}));
+    plan = planSmartMerge(input, {keepOrder: true});
+    if (editorCuts) {
+      const flat = editorLines(plan);
+      const index = new Map(flat.map((x, i) => [`${x.clipId}@${x.line.start.toFixed(3)}`, i]));
+      const editor = [...editorCuts.entries()].filter(([k]) => index.has(k))
+        .map(([k, d]) => ({i: index.get(k), kind: d.kind, why: d.why, ...(d.keepKey && index.has(d.keepKey) ? {keep: index.get(d.keepKey)} : {})}))
+        .filter(d => !(d.kind === 'repeat' || d.kind === 'flub') || Number.isInteger(d.keep));
+      plan = planSmartMerge(input, {keepOrder: true, editor});
+    }
     renderPlan();
   }
 
@@ -436,14 +467,14 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     return plan.clips.flatMap(c => finalKeep(c).map(r => ({clip: clips.find(x => x.id === c.id), ...r})));
   }
 
-  const KIND = {repeat: 'repeated lines', 'false-start': 'false starts', stutter: 'stutters', filler: 'fillers', 'dead-air': 'pauses and dead air'};
+  const KIND = {repeat: 'repeated lines', 'false-start': 'false starts', 'out-of-place': 'off-script lines', flub: 'fumbled takes', stutter: 'stutters', filler: 'fillers', 'dead-air': 'pauses and dead air'};
   function renderPlan() {
     $('plan-panel').hidden = false;
     const segments = timeline();
     const merged = segments.reduce((s, r) => s + r.end - r.start, 0);
     latest = {active: true,
       clips: plan.summary.clips, rawSeconds: plan.summary.sourceSeconds, mergedSeconds: +merged.toFixed(2),
-      cuts: plan.summary.counts,
+      cuts: plan.summary.counts, decidedBy: plan.summary.decidedBy,
       perClip: plan.clips.map(c => ({name: c.name, seconds: c.duration, keptSeconds: +finalKeep(c).reduce((s, r) => s + r.end - r.start, 0).toFixed(2),
         lines: c.lines.length, linesCut: c.lines.filter(l => keptShare(l, finalKeep(c)) <= 0.5).length,
         cutReasons: [...new Set(c.lines.filter(l => l.cut).map(l => l.cut.kind))],
@@ -466,7 +497,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
           el('span', {},
             el('span', {class: 'text'}, line.text),
             el('span', {class: 'chip ' + chipClass, title: 'Delivery cues: audio measurements, not a read on feelings'}, cue.label),
-            line.cut ? el('span', {class: 'why'}, line.cut.reason) : null,
+            line.cut ? el('span', {class: 'why'}, (line.cut.by === 'editor' ? 'Editor: ' : '') + line.cut.reason) : null,
             line.review ? el('span', {class: 'why review'}, line.review) : null,
             cue.notes.length ? el('span', {class: 'cues'}, cue.notes.join(' · ')) : null));
       });

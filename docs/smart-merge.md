@@ -22,6 +22,12 @@ In the studio, choose **Many raw clips → one take** at the top (or open `/?gue
 4. **Review.** Every line shows whether it is kept, why it was cut, and its delivery cues. Untick or tick any line or small cut. The merged preview plays the kept parts in order.
 5. **Export.** FFmpeg.wasm renders each clip's kept parts to the same size (1080×1920 or 1920×1080 by majority orientation), 30 fps, 48 kHz stereo AAC with 20 ms audio fades at each cut, then joins the parts without re-encoding. An edit list (`cutline-smart-merge/v1` JSON) can be downloaded too.
 
+## Editor pass and word safety
+
+- **Editor pass (on by default, can be turned off).** After the clips are transcribed on the device, Cutline's AI (Gemini, through Cutline's server and its daily allowance) reads every line of every clip in order, like a human editor. It returns only *whole lines* to remove: `repeat` (keeps one take and names it), `false-start`, `flub` (names the better take) and `out-of-place` ("wait, is it recording?", talking off camera, words the speech model invented over silence). Only the words are sent, never audio or video.
+- Its reply is checked in `merge-editor.js` before it is used: unknown kinds are ignored, a repeat or flub must point at a take that stays, and a reply that would remove more than 60% of the lines is thrown away. If the pass fails, is over the allowance or is switched off, the built-in rules decide, and the status line says so. Each cut it makes is labelled "Editor:" in the review list, and every line can still be ticked back in.
+- **No word in a kept line is cut.** Every kept word is protected with 0.08 s before and 0.14 s after, cut points move to the quietest moment in the pause next to them, and silent gaps under 0.3 s are left in. The merger keeps words even when they are spoken quietly (captions still drop words with no sound under them; the merger only marks them).
+
 ## File formats
 
 MP4, MOV (including iPhone HEVC), M4V, WebM, MKV and 3GP. If the browser can't show a clip's picture (it reports a 0×0 frame) or can't decode its audio, the built-in FFmpeg.wasm converter (about 30 MB, loaded once) extracts 16 kHz mono audio for the speech model and makes a small H.264 copy for the preview. Export always encodes from the original file, applying its rotation. Tested in Chrome with an iPhone-style HEVC .mov rotated 90°, a ProRes .mov with PCM audio, an H.264 .mkv with Opus and a VP9 .webm.
