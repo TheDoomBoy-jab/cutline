@@ -164,7 +164,7 @@ export function setupEditor(state, video) {
       <p>Cutline writes captions on your device, then listens a second time to double-check every word. Any word it is unsure about is highlighted so you can play it and fix it. Hindi and Hinglish are written in देवनागरी.</p>
       <label class="small">Spoken language <select class="caption-language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (captions in देवनागरी)</option><option value="en">English</option></select></label>
       <label class="small">Speech engine <select class="caption-asr-provider">${ASR_PROVIDERS.map(p => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
-      <label class="small caption-asr-key-wrap" hidden><span class="caption-asr-key-label">API key</span> <input class="caption-asr-key" type="password" autocomplete="off" placeholder="API key"> <button type="button" class="button small caption-asr-key-clear">Clear</button> <span class="small muted">Shared with Smart merge and saved only in this browser.</span></label>
+      <label class="small caption-asr-key-wrap" hidden><span class="caption-asr-key-label">API key</span> <input class="caption-asr-key" type="password" autocomplete="off" placeholder="API key"> <button type="button" class="button small caption-asr-key-clear">Clear</button> <span class="small caption-asr-key-saved" role="status"></span> <span class="small muted">Shared with Smart merge and saved only in this browser.</span></label>
       <label class="small caption-second-listen-wrap"><input class="caption-second-listen" type="checkbox"> Double-check every word on-device (optional · ~313 MB model, heavier on CPU/RAM)</label>
       <label class="small"><input class="caption-ai-review" type="checkbox" checked> Let AI fix spelling on highlighted words (only when the fix matches what was said)</label>
       <div class="edit-actions"><button class="button transcribe">Make captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Check highlighted words again</button><button class="button add-caption">Add a caption where paused</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo</button></div>
@@ -949,6 +949,15 @@ export function setupEditor(state, video) {
   const LANG_KEY = 'cutline.merge.language';
   const ASR_PROVIDER_KEY = 'cutline.merge.asrProvider';
   const asrKeyStorage = provider => `cutline.merge.asrKey.${provider}`;
+  const notifyAsrSync = () => { try { window.dispatchEvent(new CustomEvent('cutline-asr-settings-changed')); } catch {} };
+  const capLangEl = $('.caption-language');
+  const capProvEl = $('.caption-asr-provider');
+  const capKeyEl = $('.caption-asr-key');
+  const capKeyWrap = $('.caption-asr-key-wrap');
+  const capKeyLabel = $('.caption-asr-key-label');
+  const capKeySaved = $('.caption-asr-key-saved');
+  const capSecondWrap = $('.caption-second-listen-wrap');
+  const syncCapBadge = () => { if (capKeySaved) capKeySaved.textContent = capKeyEl?.value?.trim() ? 'Saved ✓' : ''; };
   const loadSavedKey = provider => { try { return localStorage.getItem(asrKeyStorage(provider)) || ''; } catch { return ''; } };
   const saveKey = (provider, value) => {
     if (!provider || provider === 'local') return;
@@ -957,19 +966,18 @@ export function setupEditor(state, video) {
       if (trimmed) localStorage.setItem(asrKeyStorage(provider), trimmed);
       else localStorage.removeItem(asrKeyStorage(provider));
     } catch {}
+    syncCapBadge();
+    notifyAsrSync();
   };
-  const capLangEl = $('.caption-language');
-  const capProvEl = $('.caption-asr-provider');
-  const capKeyEl = $('.caption-asr-key');
-  const capKeyWrap = $('.caption-asr-key-wrap');
-  const capKeyLabel = $('.caption-asr-key-label');
-  const capSecondWrap = $('.caption-second-listen-wrap');
-  try {
-    const savedLang = localStorage.getItem(LANG_KEY);
-    if (savedLang && capLangEl && [...capLangEl.options].some(o => o.value === savedLang)) capLangEl.value = savedLang;
-    const savedProv = localStorage.getItem(ASR_PROVIDER_KEY);
-    if (savedProv && capProvEl && [...capProvEl.options].some(o => o.value === savedProv)) capProvEl.value = savedProv;
-  } catch {}
+  const applyStoredCaptionAsr = () => {
+    try {
+      const savedLang = localStorage.getItem(LANG_KEY);
+      if (savedLang && capLangEl && [...capLangEl.options].some(o => o.value === savedLang)) capLangEl.value = savedLang;
+      const savedProv = localStorage.getItem(ASR_PROVIDER_KEY);
+      if (savedProv && capProvEl && [...capProvEl.options].some(o => o.value === savedProv)) capProvEl.value = savedProv;
+    } catch {}
+    syncCaptionAsr();
+  };
   const syncCaptionAsr = () => {
     if (!capProvEl) return;
     const picked = ASR_PROVIDERS.find(p => p.id === capProvEl.value) || ASR_PROVIDERS[0];
@@ -981,12 +989,17 @@ export function setupEditor(state, video) {
       capKeyEl.placeholder = picked.placeholder;
       capKeyEl.value = loadSavedKey(picked.id);
     }
+    syncCapBadge();
   };
-  capLangEl?.addEventListener('change', () => { try { localStorage.setItem(LANG_KEY, capLangEl.value); } catch {} });
-  capProvEl?.addEventListener('change', () => { try { localStorage.setItem(ASR_PROVIDER_KEY, capProvEl.value); } catch {} syncCaptionAsr(); });
-  capKeyEl?.addEventListener('input', () => saveKey(capProvEl?.value, capKeyEl.value));
+  capLangEl?.addEventListener('change', () => { try { localStorage.setItem(LANG_KEY, capLangEl.value); } catch {} notifyAsrSync(); });
+  capProvEl?.addEventListener('change', () => { try { localStorage.setItem(ASR_PROVIDER_KEY, capProvEl.value); } catch {} syncCaptionAsr(); notifyAsrSync(); });
+  for (const evt of ['input', 'change']) {
+    capKeyEl?.addEventListener(evt, () => saveKey(capProvEl?.value, capKeyEl.value));
+  }
   $('.caption-asr-key-clear')?.addEventListener('click', () => { if (capKeyEl) capKeyEl.value = ''; saveKey(capProvEl?.value, ''); });
-  syncCaptionAsr();
+  window.addEventListener('cutline-asr-settings-changed', () => { if (document.activeElement === capKeyEl) return; applyStoredCaptionAsr(); });
+  window.addEventListener('storage', e => { if (e.key === LANG_KEY || e.key === ASR_PROVIDER_KEY || (e.key && e.key.startsWith('cutline.merge.asrKey.'))) applyStoredCaptionAsr(); });
+  applyStoredCaptionAsr();
   function cleanWords(words) {
     return words.map(word => ({...word, text: cleanCaptionWord(word.text)})).filter(word => word.text);
   }

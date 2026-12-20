@@ -138,7 +138,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
     <ol data-m="clip-list" class="sm-clip-list"></ol>
     <label class="sm-small sm-editor-opt">Spoken language <select data-m="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (देवनागरी)</option><option value="en">English</option></select></label>
     <label class="sm-small sm-editor-opt">Speech engine <select data-m="asr-provider">${ASR_PROVIDERS.map(p => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
-    <label class="sm-small sm-editor-opt" data-m="asr-key-wrap" hidden><span data-m="asr-key-label">API key</span> <input data-m="asr-key" type="password" autocomplete="off" placeholder="API key"> <button class="button small" data-m="asr-key-clear" type="button">Clear</button> <span class="sm-small">Saved only in this browser. Audio and key go straight to the provider you chose, never to Cutline.</span></label>
+    <label class="sm-small sm-editor-opt" data-m="asr-key-wrap" hidden><span data-m="asr-key-label">API key</span> <input data-m="asr-key" type="password" autocomplete="off" placeholder="API key"> <button class="button small" data-m="asr-key-clear" type="button">Clear</button> <span data-m="asr-key-saved" class="sm-small" role="status"></span> <span class="sm-small">Saved only in this browser. Audio and key go straight to the provider you chose, never to Cutline.</span></label>
     <label class="sm-small sm-editor-opt"><input type="checkbox" data-m="editor-on" checked> Editor pass: an AI editor reads the script and removes only whole repeated, abandoned or off-script lines. Sends the words (never the audio or video) to Cutline's AI.</label>
     <button class="button primary" data-m="analyze" type="button" disabled>Find the best takes</button>
     <p data-m="analyze-status" role="status" class="sm-status"></p>
@@ -257,6 +257,13 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     try { localStorage.setItem(LANG_KEY, $('language').value); } catch {}
     if ($('asr-provider').value === 'local' && $('language').value !== 'auto') warmWorker($('language').value);
   });
+  const syncSavedBadge = () => {
+    const saved = $('asr-key')?.value?.trim();
+    if ($('asr-key-saved')) $('asr-key-saved').textContent = saved ? 'Saved ✓' : '';
+  };
+  const notifyAsrSync = () => {
+    try { window.dispatchEvent(new CustomEvent('cutline-asr-settings-changed')); } catch {}
+  };
   const loadSavedKey = provider => {
     try { return localStorage.getItem(asrKeyStorage(provider)) || ''; } catch { return ''; }
   };
@@ -267,11 +274,18 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       if (trimmed) localStorage.setItem(asrKeyStorage(provider), trimmed);
       else localStorage.removeItem(asrKeyStorage(provider));
     } catch {}
+    syncSavedBadge();
+    notifyAsrSync();
   };
-  try {
-    const savedProvider = localStorage.getItem(ASR_PROVIDER_KEY);
-    if (savedProvider && [...$('asr-provider').options].some(o => o.value === savedProvider)) $('asr-provider').value = savedProvider;
-  } catch {}
+  const applyStoredAsr = () => {
+    try {
+      const savedLang = localStorage.getItem(LANG_KEY);
+      if (savedLang && [...$('language').options].some(o => o.value === savedLang)) $('language').value = savedLang;
+      const savedProvider = localStorage.getItem(ASR_PROVIDER_KEY);
+      if (savedProvider && [...$('asr-provider').options].some(o => o.value === savedProvider)) $('asr-provider').value = savedProvider;
+    } catch {}
+    syncAsrProvider();
+  };
   const syncAsrProvider = () => {
     const picked = ASR_PROVIDERS.find(p => p.id === $('asr-provider').value) || ASR_PROVIDERS[0];
     const isCloud = picked.id !== 'local';
@@ -281,17 +295,28 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       $('asr-key').placeholder = picked.placeholder;
       $('asr-key').value = loadSavedKey(picked.id);
     }
+    syncSavedBadge();
   };
   $('asr-provider').addEventListener('change', () => {
     try { localStorage.setItem(ASR_PROVIDER_KEY, $('asr-provider').value); } catch {}
     syncAsrProvider();
+    notifyAsrSync();
   });
-  $('asr-key').addEventListener('input', () => saveKey($('asr-provider').value, $('asr-key').value));
+  for (const evt of ['input', 'change']) {
+    $('asr-key').addEventListener(evt, () => saveKey($('asr-provider').value, $('asr-key').value));
+  }
   $('asr-key-clear')?.addEventListener('click', () => {
     $('asr-key').value = '';
     saveKey($('asr-provider').value, '');
   });
-  syncAsrProvider();
+  window.addEventListener('cutline-asr-settings-changed', () => {
+    if (document.activeElement === $('asr-key')) return;
+    applyStoredAsr();
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === LANG_KEY || e.key === ASR_PROVIDER_KEY || (e.key && e.key.startsWith('cutline.merge.asrKey.'))) applyStoredAsr();
+  });
+  applyStoredAsr();
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
