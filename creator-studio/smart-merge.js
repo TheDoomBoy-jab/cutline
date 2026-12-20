@@ -1,7 +1,7 @@
 // Smart merge: bring raw clips -> transcribe on device -> plan -> review -> export.
 // Mounted inside the studio ("Many raw clips") and on the standalone /merge.html.
 import {runEditorPass, editorLines} from './merge-editor.js';
-import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, concatList, outputSize} from './take-plan.js';
+import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, joinArgs, concatList, outputSize} from './take-plan.js';
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo, parseProbeLog} from './merge-sources.js';
 import {analyzeLevels} from './analyzer.js';
 import {isFallbackContainer} from './merge-convert.js';
@@ -582,7 +582,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       for (const [i, item] of used.entries()) {
         current = i;
         const ext = (item.clip.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
-        const input = `in${i}.${ext}`, output = `part${i}.mp4`;
+        const input = `in${i}.${ext}`, output = `part${i}.mov`;
         say('export-status', `${label}: clip ${i + 1} of ${used.length}…`);
         await encoder.writeFile(input, new Uint8Array(await item.clip.file.arrayBuffer()));
         const code = await encoder.exec(partArgs({input, output, keep: item.keep, width, height, hasAudio: item.clip.hasAudio}));
@@ -592,7 +592,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       }
       say('export-status', 'Joining the parts…');
       await encoder.writeFile('parts.txt', new TextEncoder().encode(concatList(parts)));
-      const code = await encoder.exec(['-f', 'concat', '-safe', '0', '-i', 'parts.txt', '-c', 'copy', '-movflags', '+faststart', 'merged.mp4']);
+      const code = await encoder.exec(joinArgs({list: 'parts.txt', output: 'merged.mp4'}));
       if (code !== 0) throw Error('Could not join the parts.');
       return new File([await encoder.readFile('merged.mp4')], 'cutline-merged.mp4', {type: 'video/mp4'});
     } finally {
