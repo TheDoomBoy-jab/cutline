@@ -1,0 +1,108 @@
+/* "Review your cuts": numbered steps, plain words, one clear action per step.
+   Loaded after sticker/sticker.css so it sits on top of the sticker theme. */
+
+#studio .editor .review-intro { margin: .2rem 0 1.2rem; font-size: 1.05rem; max-width: 60ch; }
+
+#studio .editor .review-step {
+  background: #fff !important;
+  border: var(--k-line, 3px) solid #000 !important;
+  border-radius: 18px !important;
+  box-shadow: var(--k-shadow-sm, 3px 3px 0 #000) !important;
+  padding: 1.1rem 1.2rem 1.2rem !important;
+  margin: 0 0 1.2rem !important;
+}
+#studio .editor .review-step-head { display: flex; gap: .9rem; align-items: flex-start; margin-bottom: .8rem; }
+#studio .editor .review-step-head > div { flex: 1; min-width: 0; }
+#studio .editor .review-step-head h3 { margin: .1rem 0 .25rem !important; font-size: 1.25rem; line-height: 1.2; }
+#studio .editor .review-step-head p { margin: 0; max-width: 62ch; }
+#studio .editor .review-step-num {
+  flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem;
+  border: var(--k-line, 3px) solid #000; border-radius: 50%;
+  font: 400 1.1rem/1 var(--k-display, sans-serif); background: var(--k-yellow, #ffd23f); color: #000;
+}
+#studio .editor .review-trim .review-step-num { background: var(--k-pink, #ff7eb6); }
+#studio .editor .hook-variants-wrap .review-step-num { background: var(--k-cyan, #37c8f0); }
+#studio .editor .review-extras .review-step-num { background: var(--k-green, #3fbf6f); }
+#studio .editor .review-finish .review-step-num { background: var(--k-blue, #2d4bff); color: #fff; }
+#studio .editor .review-optional {
+  display: inline-block; vertical-align: middle; margin-left: .4rem; padding: .15rem .5rem;
+  font: 600 .72rem/1.2 var(--k-body, sans-serif); border: 2px solid #000; border-radius: 999px; background: var(--k-paper, #fffdf4);
+}
+
+/* Step 1: colour key + bar */
+#studio .editor .review-legend { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: 0; margin: 0 0 .5rem; }
+#studio .editor .review-legend li { display: flex; align-items: center; gap: .4rem; }
+#studio .editor .review-legend .dot { width: .9rem; height: .9rem; border-radius: 50%; border: 2px solid #000; display: inline-block; }
+#studio .editor .dot-green { background: #2e7d32; }
+#studio .editor .dot-amber { background: #ef6c00; }
+#studio .editor .dot-red { background: #c62828; }
+#studio .editor .risk-heatmap { height: 26px; border: 2px solid #000; margin-bottom: .9rem; }
+#studio .editor .review-beats-label { margin: 0 0 .35rem; }
+#studio .editor .review-beats-label:has(+ .beat-snap-bar:empty) { display: none; }
+#studio .editor .beat-chip { border: 2px solid #000; background: var(--k-paper, #fffdf4); color: #000; font-weight: 600; }
+#studio .editor .beat-chip:hover { background: var(--k-yellow, #ffd23f); }
+#studio .editor .edited-duration-badge {
+  padding: .35rem .7rem; border: 2px solid #000; border-radius: 999px; background: var(--k-yellow, #ffd23f);
+}
+#studio .editor .edited-duration-badge:empty { display: none; }
+
+/* Step 2: each slow part is a small card */
+#studio .editor .cuts { display: grid; gap: .6rem; margin: 1rem 0 .4rem; }
+#studio .editor .cut-row {
+  display: grid; grid-template-columns: auto minmax(10rem, 1fr) auto auto; gap: .6rem 1rem; align-items: center;
+  border: 2px solid #000 !important; border-radius: 14px; padding: .7rem .9rem !important; background: var(--k-paper, #fffdf4);
+}
+#studio .editor .cut-row.is-cut { background: #ffe3ef; }
+#studio .editor .cut-row.is-cut .cut-info strong { text-decoration: line-through; text-decoration-thickness: 2px; }
+#studio .editor .cut-pick { display: flex; flex-direction: column; align-items: center; gap: .15rem; font-size: .75rem; font-weight: 700; min-width: 4.5rem; max-width: none; cursor: pointer; }
+#studio .editor .cut-info { display: grid; gap: .1rem; }
+#studio .editor .cut-warn { color: #8a1c1c; font-weight: 600; }
+#studio .editor .cut-times { display: flex; gap: .5rem; }
+#studio .editor .cut-times label { display: flex; align-items: center; gap: .3rem; max-width: none; margin: 0; }
+#studio .editor .cut-times input { width: 4.6rem !important; padding: .3rem .4rem !important; min-height: 0 !important; }
+#studio .editor .cut-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+#studio .editor .cut-actions .button { padding: .45rem .8rem !important; font-size: .9rem; }
+#studio .editor .summary { font-weight: 700; margin: .4rem 0 .8rem; }
+#studio .editor .review-settings { margin-top: .8rem; }
+#studio .editor .review-settings label { display: block; margin: .5rem 0; }
+
+@media (max-width: 760px) {
+  #studio .editor .cut-row { grid-template-columns: auto 1fr; }
+  #studio .editor .cut-times, #studio .editor .cut-actions { grid-column: 1 / -1; }
+}
+
+/* Step 3 */
+#studio .editor .hook-variants-wrap .hook-variant-card { border: 2px solid #000; border-radius: 14px; background: var(--k-paper, #fffdf4); padding: .8rem; }
+
+/* Step 4: the extras as three tidy rows */
+#studio .editor .review-extras .studio-disclosure {
+  margin: .5rem 0; border: 2px solid #000 !important; border-radius: 14px; padding: 0 .9rem; background: var(--k-paper, #fffdf4);
+}
+#studio .editor .review-extras .studio-disclosure[open] { background: #fff; padding-bottom: .9rem; }
+#studio .editor .review-extras .studio-disclosure > summary { font-size: 1.02rem; }
+#studio .editor .review-extras .studio-disclosure .studio-disclosure { background: #fff; }
+
+/* Step 5 */
+#studio .editor .review-finish .editor-status { margin: .8rem 0 0; font-weight: 600; }
+#studio .editor .review-finish .encode { font-size: 1.05rem; }
+#studio .editor .cut-actions .button[hidden] { display: none !important; }
+
+/* ---------- Night theme (html[data-theme="dark"], from sticker/dark.css) ----------
+   The html[...] prefix wins over the light rules above whatever order the two files load in.
+   Fallbacks keep these readable if dark.css is not on the page yet. */
+html[data-theme="dark"] #studio .editor .review-step {
+  background: var(--n-card, #242131) !important; color: var(--n-ink, #f6f1e3);
+}
+html[data-theme="dark"] #studio .editor :is(.cut-row, .hook-variant-card, .review-optional, .beat-chip,
+  .review-extras .studio-disclosure) {
+  background: var(--n-card-2, #1d1b28) !important; color: var(--n-ink, #f6f1e3);
+}
+html[data-theme="dark"] #studio .editor .review-extras .studio-disclosure[open],
+html[data-theme="dark"] #studio .editor .review-extras .studio-disclosure .studio-disclosure {
+  background: var(--n-raise, #2e2a3e) !important;
+}
+html[data-theme="dark"] #studio .editor .cut-row.is-cut { background: #4a2338 !important; }
+html[data-theme="dark"] #studio .editor .cut-warn { color: #ff9cc5; }
+html[data-theme="dark"] #studio .editor .beat-chip:hover { background: var(--k-yellow, #ffd23f) !important; color: #000; }
+html[data-theme="dark"] #studio .editor :is(.review-legend .dot, .risk-heatmap) { border-color: #4a4560; }
+html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }

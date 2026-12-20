@@ -27,7 +27,7 @@ export function snapshotSignature(snapshot) {
 }
 
 export function setupEditVersions(host, {getKey, capture, apply, ready, message, getAuth = async () => null, applyPreset = null, getSourceClip = null, encodeVersionClip = null}) {
-  host.innerHTML = `<details class="studio-disclosure"><summary>Saved versions &amp; results</summary>
+  host.innerHTML = `<details class="studio-disclosure"><summary>💾 Saved versions and post results</summary>
     <p>Keep different edits of this video on this device. Saving a version includes its captions, framing and music. Reopen the original video to use them later.</p>
     <label>Version name <input class="version-name" maxlength="80" placeholder="Opening with the question"></label>
     <button class="button version-save" type="button">Save this version</button>
