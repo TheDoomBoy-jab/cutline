@@ -1,0 +1,214 @@
+/* Cutline sticker theme, night edition.
+   Turned on by html[data-theme="dark"] (sticker/theme-toggle.js keeps the
+   visitor's choice). Same stickers, outlines and colour blocks as the light
+   theme: only the paper, the white cards and the ink change. The blue, yellow,
+   pink and green blocks stay bright so the night pages still read as Cutline. */
+
+/* ---------- The switch (both themes) ---------- */
+
+.theme-toggle {
+  display: inline-flex; align-items: center; gap: .4rem; flex: none;
+  min-height: 40px; padding: .45rem .9rem .45rem .6rem; margin-left: .5rem; cursor: pointer;
+  font: 700 .9rem/1 var(--k-body, system-ui) !important; color: #000 !important;
+  background: #fff !important; border: var(--k-line, 3px) solid #000 !important; border-radius: 999px !important;
+  box-shadow: var(--k-shadow-sm, 3px 3px 0 #000);
+}
+.theme-toggle-icon {
+  display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  background: #000; color: var(--k-yellow, #ffd23f); font-size: 1rem; line-height: 1;
+}
+.theme-toggle:hover { background: var(--k-pink, #ff7eb6) !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle:hover { translate: -1px -1px; box-shadow: 5px 5px 0 #000; }
+  .theme-toggle:active { translate: 3px 3px; box-shadow: 0 0 0 #000; }
+}
+.topbar .theme-toggle { margin-left: auto; }
+.topbar nav + .theme-toggle { margin-left: .6rem; }
+#rain-experience nav #btn-right { display: flex; align-items: center; gap: .6rem; }
+#rain-experience nav #btn-right .theme-toggle { margin: 0; }
+.sample > nav .theme-toggle { min-height: 34px; padding-block: .3rem; margin-left: .2rem; }
+@media (max-width: 600px) { .theme-toggle-text { display: none; } .theme-toggle { padding: .35rem; } }
+
+/* ---------- Night palette ---------- */
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --n-ground: #17151f;
+  --n-card: #242131;
+  --n-card-2: #1d1b28;
+  --n-raise: #2e2a3e;
+  --n-ink: #f6f1e3;
+  --n-muted: #c8c1d6;
+  --k-paper: #17151f;
+  --paper: #17151f;
+  --ink: #f6f1e3;
+  --secondary: #c8c1d6;
+  --k-grid: linear-gradient(#0000 calc(100% - 1px), rgba(255,255,255,.06) 0) 0 0 / 32px 32px,
+            linear-gradient(90deg, #0000 calc(100% - 1px), rgba(255,255,255,.06) 0) 0 0 / 32px 32px;
+  --k-blue: #3552ff;
+  --k-checker: url("img/checker.svg") 0 0 / 48px 48px;
+}
+html[data-theme="dark"], html[data-theme="dark"] body { background-color: var(--n-ground) !important; }
+html[data-theme="dark"] body { color: var(--n-ink); background: var(--k-grid), var(--n-ground); }
+html[data-theme="dark"] .theme-toggle { background: var(--k-yellow) !important; }
+html[data-theme="dark"] .theme-toggle:hover { background: var(--k-pink) !important; }
+html[data-theme="dark"] ::selection { background: var(--k-pink); color: #000; }
+html[data-theme="dark"] :focus-visible { outline-color: var(--k-yellow) !important; }
+
+/* Hard black shadows disappear on a dark page: give every sticker a thin
+   light rim under the black outline so the edges still read. */
+html[data-theme="dark"] {
+  --k-shadow: 5px 5px 0 #000, 5px 5px 0 2px #3b3650;
+  --k-shadow-sm: 3px 3px 0 #000, 3px 3px 0 2px #3b3650;
+}
+
+/* Buttons and fields */
+html[data-theme="dark"] :is(.button, .rain-pill, #agent-app button, dialog button, input::file-selector-button):not(.primary):not(#ns-send) {
+  background: var(--n-raise); color: var(--n-ink);
+}
+html[data-theme="dark"] .button:not(:disabled):not(.primary):hover { background: var(--k-pink); color: #000; }
+html[data-theme="dark"] .button:disabled { background: #2a2736 !important; color: #8d869c !important; }
+html[data-theme="dark"] input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]),
+html[data-theme="dark"] textarea, html[data-theme="dark"] select {
+  background: var(--n-card-2) !important; color: var(--n-ink) !important;
+}
+html[data-theme="dark"] ::placeholder { color: #8f88a3; }
+html[data-theme="dark"] input[type=checkbox], html[data-theme="dark"] input[type=radio], html[data-theme="dark"] input[type=range] { accent-color: var(--k-yellow); }
+
+/* Top bar: a night strip with the yellow sticker brand */
+html[data-theme="dark"] .topbar { background: #0f0e16 !important; color: var(--n-ink) !important; }
+html[data-theme="dark"] .topbar .brand { background: var(--k-yellow); }
+
+/* ---------- Welcome / sign-in ---------- */
+
+html[data-theme="dark"] #rain-experience { background: var(--n-ground); }
+html[data-theme="dark"] #rain-experience #page1 { background: var(--k-grid-light), #1b2391 !important; }
+html[data-theme="dark"] #rain-experience nav #nav-links { background: var(--n-card); }
+html[data-theme="dark"] #rain-experience nav #nav-links a { color: var(--n-ink) !important; }
+html[data-theme="dark"] #rain-experience nav #nav-links a:hover { color: #000 !important; }
+html[data-theme="dark"] #rain-experience #hero #bottom #buttons a:not(.rain-pill) { background: var(--n-card); color: var(--n-ink) !important; }
+html[data-theme="dark"] #rain-experience #hero #bottom #buttons a:not(.rain-pill):hover { background: var(--k-pink); color: #000 !important; }
+html[data-theme="dark"] :is(#sign-in-card-wrap, .sign-in) { background: var(--k-grid), var(--n-ground) !important; }
+html[data-theme="dark"] #sign-in-card-wrap .sign-in-card::before {
+  background:
+    radial-gradient(circle at 1.4rem 50%, #ff5a5a .45rem, #000 .46rem .6rem, #0000 .61rem),
+    radial-gradient(circle at 2.9rem 50%, #ffd23f .45rem, #000 .46rem .6rem, #0000 .61rem),
+    radial-gradient(circle at 4.4rem 50%, #3fbf6f .45rem, #000 .46rem .6rem, #0000 .61rem),
+    var(--n-card);
+}
+html[data-theme="dark"] #sign-in-card-wrap :is(input, textarea, select) { color: var(--n-ink) !important; }
+html[data-theme="dark"] #rain-experience #page2 .main-part1 { background: var(--k-grid-light), #1b2391 !important; }
+html[data-theme="dark"] #rain-experience #page2 .main-part2,
+html[data-theme="dark"] #rain-experience #page2 .main-part3,
+html[data-theme="dark"] #rain-experience #page2 .main-part4 { background-blend-mode: normal; }
+html[data-theme="dark"] #rain-experience #page2 .left-part p { background: var(--n-card); color: var(--n-ink) !important; }
+html[data-theme="dark"] #rain-experience footer, html[data-theme="dark"] #rain-experience #page3,
+html[data-theme="dark"] #rain-experience #page4 { background-color: var(--n-ground); color: var(--n-ink); }
+
+/* ---------- Studio ---------- */
+
+html[data-theme="dark"] #studio .poster,
+html[data-theme="dark"] .merge-page .poster { background-color: #1b2391 !important; }
+html[data-theme="dark"] #studio .start-card { background: var(--n-card) !important; color: var(--n-ink); }
+html[data-theme="dark"] #studio .start-modes { background: var(--n-card-2) !important; }
+html[data-theme="dark"] #studio .start-modes-label,
+html[data-theme="dark"] #studio .start-modes button:not([aria-pressed="true"]),
+html[data-theme="dark"] #studio .start-alt, html[data-theme="dark"] #studio .start-alt a,
+html[data-theme="dark"] #studio .link-button, html[data-theme="dark"] #studio .merge-hint { color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .start-alt a:hover, html[data-theme="dark"] #studio .link-button:hover:enabled { color: var(--k-yellow) !important; }
+html[data-theme="dark"] #studio .poster .button:not(.primary),
+html[data-theme="dark"] #studio .poster .button.watch-run { background: var(--n-raise) !important; color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .studio-options summary { background: var(--n-raise); color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .studio-options-menu { background: var(--n-card) !important; color: var(--n-ink); }
+
+html[data-theme="dark"] :is(#studio .panel, #studio .assistant, #studio .instagram-connect, #studio .ig-card, #studio .metric,
+  #studio .disclosure, .smart-merge .sm-panel, #studio .reel-dashboard) {
+  background: var(--n-card) !important; color: var(--n-ink);
+}
+html[data-theme="dark"] :is(#studio .panel .panel, #studio .ig-card .ig-card, #studio .instagram-connect .ig-card) { background: var(--n-card-2) !important; }
+html[data-theme="dark"] #studio .assistant { background: var(--k-grid), var(--n-card) !important; }
+html[data-theme="dark"] :is(#studio h2, #studio h3, #studio h4, .smart-merge h3) { color: var(--n-ink); }
+html[data-theme="dark"] :is(#studio .assistant h2, #studio .live-insights h2, #studio-smart-merge h2, #studio #account-reels h2) { color: #000; }
+html[data-theme="dark"] :is(#studio .muted, #studio .small, #studio small, .smart-merge .muted) { color: var(--n-muted); }
+html[data-theme="dark"] #studio .steps .ticket-id { background: var(--n-card); color: var(--n-ink); }
+html[data-theme="dark"] #studio .flow-pill:not(.active) { background: var(--n-raise) !important; color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .active-reel-bar :is(select, .button:not(.primary)) { color: var(--n-ink) !important; }
+
+/* Cards and boxes from older theme layers that still paint white or cream */
+html[data-theme="dark"] #studio :is(.findings > *, .finding, .card, .verdict, .verdict-card, .review-card, .cut-row,
+  .history-item, .version-card, .ig-reel, .reel-card, .batch-row, .note, .callout, .empty-state, table, pre, code) {
+  background-color: var(--n-card-2); color: var(--n-ink);
+}
+html[data-theme="dark"] #studio :is(th, td) { border-color: #4a4560; }
+html[data-theme="dark"] #studio hr { border-color: #4a4560; }
+html[data-theme="dark"] #studio a:not(.button) { color: var(--k-yellow); }
+html[data-theme="dark"] .topbar a, html[data-theme="dark"] #studio .start-alt a { text-decoration-color: currentColor; }
+
+/* Agent chat */
+html[data-theme="dark"] #agent-app {
+  color: var(--n-ink); --ns-fg: var(--n-ink); --ns-msgbg: #2b2742; --ns-muted: var(--n-muted); --ns-bg: var(--n-card-2);
+}
+html[data-theme="dark"] #agent-app :is([data-ns-slot=chat] > .ns-chat, .ns-chat) { background: var(--n-card-2) !important; }
+html[data-theme="dark"] #agent-app .ns-msg { color: var(--n-ink); }
+
+/* Footer pack stays a yellow sticker: keep its ink black */
+html[data-theme="dark"] #studio footer#pack, html[data-theme="dark"] #studio footer#pack * { color: #000; }
+html[data-theme="dark"] #studio footer#pack .button { color: #000 !important; background: #fff; }
+
+/* ---------- Merge + creators ---------- */
+
+html[data-theme="dark"] .merge-page { background: var(--k-grid), var(--n-ground); color: var(--n-ink); }
+html[data-theme="dark"] .smart-merge .sm-drop { background: var(--n-card-2); color: var(--n-ink); }
+html[data-theme="dark"] .smart-merge .sm-drop.over { color: #000; }
+html[data-theme="dark"] .smart-merge { color: var(--n-ink); }
+
+/* ---------- Sample Reel page ---------- */
+
+html[data-theme="dark"] .sample { color: var(--n-ink); }
+html[data-theme="dark"] .sample .sample-steps { background: var(--n-card) !important; color: var(--n-ink); }
+
+/* ---------- Older cream boxes (garden, assistant, instagram, batch, verdict) ---------- */
+
+html[data-theme="dark"] :is(.agent-deck, .agent-node, .agent-chip, .sim-voice, .verdict-panel, .telemetry-chip, .policy-track,
+  .instagram-connect, .ig-card, .ig-confirm-dialog, .live-insights dl div, .account-reel-card, .reel-file-tile, .reel-file-tab,
+  .batch-panel, .batch-card, .beat-chip, .hook-variant-card, .sim-canvas, .active-reel-bar, .sim-working-banner,
+  .music-window-panel, .music-wave-wrap, .study-progress-wrap, .camera-timeline-wrap, .camera-timeline-bar,
+  .camera-span-editor, .camera-span-card, .guided-run, .logout-confirm, .sample dialog,
+  .risk-heatmap-wrap, .hook-variants-wrap, .panel input:not([type=file]):not([type=range])) {
+  background: var(--n-card-2) !important; color: var(--n-ink) !important; border-color: #4a4560;
+}
+html[data-theme="dark"] #agent-app .ns-consent { background: var(--n-card-2) !important; color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .active-reel-bar { background: var(--k-yellow) !important; color: #000 !important; }
+html[data-theme="dark"] #studio .active-reel-bar :is(span, strong, label, small, p) { color: #000; }
+html[data-theme="dark"] .agent-deck { --deck-ink: #f6f1e3; --deck-line: #4a4560; }
+html[data-theme="dark"] :is(.agent-deck-status, .agent-deck-stats, .agent-deck-col-title) { color: var(--n-muted) !important; }
+html[data-theme="dark"] .agent-node[data-state=active] { background: var(--k-yellow) !important; color: #000 !important; }
+html[data-theme="dark"] .agent-chip:hover, html[data-theme="dark"] .beat-chip:hover { background: var(--k-pink) !important; color: #000 !important; }
+html[data-theme="dark"] :is(.camera-span-card.is-selected, .camera-timeline-block.is-selected) { outline: 2px solid var(--k-yellow); }
+html[data-theme="dark"] .ig-workspace { border-color: #4a4560; }
+html[data-theme="dark"] .instagram-connect :is(h2, p) { color: var(--n-ink); }
+html[data-theme="dark"] .instagram-connect .eyebrow { color: #000 !important; }
+
+/* Status lines and quiet text that used the dark "secondary" ink */
+html[data-theme="dark"] :is(#status, #assistant-status, #history-result, #vault-status, .live-insights p, .muted, .small) { color: var(--n-muted) !important; }
+html[data-theme="dark"] #studio :is(.live-insights, #live-insights) p { color: var(--n-muted); }
+
+/* Agents map ("Agents working for you") from the shared runtime */
+html[data-theme="dark"] #agent-app :is(.ns-agents, .ns-anode) { background-color: var(--n-card-2); color: var(--n-ink); }
+html[data-theme="dark"] .smart-merge .sm-small { color: var(--n-muted) !important; }
+html[data-theme="dark"] #studio :is(.finding time, .beat span, .disclosure strong) { color: var(--k-yellow); }
+html[data-theme="dark"] #studio footer#pack :is(.muted, .small, p) { color: #000 !important; }
+html[data-theme="dark"] #studio .active-reel-bar :is(.small, .muted, label) { color: #000 !important; }
+/* The sign-in card stays a yellow sticker: black ink on it */
+html[data-theme="dark"] #sign-in-card-wrap .sign-in-card :is(p, .muted, .small, small, label, span:not(.theme-toggle-icon)) { color: #000 !important; }
+html[data-theme="dark"] #studio :is(input::file-selector-button) { background: var(--n-raise); color: var(--n-ink); }
+
+/* Creators page: the pop-art board keeps its colour panels on a night backdrop */
+html[data-theme="dark"] .creator-feedback { --pop-paper: var(--n-card); box-shadow: 10px 10px 0 #000, 10px 10px 0 2px #3b3650; }
+html[data-theme="dark"] #studio .creator-feedback-trial-title { color: var(--pop-ink); }
+html[data-theme="dark"] .creator-feedback > p, html[data-theme="dark"] .creator-feedback-intro { color: var(--pop-ink); }
+html[data-theme="dark"] .creator-feedback-source { background: #fff; }
+@media (max-width: 600px) {
+  .topbar .brand { order: -2; }
+  .topbar .theme-toggle { order: -1; margin-left: auto !important; }
+}
