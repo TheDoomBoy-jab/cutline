@@ -10,6 +10,8 @@ import {isHindiCode} from './speech-language.js';
 import {ASR_PROVIDERS, transcribeWithCloud} from './cloud-asr.js';
 
 const LANG_KEY = 'cutline.merge.language';
+const ASR_PROVIDER_KEY = 'cutline.merge.asrProvider';
+const asrKeyStorage = provider => `cutline.merge.asrKey.${provider}`;
 
 let worker = null;
 const warmedLangs = new Set();
@@ -121,7 +123,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
         <label for="sm-link-${n}"><strong>Or paste a link</strong></label>
         <textarea id="sm-link-${n}" data-m="link-input" rows="3" placeholder="https://drive.google.com/drive/folders/…&#10;One link per line: Drive folders, Drive files or direct .mp4 links"></textarea>
         <button class="button primary" data-m="link-load">Load from link</button>
-        <p class="sm-small">Drive links must be shared as “Anyone with the link”. Cutline downloads straight from Google first; if your browser hits a CORS block, it streams the file through Cutline’s Edge relay without storing it.</p>
+        <p class="sm-small">Drive links must be shared as “Anyone with the link”. Cutline streams Drive videos through its Edge relay without storing them.</p>
       </form>
     </div>
     <p data-m="source-status" role="status" class="sm-status"></p>
@@ -135,7 +137,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
     <ol data-m="clip-list" class="sm-clip-list"></ol>
     <label class="sm-small sm-editor-opt">Spoken language <select data-m="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (देवनागरी)</option><option value="en">English</option></select></label>
     <label class="sm-small sm-editor-opt">Speech engine <select data-m="asr-provider">${ASR_PROVIDERS.map(p => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
-    <label class="sm-small sm-editor-opt" data-m="asr-key-wrap" hidden><span data-m="asr-key-label">API key</span> <input data-m="asr-key" type="password" autocomplete="off" placeholder="API key"> <span class="sm-small">Optional: audio and key go straight from this browser to the provider you chose, never to Cutline.</span></label>
+    <label class="sm-small sm-editor-opt" data-m="asr-key-wrap" hidden><span data-m="asr-key-label">API key</span> <input data-m="asr-key" type="password" autocomplete="off" placeholder="API key"> <button class="button small" data-m="asr-key-clear" type="button">Clear</button> <span class="sm-small">Saved only in this browser. Audio and key go straight to the provider you chose, never to Cutline.</span></label>
     <label class="sm-small sm-editor-opt"><input type="checkbox" data-m="editor-on" checked> Editor pass: an AI editor reads the script and removes only whole repeated, abandoned or off-script lines. Sends the words (never the audio or video) to Cutline's AI.</label>
     <button class="button primary" data-m="analyze" type="button" disabled>Find the best takes</button>
     <p data-m="analyze-status" role="status" class="sm-status"></p>
@@ -197,17 +199,42 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   const say = (selector, text) => { $(selector).textContent = text; };
 
   // ---------- 1. Sources ----------
+  const probeDurations = added => {
+    // Load lightweight duration metadata in the background so downloaded clips
+    // visibly populate instead of sitting as bare file sizes.
+    (async () => {
+      for (const clip of added) {
+        if (!clips.includes(clip) || clip.duration) continue;
+        try {
+          const meta = await metadata(clip);
+          if (!clips.includes(clip)) continue;
+          Object.assign(clip, meta);
+          clip.note = `${sizeLabel(clip.file.size)} · ${fmt(clip.duration)}`;
+        } catch {
+          if (!clips.includes(clip)) continue;
+          clip.note = `${sizeLabel(clip.file.size)} · will convert on analyze`;
+        }
+        renderClips();
+      }
+    })();
+  };
+
   function addFiles(files) {
     const videos = [...files].filter(isVideoFile);
     if (!videos.length) { say('source-status', 'No videos found there. Cutline reads MP4, MOV, M4V and WebM clips.'); return; }
+    const added = [];
     for (const file of videos) {
       const name = file.webkitRelativePath || file.name;
-      clips.push({id: 'c' + nextId++, file, name, status: 'ready', note: sizeLabel(file.size)});
+      const clip = {id: 'c' + nextId++, file, name, status: 'ready', note: sizeLabel(file.size)};
+      clips.push(clip);
+      added.push(clip);
     }
     clips.sort((a, b) => naturalCompare(a.name, b.name));
     plan = null;
-    say('source-status', `${videos.length} clip${videos.length === 1 ? '' : 's'} added.`);
+    say('source-status', `${videos.length} clip${videos.length === 1 ? '' : 's'} ready below — click Find the best takes.`);
     renderClips();
+    probeDurations(added);
+    $('clips-panel').scrollIntoView?.({behavior: 'smooth', block: 'nearest'});
   }
   const sizeLabel = bytes => bytes > 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : (bytes / 1e6).toFixed(1) + ' MB';
 
@@ -221,6 +248,21 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     try { localStorage.setItem(LANG_KEY, $('language').value); } catch {}
     if ($('asr-provider').value === 'local' && $('language').value !== 'auto') warmWorker($('language').value);
   });
+  const loadSavedKey = provider => {
+    try { return localStorage.getItem(asrKeyStorage(provider)) || ''; } catch { return ''; }
+  };
+  const saveKey = (provider, value) => {
+    if (!provider || provider === 'local') return;
+    try {
+      const trimmed = String(value || '').trim();
+      if (trimmed) localStorage.setItem(asrKeyStorage(provider), trimmed);
+      else localStorage.removeItem(asrKeyStorage(provider));
+    } catch {}
+  };
+  try {
+    const savedProvider = localStorage.getItem(ASR_PROVIDER_KEY);
+    if (savedProvider && [...$('asr-provider').options].some(o => o.value === savedProvider)) $('asr-provider').value = savedProvider;
+  } catch {}
   const syncAsrProvider = () => {
     const picked = ASR_PROVIDERS.find(p => p.id === $('asr-provider').value) || ASR_PROVIDERS[0];
     const isCloud = picked.id !== 'local';
@@ -228,9 +270,18 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     if (isCloud) {
       $('asr-key-label').textContent = picked.keyLabel;
       $('asr-key').placeholder = picked.placeholder;
+      $('asr-key').value = loadSavedKey(picked.id);
     }
   };
-  $('asr-provider').addEventListener('change', syncAsrProvider);
+  $('asr-provider').addEventListener('change', () => {
+    try { localStorage.setItem(ASR_PROVIDER_KEY, $('asr-provider').value); } catch {}
+    syncAsrProvider();
+  });
+  $('asr-key').addEventListener('input', () => saveKey($('asr-provider').value, $('asr-key').value));
+  $('asr-key-clear')?.addEventListener('click', () => {
+    $('asr-key').value = '';
+    saveKey($('asr-provider').value, '');
+  });
   syncAsrProvider();
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -287,28 +338,14 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       for (const [i, item] of remote.entries()) {
         say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name}`);
         const progress = (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`);
+        const fetchUrl = item.driveId
+          ? './api/drive-file?id=' + encodeURIComponent(item.driveId)
+          : item.url;
         try {
-          files.push(await downloadVideo(item.url, item.name.split('/').pop(), {onProgress: progress}));
+          files.push(await downloadVideo(fetchUrl, item.name.split('/').pop(), {onProgress: progress}));
         } catch (error) {
-          // If Google blocks direct cross-origin fetch in this browser, fall back
-          // to our same-origin Edge streaming relay (zero storage, Drive IDs only).
-          if (error instanceof TypeError && item.driveId) {
-            try {
-              say('source-status', `Retrying ${item.name} via Cutline relay (direct Drive fetch was blocked by CORS)…`);
-              const relayUrl = './api/drive-file?id=' + encodeURIComponent(item.driveId);
-              files.push(await downloadVideo(relayUrl, item.name.split('/').pop(), {
-                onProgress: (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length} (relay): ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`),
-              }));
-              continue;
-            } catch (relayErr) {
-              const reason = relayErr?.message || error.message;
-              failed.push({name: item.name, reason});
-              say('source-status', `Skipped ${item.name}: ${reason}`);
-              continue;
-            }
-          }
           const reason = error instanceof TypeError
-            ? `blocked by CORS/browser download rules (${error.message})`
+            ? `download blocked (${error.message})`
             : error.message;
           failed.push({name: item.name, reason});
           say('source-status', `Skipped ${item.name}: ${reason}`);
