@@ -157,12 +157,17 @@ export default async function handler(req,res) {
 
     if (action === 'search') {
       const input = searchInput(body);
+      // Popular songs are 30-second previews straight from Deezer/iTunes; full
+      // songs come from the royalty-free library in the browser
+      // (music-library.js). Neither goes through the Lucida worker any more.
       if (!input.fullTrack) {
         const fastTracks = sanitizeFastTracks(await fastCatalogSearch(input.query).catch(() => []));
-        if (fastTracks.length) {
-          return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
-        }
-      } else if (input.service === 'deezer') {
+        return respond(res, 200, {state: 'ready', kind: 'search', tracks: fastTracks});
+      }
+      if (process.env.CUTLINE_LUCIDA_FULL_SONGS !== '1') {
+        return respond(res, 410, {error: 'Full songs now come from the royalty-free library. Pick "Full songs · royalty-free" or upload your own audio.'});
+      }
+      if (input.service === 'deezer') {
         const deezerTracks = await fastDeezerFullSearch(input.query).catch(() => []);
         if (deezerTracks.length) {
           return respond(res, 200, {state: 'ready', kind: 'search', tracks: deezerTracks});
@@ -195,6 +200,9 @@ export default async function handler(req,res) {
 
     let path, payload, method='POST';
     if (action==='prepare') {
+      if (process.env.CUTLINE_LUCIDA_FULL_SONGS !== '1') {
+        return respond(res, 410, {error: 'Full songs now come from the royalty-free library. Pick "Full songs · royalty-free" or upload your own audio.'});
+      }
       if (typeof body?.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) throw Error('Select a track from the search results.');
       path='/prepare';
       payload={

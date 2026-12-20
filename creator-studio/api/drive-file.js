@@ -46,6 +46,42 @@ function jsonError(status, error) {
   });
 }
 
+// Royalty-free music (music-library.js): Jamendo's file host sends no CORS
+// headers, so full tracks come through here. Only a numeric Jamendo track id is
+// accepted and the URL is built here, so this can't fetch anything else.
+const JAMENDO_ID = /^\d{1,12}$/;
+const MAX_AUDIO_BYTES = 25e6;
+
+async function relayJamendo(req, rawId, fetchImpl) {
+  const id = String(rawId || '').trim();
+  if (!JAMENDO_ID.test(id)) return jsonError(400, 'Invalid Jamendo track id.');
+  let upstream;
+  try {
+    upstream = await fetchImpl(`https://prod-1.storage.jamendo.com/?trackid=${id}&format=mp32`, {redirect: 'follow', credentials: 'omit'});
+  } catch (err) {
+    return jsonError(502, `Could not reach the music library: ${err?.message || 'network error'}`);
+  }
+  if (!upstream.ok) return jsonError(upstream.status === 404 ? 404 : 502, `The music library returned HTTP ${upstream.status}.`);
+  const type = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!/^audio\/(mpeg|mp3)$/.test(type)) {
+    upstream.body?.cancel?.().catch?.(() => {});
+    return jsonError(415, 'The music library did not return an MP3.');
+  }
+  const length = upstream.headers.get('content-length');
+  if (length && Number(length) > MAX_AUDIO_BYTES) {
+    upstream.body?.cancel?.().catch?.(() => {});
+    return jsonError(413, 'That track is too large to add.');
+  }
+  const headers = new Headers({
+    'content-type': 'audio/mpeg',
+    'content-disposition': `attachment; filename="jamendo-${id}.mp3"`,
+    'cache-control': 'private, max-age=86400',
+    'x-content-type-options': 'nosniff',
+  });
+  if (length) headers.set('content-length', length);
+  return new Response(req.method === 'HEAD' ? null : upstream.body, {status: 200, headers});
+}
+
 export async function handleDriveFileRequest(req, fetchImpl = fetch) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return jsonError(405, 'Use GET.');
   // Only Cutline's own page may use the relay: browsers always send Sec-Fetch-Site
@@ -54,6 +90,7 @@ export async function handleDriveFileRequest(req, fetchImpl = fetch) {
   if (site !== 'same-origin') return jsonError(403, 'Only Cutline can use this download relay.');
   if (req.headers.get('sec-fetch-mode') === 'navigate') return jsonError(403, 'Open Smart Merge to load Drive videos.');
   const url = new URL(req.url);
+  if (url.searchParams.has('jamendo')) return relayJamendo(req, url.searchParams.get('jamendo'), fetchImpl);
   const id = (url.searchParams.get('id') || '').trim();
   if (!DRIVE_ID.test(id)) return jsonError(400, 'Invalid Google Drive file id.');
 
