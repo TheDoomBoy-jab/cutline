@@ -1,5 +1,6 @@
 import {hasCaptionAudio} from './captions-ai.js';
 import {recognizeChars, captionLines} from './omni-captions.js';
+import {wasmThreadCount, canUseWebGPU} from './speech-runtime.js';
 
 const assets = 'https://huggingface.co/clairemcw/omnilingual-asr-300M-ctc-v2-int8/resolve/2f9e1a61183194f4902b340bc70cac619977dea7/';
 const runtime = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
@@ -31,7 +32,10 @@ async function loadOmni() {
   if (loadedPromise) return loadedPromise;
   loadedPromise = (async () => {
     const ort = await import(runtime + 'ort.wasm.min.mjs');
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = wasmThreadCount({
+      crossOriginIsolated: Boolean(self.crossOriginIsolated),
+      hardwareConcurrency: self.navigator?.hardwareConcurrency,
+    });
     ort.env.wasm.wasmPaths = runtime;
     const [weights, vocabulary] = await Promise.all([modelFile('model.int8.onnx'), modelFile('tokens.txt')]);
     const tokens = [];
@@ -39,8 +43,19 @@ async function loadOmni() {
       const split = line.lastIndexOf(' ');
       tokens[Number(line.slice(split + 1))] = line.slice(0, split);
     }
-    const session = await ort.InferenceSession.create(await weights.arrayBuffer(), {executionProviders: ['wasm']});
-    return {ort, session, tokens};
+    const modelBytes = await weights.arrayBuffer();
+    let session = null;
+    let provider = 'wasm';
+    if (await canUseWebGPU(self.navigator)) {
+      try {
+        session = await ort.InferenceSession.create(modelBytes, {executionProviders: ['webgpu', 'wasm']});
+        provider = 'webgpu';
+      } catch {}
+    }
+    if (!session) {
+      session = await ort.InferenceSession.create(modelBytes, {executionProviders: ['wasm']});
+    }
+    return {ort, session, tokens, provider};
   })().catch(error => { loadedPromise = null; throw error; });
   return loadedPromise;
 }

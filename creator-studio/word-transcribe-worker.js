@@ -11,6 +11,7 @@
 // letters); everything else uses the small base model.
 import {hasCaptionAudio} from './captions-ai.js';
 import {pickLanguage, isHindiCode, attachPunctuation} from './speech-language.js';
+import {wasmThreadCount, canUseWebGPU} from './speech-runtime.js';
 
 const RATE = 16000;
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js';
@@ -29,7 +30,10 @@ async function lib() {
   if (!library) {
     library = import(LIBRARY).then(mod => {
       mod.env.allowLocalModels = false;
-      mod.env.backends.onnx.wasm.numThreads = 1;
+      mod.env.backends.onnx.wasm.numThreads = wasmThreadCount({
+        crossOriginIsolated: Boolean(self.crossOriginIsolated),
+        hardwareConcurrency: self.navigator?.hardwareConcurrency,
+      });
       return mod;
     }).catch(error => { library = null; throw error; });
   }
@@ -62,11 +66,9 @@ async function loadHindi() {
     hindi = (async () => {
       const {pipeline} = await lib();
       // WebGPU is many times faster where the browser has it; the same q4 files work on both.
-      if (self.navigator?.gpu) {
+      if (await canUseWebGPU(self.navigator)) {
         try {
-          const adapter = await self.navigator.gpu.requestAdapter();
-          // A software (fallback) adapter is far slower than WebAssembly.
-          if (adapter && !adapter.isFallbackAdapter && !adapter.info?.isFallbackAdapter) return {run: await pipeline('automatic-speech-recognition', HINDI_MODEL.name, {device: 'webgpu', dtype: HINDI_MODEL.dtype}), model: HINDI_MODEL};
+          return {run: await pipeline('automatic-speech-recognition', HINDI_MODEL.name, {device: 'webgpu', dtype: HINDI_MODEL.dtype}), model: HINDI_MODEL};
         } catch {}
       }
       return {run: await pipeline('automatic-speech-recognition', HINDI_MODEL.name, {device: 'wasm', dtype: HINDI_MODEL.dtype}), model: HINDI_MODEL};
