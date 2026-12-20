@@ -79,24 +79,37 @@ export function setupEditor(state, video) {
     </section>
     <section class="review-step review-extras" aria-labelledby="review-step-extras">
       <div class="review-step-head"><span class="review-step-num" aria-hidden="true">4</span><div><h3 id="review-step-extras">Add extras <span class="review-optional">optional</span></h3><p class="small">Open any of these to add music, zooms or captions.</p></div></div>
-    <details class="studio-disclosure music-panel"><summary>🎵 Background music</summary>
+    <details class="studio-disclosure music-panel"><summary>🎵 Background music <span class="music-summary-badge" hidden></span></summary>
       <div class="lucida-reference">
-        <h3>Find music for your Reel</h3>
-        <p class="small">Find a song, pick the part you like and hear it with your Reel. What you can find depends on the music source.</p>
-        <label>What should it feel like? <input class="music-mood" maxlength="160" placeholder="Optional: nostalgic, playful, tense…"></label>
-        <button class="button music-recommend" type="button">Suggest songs for my video</button>
-        <p class="small">Cutline’s AI looks at your captions, pace and one frame of the video, then suggests songs you can search for below.</p>
-        <div class="music-recommendations" aria-live="polite"></div>
-        <label>Track length <select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (&lt;1s, instant)</option></select></label>
-        <div class="edit-actions"><label>Song or artist <input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
-          <label>Music source <select class="lucida-service"><option value="deezer">Deezer (fastest)</option><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
-          <button class="button primary lucida-search" type="button">Find tracks</button><button class="button lucida-cancel" type="button" hidden>Cancel</button></div>
-        <p class="small lucida-status" role="status">Choose a song to search.</p>
-        <div class="lucida-results"></div>
-        <label class="small"><input class="music-rights" type="checkbox"> I have the rights to use the selected recording in this Reel.</label>
+        <div class="music-finder-head">
+          <h3>Find music for your Reel</h3>
+          <p class="small music-finder-sub">Find a song, pick the part you like, and hear it with your Reel. What you can find depends on the music source.</p>
+        </div>
+        <div class="music-finder-section">
+          <div class="music-mood-row">
+            <label class="music-field music-field-grow"><span>What should it feel like?</span><input class="music-mood" maxlength="160" placeholder="Optional: nostalgic, playful, tense…"></label>
+            <button class="button music-recommend" type="button">Suggest songs for my video</button>
+          </div>
+          <p class="small music-finder-hint">Cutline’s AI looks at your captions, pace and one frame of the video, then suggests songs you can search for below.</p>
+          <div class="music-recommendations" aria-live="polite"></div>
+        </div>
+        <div class="music-finder-section">
+          <div class="music-search-grid">
+            <label class="music-field music-field-query"><span>Song or artist</span><input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
+            <label class="music-field"><span>Music source</span><select class="lucida-service"><option value="deezer">Deezer (fastest)</option><option value="soundcloud">SoundCloud</option><option value="qobuz">Qobuz</option><option value="tidal">Tidal</option><option value="amazon">Amazon Music</option><option value="yandex">Yandex Music</option><option value="grilledcheese">GrilledCheese</option></select></label>
+            <label class="music-field"><span>Track length</span><select class="music-length"><option value="full">Full songs</option><option value="preview">Short previews (&lt;1s, instant)</option></select></label>
+            <div class="music-search-actions">
+              <button class="button primary lucida-search" type="button">Find tracks</button>
+              <button class="button lucida-cancel" type="button" hidden>Cancel</button>
+            </div>
+          </div>
+          <p class="small lucida-status" role="status">Choose a song to search.</p>
+          <div class="lucida-results"></div>
+          <label class="small music-rights-row"><input class="music-rights" type="checkbox"><span>I have the rights to use the selected recording in this Reel.</span></label>
+        </div>
         <div class="studio-beds-wrap">
-          <span class="small muted">Or load a royalty-free Cutline Studio bed instantly:</span>
-          <div class="edit-actions studio-beds"></div>
+          <span class="small music-beds-label">Or load a royalty-free Cutline Studio bed instantly:</span>
+          <div class="studio-beds"></div>
         </div>
       </div>
       <p class="small music-credit" hidden></p>
@@ -109,7 +122,7 @@ export function setupEditor(state, video) {
         <a class="button" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Open Instagram</a>
       </div></details>
       <details class="studio-disclosure spotify-reference"><summary>Look up a Spotify song</summary>
-        <div class="edit-actions"><label>Spotify track link <input class="spotify-url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…"></label><button class="button spotify-lookup" type="button">Look up song</button></div>
+        <div class="spotify-lookup-row"><label class="music-field"><span>Spotify track link</span><input class="spotify-url" type="url" inputmode="url" placeholder="https://open.spotify.com/track/…"></label><button class="button spotify-lookup" type="button">Look up song</button></div>
         <p class="small spotify-status" role="status">Spotify is for reference. Add its sound in Instagram or provide a licensed audio file.</p>
         <div class="spotify-result"></div>
       </details>
@@ -1231,7 +1244,9 @@ export function setupEditor(state, video) {
       const snapshot = saved?.snapshot || restoreLegacyDraft(legacy, captureSnapshot());
       recordHistory('Restore saved edit');
       applyHistorySnapshot(snapshot);
-      message('Saved edit restored. Undo returns to your previous edit.');
+      message(snapshot.musicFile
+        ? `Saved edit restored (includes background track: ${snapshot.musicLabel || snapshot.musicFile.name}). Undo returns to your previous edit.`
+        : 'Saved edit restored. Undo returns to your previous edit.');
     } catch {message('Could not restore the saved edit.');}
   };
   $('.restore-draft').onclick = restoreDraft;
@@ -1841,6 +1856,7 @@ export function setupEditor(state, video) {
     });
     syncMusicState();
     if ($('.music-active')) $('.music-active').textContent = `Active track: ${label || file.name}`;
+    if ($('.music-summary-badge')) { $('.music-summary-badge').textContent = label || file.name; $('.music-summary-badge').hidden = false; }
     if ($('.test-music')) $('.test-music').disabled = false;
     if ($('.clear-music')) $('.clear-music').disabled = false;
     renderMusicWindow();
@@ -2278,6 +2294,7 @@ export function setupEditor(state, video) {
     showMusicCredit('');
     if ($('.music-file')) $('.music-file').value = '';
     if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
+    if ($('.music-summary-badge')) { $('.music-summary-badge').textContent = ''; $('.music-summary-badge').hidden = true; }
     if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Preview Reel with music'; }
     if ($('.clear-music')) $('.clear-music').disabled = true;
     syncMusicState();
