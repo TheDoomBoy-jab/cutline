@@ -1,4 +1,7 @@
 #studio-workspace[hidden], #sign-in[hidden], .reel-dashboard [hidden] { display: none; }
+/* studio-boot.js: a signed-in or guest tab shows the studio while the session is checked. */
+html[data-boot="studio"] #sign-in { display: none !important; }
+html[data-boot="studio"] #studio-workspace[hidden] { display: block; }
 .sign-in {
   width: min(72rem, calc(100% - 2rem));
   min-height: min(40rem, calc(100svh - 2rem));
