@@ -55,6 +55,7 @@ function wireGuestButtons() {
 
 function showStudio(show) {
   const workspace = $('studio-workspace');
+  delete document.documentElement.dataset.boot;
   if (workspace.hidden === !show) return;
   workspace.hidden = !show;
   $('sign-in').hidden = show;
@@ -63,6 +64,7 @@ function showStudio(show) {
 }
 
 export function showSignInError(error) {
+  showStudio(false);
   message(error.message || 'Could not open the studio.');
   $('sign-in-retry').hidden = false;
 }
@@ -96,7 +98,9 @@ function notify(value) {
 
 async function update(session) {
   const attempt = ++generation;
-  showStudio(false);
+  // Keep the studio on screen while a signed-in session is re-checked (back
+  // navigation, SIGNED_IN on tab focus); only the paths below that need the
+  // sign-in page switch to it.
   $('sign-in-retry').hidden = true;
   $('vault-login').hidden = !!session;
   $('vault-signout').hidden = !session;
