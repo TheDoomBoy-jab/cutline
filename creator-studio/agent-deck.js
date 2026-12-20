@@ -138,6 +138,8 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
     wire.path.classList.add('is-firing', 'is-used');
   };
   const callerOf = ev => spanAgent.get(ev.parent);
+  // The runtime reports a partner as its host ("site.example"), the deck keeps origins.
+  const samePeer = (p, where) => Boolean(where) && (p.origin === where || new URL(p.origin).host === where);
   const say = text => { status.textContent = text; };
   // Streamed preview of the director's answer. The runtime renders the final,
   // cleaned answer when the turn ends, so the preview is removed then.
@@ -208,11 +210,12 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
       clearPreview();
       const caller = callerOf(ev);
       spanAgent.set(ev.id, caller);
-      const target = nodes.has(ev.tool) ? ev.tool : map.peers.find(p => ev.toolKind === 'remote' && ev.tool && p.id.includes(ev.tool))?.id;
+      // The runtime labels partner tools "remote network"; partner calls are
+      // counted once, at their remote_call span below.
+      const target = nodes.has(ev.tool) ? ev.tool : map.peers.find(p => /remote/.test(ev.toolKind || '') && ev.tool && (p.id.includes(ev.tool) || ev.tool.includes(p.id)))?.id;
       if (target) {
         fire(caller, target);
         if (map.peers.some(p => p.id === target)) {
-          run.peers++;
           setState(target, 'active');
           say(`Talking to ${map.peers.find(p => p.id === target).label}, a separate agentic site…`);
         }
@@ -225,14 +228,23 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
     } else if (ev.kind === 'tool' && ev.phase === 'end') {
       if (ev.tool?.startsWith('website_')) setState(ev.tool, 'done');
     } else if ((ev.kind === 'remote_call' || ev.kind === 'remote_fetch') && ev.phase === 'start') {
-      const peer = map.peers.find(p => p.origin === ev.peerOrigin || ev.url?.startsWith?.(p.origin));
+      const peer = map.peers.find(p => samePeer(p, ev.peerOrigin) || ev.url?.startsWith?.(p.origin));
+      if (ev.kind === 'remote_call') {
+        run.peers++;
+        const caller = callerOf(ev);
+        if (peer && caller) fire(caller, peer.id);
+      }
       if (peer) {
         setState(peer.id, 'active');
         say(`Talking to ${peer.label}, a separate agentic site…`);
       }
     } else if ((ev.kind === 'remote_call' || ev.kind === 'remote_fetch') && ev.phase === 'end') {
-      const peer = map.peers.find(p => p.origin === ev.peerOrigin);
+      const peer = map.peers.find(p => samePeer(p, ev.peerOrigin));
       if (peer) setState(peer.id, 'done');
+      // Let the Story structure step pick up the partner's suggested pattern.
+      if (ev.kind === 'remote_call' && ev.status !== 'error' && typeof ev.responsePreview === 'string') {
+        document.dispatchEvent(new CustomEvent('cutline-atlas-answer', {detail: {text: ev.responsePreview}}));
+      }
     }
   });
   return deck;

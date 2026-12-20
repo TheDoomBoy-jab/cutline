@@ -1,0 +1,68 @@
+/* Story structure (02 / 05): fit ranking, beat map, gaps with fixes, simulator compare.
+   Loaded last so it sits on top of the sticker theme and its dark mode. */
+
+#format .story-grid { grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); align-items: start; }
+#format .story-grid > .panel:nth-child(n+3) { grid-column: auto; }
+@media (max-width: 860px) { #format .story-grid { grid-template-columns: 1fr; } }
+
+#format .story-rank { display: grid; gap: .55rem; margin: .8rem 0 .4rem; }
+#format .story-rank-row {
+  display: grid; grid-template-columns: 1fr auto; gap: .3rem .7rem; align-items: center; text-align: left;
+  padding: .65rem .8rem; border: 2px solid #000; border-radius: 14px; background: #fff; color: #000; cursor: pointer;
+  font: inherit;
+}
+#format .story-rank-row[aria-pressed="true"] { background: var(--k-yellow, #ffd23f); box-shadow: var(--k-shadow-sm, 3px 3px 0 #000); }
+#format .story-rank-row strong { grid-column: 1; }
+#format .story-fit-pct { grid-column: 2; grid-row: 1; font-weight: 700; white-space: nowrap; }
+#format .story-fit-bar { grid-column: 1 / -1; height: .5rem; border: 2px solid #000; border-radius: 999px; background: var(--k-paper, #fffdf4); overflow: hidden; }
+#format .story-fit-fill { display: block; height: 100%; background: var(--k-green, #3fbf6f); }
+#format .story-account { grid-column: 1 / -1; }
+
+#format .story-fit-line { font-weight: 700; font-size: 1.1rem; margin: .2rem 0 .6rem; }
+#format .story-track { position: relative; height: 120px; margin: 1.6rem 0 1.4rem; border: 2px solid #000; border-radius: 12px; background: var(--k-paper, #fffdf4); }
+#format .story-curve { position: absolute; inset: 22px 6px 22px; display: flex; align-items: flex-end; gap: 1px; }
+#format .story-curve span { flex: 1; background: var(--k-blue, #2d4bff); opacity: .35; border-radius: 2px 2px 0 0; }
+#format .story-pin {
+  position: absolute; transform: translateX(-50%); display: grid; place-items: center; width: 1.6rem; height: 1.6rem;
+  border: 2px solid #000; border-radius: 50%; font: 700 .78rem/1 var(--k-body, sans-serif); color: #000;
+}
+#format .story-pin-ideal { top: -.85rem; background: #fff; }
+#format .story-pin-found { bottom: -.85rem; background: var(--k-pink, #ff7eb6); }
+#format .story-peak { position: absolute; top: 18px; bottom: 18px; width: 0; border-left: 3px dashed #000; }
+#format .story-peak::after { content: "★"; position: absolute; top: 40%; left: 4px; font-size: 1rem; }
+#format .story-axis { display: flex; justify-content: space-between; margin-top: -.6rem; }
+#format .story-legend { margin: .3rem 0 .6rem; }
+#format .story-beat-list { margin: 0 0 1rem 1.2rem; padding: 0; display: grid; gap: .3rem; }
+#format .story-beat-list li[data-status="late"] strong, #format .story-beat-list li[data-status="not-found"] strong { text-decoration: underline wavy var(--k-pink, #ff7eb6); }
+
+#format .story-gaps { display: grid; gap: .7rem; margin: .5rem 0 .8rem; }
+#format .story-gap { padding: .8rem 1rem; border: 2px solid #000; border-radius: 14px; background: #fff; }
+#format .story-gap p { margin: .25rem 0 .4rem; }
+#format .story-gap-high { border-left-width: 10px; border-left-color: var(--k-pink, #ff7eb6); }
+#format .story-gap-medium { border-left-width: 10px; border-left-color: var(--k-yellow, #ffd23f); }
+#format .story-gap-low { opacity: .85; }
+
+#format .story-reorder, #format .story-sim { margin-top: 1rem; padding: .9rem 1rem; border: 2px solid #000; border-radius: 14px; background: #fff; }
+#format .story-reorder video { width: min(100%, 320px); max-height: 420px; border: 2px solid #000; border-radius: 10px; background: #000; }
+#format .story-sim h4, #format .story-reorder h4 { margin: 0 0 .5rem; }
+#format .story-sim-row { display: grid; grid-template-columns: 1fr auto auto; gap: .8rem; align-items: baseline; margin: .2rem 0; }
+#format .story-up { color: #0b7a3b; font-weight: 700; }
+#format .story-down { color: #b0124f; font-weight: 700; }
+#format .story-history-list { margin: .3rem 0 .5rem 1.1rem; padding: 0; }
+
+.story-reel-tag { margin: 0 0 1rem; padding: .7rem .9rem; border: 2px solid #000; border-radius: 12px; background: var(--k-paper, #fffdf4); }
+.story-reel-tag label { display: grid; gap: .3rem; font-weight: 700; }
+.story-reel-tag p { margin: .35rem 0 0; }
+
+/* Dark mode: keep cards readable on the dark paper. */
+html[data-theme="dark"] #format :is(.story-rank-row, .story-gap, .story-reorder, .story-sim, .story-track) { background: #1d1d22; color: #f4f1e8; border-color: #f4f1e8; }
+html[data-theme="dark"] #format .story-rank-row[aria-pressed="true"] { background: var(--k-yellow, #ffd23f); color: #000; }
+html[data-theme="dark"] #format .story-pin { border-color: #000; }
+html[data-theme="dark"] #format .story-peak { border-left-color: #f4f1e8; }
+html[data-theme="dark"] #format .story-up { color: #6ee7a0; }
+html[data-theme="dark"] #format .story-down { color: #ff9cc4; }
+html[data-theme="dark"] .story-reel-tag { background: #1d1d22; color: #f4f1e8; border-color: #f4f1e8; }
+
+/* Buttons in this step set their own display, so [hidden] needs help. */
+#format [hidden] { display: none !important; }
+html[data-theme="dark"] #format .section-title p.small { color: #111 !important; }
