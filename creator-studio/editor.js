@@ -264,6 +264,8 @@ export function setupEditor(state, video) {
         out.push({start: cue.start, end: cue.end, text: text || 'Spoken caption'});
       }
     }
+    // Story moments from the Story structure step (your reveal, your outcome).
+    for (const range of state.story?.protected || []) out.push({...range});
     return out;
   }
   function updateHistoryButtons() {
@@ -1382,7 +1384,7 @@ export function setupEditor(state, video) {
           chip.className = 'beat-chip';
           const atSec = (beat.at || 0) * duration;
           chip.textContent = `${atSec.toFixed(1)}s · ${beat.label}`;
-          chip.title = `${pattern.title}: ${beat.note || beat.label}`;
+          chip.title = `${pattern.name}: ${beat.note || beat.label}`;
           chip.onclick = () => { if (real()) { stop(); video.currentTime = atSec; } };
           beatBar.append(chip);
         }
@@ -1399,11 +1401,34 @@ export function setupEditor(state, video) {
   function renderHookVariants() {
     const host = $('.hook-variants');
     const variants = generateHookVariants(state);
-    const sig = `${real()}:${state.duration || 0}:${variants.map(v => `${v.label}:${v.description}`).join('|')}`;
+    const storyFix = state.story?.reorder || null;
+    const sig = `${real()}:${state.duration || 0}:${variants.map(v => `${v.label}:${v.description}`).join('|')}:${storyFix ? storyFix.summary : ''}`;
     if (sig === lastHookVariantsSig) return;
     lastHookVariantsSig = sig;
     host.replaceChildren();
+    if (storyFix) {
+      // The chosen story shape opens on the outcome: offer that start first.
+      const card = document.createElement('div');
+      card.className = 'hook-variant-card story-hook-card';
+      const title = document.createElement('strong');
+      title.textContent = `Open on your outcome (${state.story.patternName})`;
+      const desc = document.createElement('p');
+      desc.className = 'small muted';
+      desc.textContent = storyFix.summary;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'button';
+      btn.textContent = 'Build this version';
+      btn.disabled = !real();
+      btn.onclick = () => document.dispatchEvent(new CustomEvent('cutline-story-reorder'));
+      const rowActions = document.createElement('div');
+      rowActions.className = 'edit-actions';
+      rowActions.append(btn);
+      card.append(title, desc, rowActions);
+      host.append(card);
+    }
     if (!variants.length) {
+      if (storyFix) return;
       const empty = document.createElement('p');
       empty.className = 'small muted';
       empty.textContent = 'Your opening already starts on something, so there is nothing to suggest here.';
@@ -1539,7 +1564,7 @@ export function setupEditor(state, video) {
       const protectedHit = findProtectedOverlap(cut, getProtectedRanges());
       if (protectedHit) {
         const warn=document.createElement('span');warn.className='small cut-warn';
-        warn.textContent=`Someone is talking here: "${protectedHit.text.slice(0, 28)}"`;
+        warn.textContent=protectedHit.story?`This is your story's ${protectedHit.text.toLowerCase()}`:`Someone is talking here: "${protectedHit.text.slice(0, 28)}"`;
         info.append(warn);
       }
       row.append(info);
@@ -1601,6 +1626,7 @@ export function setupEditor(state, video) {
   $('.preview-edit').onclick=()=>preview(`Previewing edited cut at ${playbackSpeed()}× from 0.00s.`,0);
   $('.speed').onchange=()=>{const selected=$('.speed').value; $('.speed').value=previousSpeed; recordHistory(`Speed ${selected}×`); $('.speed').value=selected; previousSpeed=selected; video.playbackRate=playbackSpeed();summary();};
   document.getElementById('format-select')?.addEventListener('change', renderHeatmapAndBeats);
+  document.addEventListener('cutline-story-changed', () => { renderHeatmapAndBeats(); renderHookVariants(); render(); });
   async function preview(text = 'Previewing enabled cuts on the original video.', startAt = 0) {
     const segments = retainedSegments(state.duration, cuts);
     if (!real() || exporting || !segments.length) return;
@@ -2750,6 +2776,22 @@ export function setupEditor(state, video) {
     restoreDraft,
     encodePack:()=>encode(true,true),
     getPlan:()=>({cuts:cuts.map(c=>({...c})),retainedSegments:retainedSegments(state.duration,cuts)}),
+    /** Adds the Story structure step's trims as normal, undoable cuts. */
+    applyStoryCuts:(storyCuts, label, fixId) => {
+      if (!real()) throw Error('Load and analyze your own video first.');
+      const clean = (storyCuts || []).map(c => ({start:Math.max(0, Number(c.start)), end:Math.min(state.duration, Number(c.end)), reason:c.reason || 'Story fix', fixId:c.fixId || fixId}))
+        .filter(c => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end - c.start >= 0.1);
+      if (!clean.length) throw Error('There is nothing to trim there.');
+      const hit = clean.map(c => findProtectedOverlap(c, getProtectedRanges().filter(r => !r.story))).find(Boolean);
+      if (hit) throw Error(`That would cut "${String(hit.text).slice(0, 30)}". Untick "Protect speech" to allow it.`);
+      recordHistory(label || 'Story fix');
+      stop();
+      const replacing = new Set(clean.map(c => c.fixId));
+      cuts = [...cuts.filter(c => !replacing.has(c.storyFix)), ...clean.map(({fixId:id, ...c}) => ({...c, enabled:true, storyFix:id}))];
+      render();
+      message(`Added from Story structure: ${label || 'story fix'}. Press Play edited version to watch it.`);
+      return clean.length;
+    },
     applyStressTestEdit,
     previewEditedTimeline:(label)=>preview(label || 'Previewing full edit on Reel.', 0),
     undoLastEdit: performUndo,

@@ -27,6 +27,14 @@ function seededRandom(seed) {
   };
 }
 
+// Where the clip's biggest moment sits (from story-fit.js). Unknown = no effect.
+function payoffEffect(at) {
+  if (!Number.isFinite(at) || at < 0) return 0;
+  if (at <= 1.5) return 0.06;
+  if (at <= 3) return 0;
+  return -Math.min(0.08, (at - 3) * 0.02);
+}
+
 /**
  * MiroFish-style multi-round social graph & AI persona propagation simulator
  * grounded strictly in measured video/audio telemetry.
@@ -49,6 +57,8 @@ export function simulateAudiencePropagation({
   peaks = [],
   keepPhrases = [],
   count = 100,
+  payoffAtSeconds = null,
+  seed = null,
 } = {}) {
   const safeCount = Math.max(20, Math.min(1000, Math.floor(Number(count)) || 100));
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 18;
@@ -72,7 +82,8 @@ export function simulateAudiencePropagation({
     + (audioStatus === 'audible' ? 0.07 : 0)
     + captionBoost
     + (cameraAngleCount > 0 ? 0.04 : 0)
-    + cutBoost * 0.5,
+    + cutBoost * 0.5
+    + payoffEffect(payoffAtSeconds),
     0.15,
     0.96,
   );
@@ -95,7 +106,7 @@ export function simulateAudiencePropagation({
     0.34,
   );
 
-  const baseSeed = Math.round(safeDuration * 100 + cutsPer10 * 37 + initialSilence * 91 + safeCount);
+  const baseSeed = Number.isFinite(seed) ? Math.round(seed) : Math.round(safeDuration * 100 + cutsPer10 * 37 + initialSilence * 91 + safeCount);
   const rand = seededRandom(baseSeed);
   const personas = [];
   for (let i = 0; i < safeCount; i++) {
