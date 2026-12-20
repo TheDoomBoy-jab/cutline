@@ -121,7 +121,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
         <label for="sm-link-${n}"><strong>Or paste a link</strong></label>
         <textarea id="sm-link-${n}" data-m="link-input" rows="3" placeholder="https://drive.google.com/drive/folders/…&#10;One link per line: Drive folders, Drive files or direct .mp4 links"></textarea>
         <button class="button primary" data-m="link-load">Load from link</button>
-        <p class="sm-small">Drive links must be shared as “Anyone with the link”. Cutline’s server only reads the folder’s file names. Your browser downloads each video straight from Google.</p>
+        <p class="sm-small">Drive links must be shared as “Anyone with the link”. Cutline downloads straight from Google first; if your browser hits a CORS block, it streams the file through Cutline’s Edge relay without storing it.</p>
       </form>
     </div>
     <p data-m="source-status" role="status" class="sm-status"></p>
@@ -275,9 +275,9 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
           const res = await fetch('./api/drive-folder?folder=' + encodeURIComponent(link.id), {headers: {Accept: 'application/json'}});
           const body = await res.json().catch(() => ({}));
           if (!res.ok) throw Error(body.error || 'Could not read that Drive folder.');
-          for (const file of body.files) remote.push({name: file.name, url: driveDownloadUrl(file.id)});
+          for (const file of body.files) remote.push({name: file.name, url: driveDownloadUrl(file.id), driveId: file.id});
         } else if (link.kind === 'drive-file') {
-          remote.push({name: `drive-${link.id.slice(0, 8)}.mp4`, url: driveDownloadUrl(link.id)});
+          remote.push({name: `drive-${link.id.slice(0, 8)}.mp4`, url: driveDownloadUrl(link.id), driveId: link.id});
         } else if (link.kind === 'url') {
           remote.push({name: link.name, url: link.url});
         }
@@ -286,13 +286,29 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       const failed = [];
       for (const [i, item] of remote.entries()) {
         say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name}`);
+        const progress = (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`);
         try {
-          files.push(await downloadVideo(item.url, item.name.split('/').pop(), {
-            onProgress: (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`),
-          }));
+          files.push(await downloadVideo(item.url, item.name.split('/').pop(), {onProgress: progress}));
         } catch (error) {
+          // If Google blocks direct cross-origin fetch in this browser, fall back
+          // to our same-origin Edge streaming relay (zero storage, Drive IDs only).
+          if (error instanceof TypeError && item.driveId) {
+            try {
+              say('source-status', `Retrying ${item.name} via Cutline relay (direct Drive fetch was blocked by CORS)…`);
+              const relayUrl = './api/drive-file?id=' + encodeURIComponent(item.driveId);
+              files.push(await downloadVideo(relayUrl, item.name.split('/').pop(), {
+                onProgress: (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length} (relay): ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`),
+              }));
+              continue;
+            } catch (relayErr) {
+              const reason = relayErr?.message || error.message;
+              failed.push({name: item.name, reason});
+              say('source-status', `Skipped ${item.name}: ${reason}`);
+              continue;
+            }
+          }
           const reason = error instanceof TypeError
-            ? 'blocked by CORS/browser download rules (download it from Drive and drop it here)'
+            ? `blocked by CORS/browser download rules (${error.message})`
             : error.message;
           failed.push({name: item.name, reason});
           say('source-status', `Skipped ${item.name}: ${reason}`);

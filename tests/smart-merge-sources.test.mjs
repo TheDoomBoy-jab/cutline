@@ -147,3 +147,46 @@ test('parseFolderView handles reversed id/class attributes', () => {
   const {entries} = parseFolderView('<div id="entry-1xxxxxxxxxxxxxxxxxxxxxxxx" class="flip-entry foo"><a href="https://drive.google.com/file/d/1xxxxxxxxxxxxxxxxxxxxxxxx/view"></a><div class="flip-entry-title">take_01.mov</div></div>');
   assert.deepEqual(entries, [{id: '1xxxxxxxxxxxxxxxxxxxxxxxx', name: 'take_01.mov', kind: 'file'}]);
 });
+
+test('drive-file Edge relay blocks cross-site/invalid requests and streams confirmed Drive videos', async () => {
+  const {handleDriveFileRequest} = await import('../creator-studio/api/drive-file.js');
+
+  const badMethod = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=1abcdefghij123456', {method: 'POST'}));
+  assert.equal(badMethod.status, 405);
+
+  const crossSite = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=1abcdefghij123456', {
+    headers: {'sec-fetch-site': 'cross-site'},
+  }));
+  assert.equal(crossSite.status, 403);
+
+  const badId = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=https://evil.example'));
+  assert.equal(badId.status, 400);
+
+  const calls = [];
+  const fakeFetch = async url => {
+    calls.push(url);
+    if (calls.length === 1) {
+      return new Response('<form id="download-form"><input name="id" value="1abcdefghij123456"><input name="uuid" value="relay-uuid-1"></form>', {
+        status: 200,
+        headers: {'content-type': 'text/html; charset=utf-8'},
+      });
+    }
+    return new Response(new Uint8Array([0, 0, 0, 24]), {
+      status: 200,
+      headers: {
+        'content-type': 'video/quicktime',
+        'content-disposition': 'attachment; filename="IMG_6181.MOV"',
+        'content-length': '4',
+      },
+    });
+  };
+  const ok = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=1abcdefghij123456', {
+    headers: {'sec-fetch-site': 'same-origin'},
+  }), fakeFetch);
+  assert.equal(ok.status, 200);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /uuid=relay-uuid-1/);
+  assert.equal(ok.headers.get('content-type'), 'video/quicktime');
+  assert.equal(ok.headers.get('content-disposition'), 'attachment; filename="IMG_6181.MOV"');
+  assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+});
