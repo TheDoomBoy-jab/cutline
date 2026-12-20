@@ -1,3 +1,13 @@
 Pinned browser encoder packages from npm: @ffmpeg/ffmpeg 0.12.15 (MIT), @ffmpeg/core 0.12.10 (FFmpeg GPL build).
 Upstream source and build instructions: https://github.com/ffmpegwasm/ffmpeg.wasm and https://github.com/ffmpegwasm/ffmpeg.wasm/tree/main/build
 Review redistribution obligations before distributing this bundled GPL encoder.
+
+JASSUB 2.5.38 (vendor/jassub/): libass compiled to WebAssembly, https://github.com/ThaUnknown/jassub.
+jassub.js and worker/worker.js are esbuild bundles of the npm package's dist files (with its abslink,
+rvfc-polyfill and lfa-ponyfill dependencies); wasm/ and default.woff2 are copied unchanged.
+Package licence: LGPL-2.1-or-later AND (FTL OR GPL-2.0-or-later) AND MIT AND MIT-Modern-Variant AND ISC
+AND NTP AND Zlib AND BSL-1.0 (JASSUB itself MIT, see vendor/jassub/LICENSE; libass ISC; FreeType FTL;
+FriBidi LGPL-2.1; HarfBuzz MIT). Source for every component is available from the links above.
+
+Fonts (vendor/fonts/): Anton Regular and Poppins ExtraBold from github.com/google/fonts, SIL Open Font
+License 1.1 (OFL-Anton.txt, OFL-Poppins.txt). Used by the animated caption looks in preview and export.

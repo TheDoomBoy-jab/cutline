@@ -26,6 +26,24 @@
           "value": "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
         }
       ]
+    },
+    {
+      "source": "/:file(agent-manifest.json|agent-mcp.json|links.json|.*\\.network\\.json)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=60, stale-while-revalidate=300"
+        }
+      ]
+    },
+    {
+      "source": "/:file(.*\\.(?:js|mjs|css))",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300, stale-while-revalidate=86400"
+        }
+      ]
     }
   ]
 }

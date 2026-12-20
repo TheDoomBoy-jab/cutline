@@ -3,13 +3,16 @@
 import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, concatList, outputSize} from './take-plan.js';
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo, parseProbeLog} from './merge-sources.js';
 import {analyzeLevels} from './analyzer.js';
+import {isFallbackContainer} from './merge-convert.js';
 
 let worker = null;
+let warmed = false;
 const pending = new Map();
-function transcribe(id, samples, duration, onProgress) {
+function ensureWorker() {
   if (!worker) {
     worker = new Worker(new URL('./word-transcribe-worker.js', import.meta.url), {type: 'module'});
     worker.onmessage = ({data}) => {
+      if (data.warmed !== undefined) { warmed = Boolean(data.warmed); return; }
       const job = pending.get(data.id);
       if (!job) return;
       if (data.progress) return job.onProgress(data.progress);
@@ -17,6 +20,15 @@ function transcribe(id, samples, duration, onProgress) {
       data.error ? job.reject(Error(data.error)) : job.resolve(data);
     };
   }
+  return worker;
+}
+// Start downloading the speech model while the first clip is still decoding.
+function warmWorker() {
+  if (warmed) return;
+  try { ensureWorker().postMessage({id: 'warmup', action: 'warmup'}); } catch {}
+}
+function transcribe(id, samples, duration, onProgress) {
+  ensureWorker();
   return new Promise((resolve, reject) => {
     pending.set(id, {resolve, reject, onProgress});
     worker.postMessage({id, samples, duration});
@@ -321,22 +333,32 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     if (busy) return;
     busy = true; renderClips();
     try {
-      for (const [i, clip] of clips.entries()) {
-        if (clip.status === 'done') continue;
+      warmWorker();
+      const todo = clips.filter(c => c.status !== 'done');
+      // Read the browser-side metadata and audio of the next clip while
+      // Whisper transcribes the current one.
+      const prepared = new Map();
+      const prepare = clip => {
+        if (!clip || prepared.has(clip.id)) return;
+        prepared.set(clip.id, (async () => {
+          let meta = null, samples = null;
+          try { meta = await metadata(clip); } catch { meta = null; }
+          if (meta) { try { samples = await audio16k(clip.file); } catch { samples = null; } }
+          return {meta, samples};
+        })());
+      };
+      prepare(todo[0]);
+      for (const [idx, clip] of todo.entries()) {
+        const i = clips.indexOf(clip);
         const step = text => { clip.note = text; renderClips(); say('analyze-status', `Clip ${i + 1} of ${clips.length}: ${text}`); };
         try {
           clip.error = null;
-          step('reading video');
-          let meta = null;
-          try { meta = await metadata(clip); } catch { meta = null; }
-          let samples = null;
-          if (meta) {
-            Object.assign(clip, meta);
-            step('reading audio');
-            try { samples = await audio16k(clip.file); } catch { samples = null; }
-          }
-          if (!meta || !samples?.length) {
-            // The browser couldn't open the video or its audio: let FFmpeg read it.
+          step('reading video and audio');
+          let {meta, samples} = await prepared.get(clip.id);
+          if (meta) Object.assign(clip, meta);
+          // FFmpeg reads what the browser can't: the picture (HEVC, ProRes) or,
+          // for phone containers, the audio. A plain MP4 with no sound is just silent.
+          if (!meta || (!samples?.length && isFallbackContainer(clip.file))) {
             step(meta ? 'reading audio with the built-in converter' : 'converting this format for the browser (first time loads a ~30 MB converter)');
             const decoded = await decodeWithFFmpeg(clip.file, {needPreview: !meta});
             if (!meta) {
@@ -347,6 +369,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             }
             samples = decoded.samples;
           }
+          prepare(todo[idx + 1]);
           clip.hasAudio = Boolean(samples?.length);
           if (clip.converted) clip.duration = Math.max(clip.duration, samples ? samples.length / 16000 : 0);
           if (clip.hasAudio) {
@@ -366,6 +389,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
         } catch (error) {
           clip.error = error.message;
           clip.status = 'failed';
+          prepare(todo[idx + 1]);
         }
         renderClips();
       }

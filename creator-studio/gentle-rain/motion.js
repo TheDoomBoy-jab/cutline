@@ -1,7 +1,23 @@
+let threePromise = null;
+function loadThree() {
+  if (window.THREE) return Promise.resolve(window.THREE);
+  if (threePromise) return threePromise;
+  threePromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = new URL('./vendor/three.min.js', import.meta.url).href;
+    script.async = true;
+    script.onload = () => (window.THREE ? resolve(window.THREE) : reject(Error('Three.js unavailable')));
+    script.onerror = () => { threePromise = null; reject(Error('Failed to load Three.js')); };
+    document.head.append(script);
+  });
+  return threePromise;
+}
+
 function rippleEffect(surface) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const host = surface.parentElement;
   const studio = surface.id === "studio-water";
-  document.fonts.ready.then(() => {
+  Promise.all([document.fonts.ready, loadThree()]).then(() => {
     if (!window.THREE || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     try {
     const scene = new THREE.Scene();
@@ -217,7 +233,7 @@ function rippleEffect(surface) {
     document.addEventListener("visibilitychange", schedule);
     reduced.addEventListener("change", schedule);
     } catch { surface.style.opacity = "0"; }
-  });
+  }).catch(() => { surface.style.opacity = "0"; });
 }
 
 const waterObserver = new IntersectionObserver(entries => {

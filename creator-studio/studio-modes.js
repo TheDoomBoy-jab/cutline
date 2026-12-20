@@ -3,8 +3,7 @@
 //   merge    - many raw clips -> Smart merge -> the merged video opens in the studio
 // Extra tools plug in the same way: add a button with data-start-mode="<name>"
 // and a section with data-start-panel="<name>", then register a mount function
-// in MOUNTS. The captions tool has a reserved slot (data-start-mode="captions",
-// hidden until it ships).
+// in MOUNTS.
 const MOUNTS = {
   merge: async panel => {
     const {mountSmartMerge} = await import('./smart-merge.js');

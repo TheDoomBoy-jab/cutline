@@ -14,21 +14,26 @@ const MODELS = [
   {name: 'Xenova/whisper-base', words: false},
 ];
 let loaded = null;
+let loadPromise = null;
 
 async function load() {
   if (loaded) return loaded;
-  const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
-  env.allowLocalModels = false;
-  env.backends.onnx.wasm.numThreads = 1;
-  let lastError;
-  for (const model of MODELS) {
-    try {
-      const run = await pipeline('automatic-speech-recognition', model.name, {device: 'wasm', dtype: 'q8'});
-      loaded = {run, model};
-      return loaded;
-    } catch (error) { lastError = error; }
-  }
-  throw lastError;
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
+    env.allowLocalModels = false;
+    env.backends.onnx.wasm.numThreads = 1;
+    let lastError;
+    for (const model of MODELS) {
+      try {
+        const run = await pipeline('automatic-speech-recognition', model.name, {device: 'wasm', dtype: 'q8'});
+        loaded = {run, model};
+        return loaded;
+      } catch (error) { lastError = error; }
+    }
+    throw lastError;
+  })().catch(error => { loadPromise = null; throw error; });
+  return loadPromise;
 }
 
 function spread(chunks) {
@@ -44,6 +49,15 @@ function spread(chunks) {
 }
 
 self.onmessage = async ({data}) => {
+  if (data?.action === 'warmup') {
+    try {
+      await load();
+      self.postMessage({id: data.id, warmed: true});
+    } catch {
+      self.postMessage({id: data.id, warmed: false});
+    }
+    return;
+  }
   const {id, samples, duration} = data;
   try {
     self.postMessage({id, progress: 'loading-model'});

@@ -1,5 +1,5 @@
 import {hasCaptionAudio} from './captions-ai.js';
-import {recognizeWindows} from './omni-captions.js';
+import {recognizeChars, captionLines} from './omni-captions.js';
 
 const assets = 'https://huggingface.co/clairemcw/omnilingual-asr-300M-ctc-v2-int8/resolve/2f9e1a61183194f4902b340bc70cac619977dea7/';
 const runtime = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
@@ -27,7 +27,7 @@ async function languageHints(cues) {
 self.onmessage = async ({data:{samples}}) => {
   let session;
   try {
-    if (!hasCaptionAudio(samples)) { self.postMessage({cues:[],languages:[]}); return; }
+    if (!hasCaptionAudio(samples)) { self.postMessage({cues:[],chars:[],languages:[]}); return; }
     const ort = await import(runtime + 'ort.wasm.min.mjs');
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = runtime;
@@ -38,12 +38,13 @@ self.onmessage = async ({data:{samples}}) => {
       tokens[Number(line.slice(split + 1))] = line.slice(0, split);
     }
     session = await ort.InferenceSession.create(await weights.arrayBuffer(), {executionProviders:['wasm']});
-    const cues = await recognizeWindows(samples, async window => {
+    const chars = await recognizeChars(samples, async window => {
       const x = new ort.Tensor('float32', window, [1, window.length]);
       try { return (await session.run({x})).logits; } finally { x.dispose(); }
     }, tokens, hasCaptionAudio, (seconds, lines) => self.postMessage({type:'partial',seconds,lines}));
+    const cues = captionLines(chars, samples.length / 16000);
     const languages = await languageHints(cues).catch(() => []);
-    self.postMessage({cues,languages});
+    self.postMessage({cues,chars,languages});
   } catch (err) {
     self.postMessage({error:'Meta captions could not finish on this device. Try the smaller caption engine.', detail:String(err)});
   } finally { await session?.release(); }
