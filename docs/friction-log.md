@@ -82,3 +82,9 @@ The informal trial with creators took longer to arrange than any feature. Every 
 the site and in the README is there with that person's consent, and each feedback card
 credits only the people who said it. The numbers are self-reported, and the README says
 so.
+
+## Stale modules after a deploy (Dec 20)
+
+**What happened.** Right after the smart-merge studio update went live, the studio's merge panel said "This tool could not load" in a browser that had visited before. Site JS was served with `max-age=300, stale-while-revalidate=86400`, so the browser reused yesterday's `merge-sources.js` and `merge-convert.js`. The new `smart-merge.js` imports exports those old copies don't have, so the module failed to load.
+
+**Fix.** Site JS and CSS are now `public, max-age=0, must-revalidate`. Browsers still keep a copy and only re-download it when the ETag changes. Versioned files under `/vendor/` stay `immutable`. `tests/module-cache.test.mjs` guards this.
