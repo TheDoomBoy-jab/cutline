@@ -1,0 +1,24 @@
+/* AI cover review (04 / 05). Loaded after the sticker theme and its dark mode. */
+#cover .cover-review-panel { margin-top: 1.2rem; padding-top: 1rem; border-top: 2px dashed currentColor; }
+#cover .cover-review-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .6rem; }
+#cover .cover-review-bar h3 { margin: 0; }
+#cover .cover-review { display: grid; gap: .7rem; padding: .9rem 1rem; border: 2px solid #000; border-radius: 14px; background: #fff; color: #000; }
+#cover .cover-review.empty { color: #444; }
+#cover .cover-review[data-state="loading"] .cover-headline { animation: cover-pulse 1.2s ease-in-out infinite; }
+@keyframes cover-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #cover .cover-review[data-state="loading"] .cover-headline { animation: none; } }
+#cover .cover-review-head { display: flex; align-items: center; gap: .8rem; }
+#cover .cover-score { flex: none; display: grid; place-items: center; min-width: 3.6rem; padding: .35rem .5rem; border: 2px solid #000; border-radius: 12px; background: var(--k-yellow, #ffd23f); box-shadow: var(--k-shadow-sm, 3px 3px 0 #000); font: 1.15rem/1 var(--k-display, sans-serif); }
+#cover .cover-headline { margin: 0; font-weight: 700; }
+#cover .cover-review-block h4 { margin: 0 0 .3rem; font-size: .95rem; }
+#cover .cover-review-block ul { margin: 0; padding-left: 1.2rem; display: grid; gap: .2rem; }
+#cover .cover-review-block p { margin: 0; }
+#cover .cover-review-block.works { border-left: 6px solid var(--k-green, #3fbf6f); padding-left: .7rem; }
+#cover .cover-review-block.fixes { border-left: 6px solid var(--k-pink, #ff7eb6); padding-left: .7rem; }
+#cover .cover-review-block.crop, #cover .cover-review-block.checks { border-left: 6px solid var(--k-blue, #2d4bff); padding-left: .7rem; }
+#cover .cover-title-ideas { display: flex; flex-wrap: wrap; gap: .45rem; }
+#cover .cover-title-ideas .button { font-size: .85rem; padding: .35rem .75rem; }
+
+html[data-theme="dark"] #cover .cover-review { background: #1d1d22; color: #f4f1e8; border-color: #f4f1e8; }
+html[data-theme="dark"] #cover .cover-review.empty { color: #c8c1d6; }
+html[data-theme="dark"] #cover .cover-score { color: #000; border-color: #000; }
