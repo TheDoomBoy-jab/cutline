@@ -477,24 +477,41 @@ export function mergedTimeline(plan) {
 
 // ffmpeg arguments that render one clip's kept ranges as a normalized part
 // (same size, frame rate and audio format for every part) so parts can be
-// joined losslessly with the concat demuxer.
+// joined with the concat demuxer.
+//
+// Lip sync: every kept range is snapped to the output frame grid, its video is
+// exactly round(duration * fps) frames and its audio is padded/trimmed to that
+// same length, both measured from the range start (not from the first decoded
+// frame). Parts carry PCM audio in a .mov, because AAC rounds each part up to
+// whole 1024-sample frames and adds priming, which the concat demuxer turns
+// into audio that drifts later with every clip. joinArgs encodes AAC once.
 export function partArgs({input, output, keep, width, height, fps = 30, hasAudio = true}) {
-  if (!keep.length) throw Error('Nothing to keep in this clip.');
+  const pieces = keep.map(r => ({start: Math.round(r.start * fps) / fps, end: Math.round(r.end * fps) / fps}))
+    .map(r => ({...r, frames: Math.round((r.end - r.start) * fps)})).filter(r => r.frames > 0);
+  if (!pieces.length) throw Error('Nothing to keep in this clip.');
   const v = [], a = [], labels = [];
-  keep.forEach((r, i) => {
-    const s = r.start.toFixed(3), e = r.end.toFixed(3), d = (r.end - r.start).toFixed(3);
-    v.push(`[0:v]trim=start=${s}:end=${e},setpts=PTS-STARTPTS,scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
-      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p[v${i}]`);
-    const fadeOut = Math.max(0, r.end - r.start - 0.02).toFixed(3);
+  pieces.forEach((r, i) => {
+    const s = r.start.toFixed(3), e = r.end.toFixed(3), d = (r.frames / fps).toFixed(6);
+    v.push(`[0:v]trim=start=${s}:end=${e},setpts=PTS-${s}/TB,scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
+      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}:start_time=0,format=yuv420p,` +
+      `tpad=stop_mode=clone:stop=${r.frames},trim=end_frame=${r.frames},setpts=PTS-STARTPTS[v${i}]`);
+    const fadeOut = Math.max(0, r.frames / fps - 0.02).toFixed(3);
     a.push(hasAudio
-      ? `[0:a]atrim=start=${s}:end=${e},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.02[a${i}]`
+      ? `[0:a]atrim=start=${s}:end=${e},asetpts=PTS-${s}/TB,aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+        `apad=whole_dur=${d},atrim=duration=${d},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.02[a${i}]`
       : `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`);
     labels.push(`[v${i}][a${i}]`);
   });
-  const filter = [...v, ...a, `${labels.join('')}concat=n=${keep.length}:v=1:a=1[outv][outa]`].join(';');
+  const filter = [...v, ...a, `${labels.join('')}concat=n=${pieces.length}:v=1:a=1[outv][outa]`].join(';');
   return ['-i', input, '-filter_complex', filter, '-map', '[outv]', '-map', '[outa]',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', String(fps),
-    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', output];
+    '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-f', 'mov', output];
+}
+
+// Join parts made by partArgs: copy the video, encode the audio to AAC once.
+export function joinArgs({list, output}) {
+  return ['-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k',
+    '-movflags', '+faststart', output];
 }
 
 export function concatList(parts) {
