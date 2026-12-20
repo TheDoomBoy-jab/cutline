@@ -131,6 +131,13 @@ main { border-inline: 0; }
 #agent-app.ns-composed-app > [data-ns-slot=chat] > .ns-chat { min-height:0; height:100%; }
 #agent-app .assistant-tools { font-size:.9rem; }
 .caption-preview { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none; }
+.video-wrap.placing-captions { touch-action:none; user-select:none; }
+.video-wrap.placing-captions .caption-preview:focus-visible { outline:2px solid #d5ff70; outline-offset:-2px; }
+/* While dragging an animated look, hide libass's frame so only the moving ghost shows. */
+.video-wrap.dragging-captions .JASSUB { visibility:hidden; }
+.caption-place { margin-top:.8rem; }
+.caption-place .edit-actions { margin-top:.4rem; }
+.move-captions[aria-pressed=true] { border-color:#d5ff70; box-shadow:0 0 0 2px rgba(213,255,112,.35); }
 .caption-list > div { display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin-block:.6rem; }
 .caption-list input[type=number] { width:6em; }
 .risk-heatmap-wrap, .hook-variants-wrap { border:1px solid rgba(50,35,12,.18); border-radius:10px; padding:12px; margin-bottom:14px; background:rgba(255,250,240,.65); }

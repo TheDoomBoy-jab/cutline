@@ -1,7 +1,7 @@
 // Animated caption looks written as Advanced SubStation Alpha (.ass).
 // The same file is drawn by JASSUB (libass in WebAssembly) in the preview and
 // by FFmpeg's libass "subtitles" filter in the export, so both use one renderer.
-import {cuePages, assColor, assTime, assText, display} from './caption-styles.js';
+import {cuePages, assColor, assTime, assText, display, assPlacement} from './caption-styles.js';
 import {hasDevanagari} from './speech-language.js';
 
 export const FANCY_LOOKS = {
@@ -12,14 +12,16 @@ export const FANCY_LOOKS = {
 };
 
 // Font files shipped with Cutline (SIL Open Font License), so preview and export match.
+// em = unitsPerEm / (usWinAscent + usWinDescent): libass sizes a font by its full
+// line height, so 1 px of ASS Fontsize draws `em` px of CSS font size.
 export const FANCY_FONTS = {
-  display: {family: 'Anton', file: 'vendor/fonts/Anton-Regular.ttf'},
-  rounded: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
-  sans: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
-  serif: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
-  mono: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
+  display: {family: 'Anton', file: 'vendor/fonts/Anton-Regular.ttf', em: 0.577},
+  rounded: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf', em: 0.568},
+  sans: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf', em: 0.568},
+  serif: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf', em: 0.568},
+  mono: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf', em: 0.568},
   // Poppins (Indian Type Foundry) covers Devanagari as well as Latin.
-  devanagari: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
+  devanagari: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf', em: 0.568},
 };
 
 export const isFancy = style => Boolean(style?.fancy && FANCY_LOOKS[style.fancy]);
@@ -58,8 +60,12 @@ export function fancyAssFile(cues, style, width = 1080, height = 1920) {
   const alignment = style.position === 'top' ? 8 : style.position === 'middle' ? 5 : 2;
   const marginV = style.position === 'middle' ? 0 : Math.round(height * (style.position === 'top' ? 0.1 : 0.17));
   const outline = Math.max(3, Math.round(size / 9));
-  const x = Math.round(width / 2);
-  const y = style.position === 'top' ? marginV : style.position === 'middle' ? Math.round(height / 2) : height - marginV;
+  const placed = assPlacement(style, width, height);
+  const x = placed ? placed.x : Math.round(width / 2);
+  const y = placed ? placed.y : style.position === 'top' ? marginV : style.position === 'middle' ? Math.round(height / 2) : height - marginV;
+  const an = placed ? 5 : alignment;
+  const at = placed ? placed.tag : '';
+  const margins = placed ? `${placed.margin},${placed.margin},0` : '0,0,0';
   const lines = [
     '[Script Info]', 'Title: Cutline animated captions', 'ScriptType: v4.00+', `PlayResX: ${width}`, `PlayResY: ${height}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
@@ -86,15 +92,15 @@ export function fancyAssFile(cues, style, width = 1080, height = 1920) {
           cursor = until;
         });
         const enter = `\\fad(120,100)\\t(0,160,\\fscx100\\fscy100)`;
-        lines.push(`Dialogue: 0,${span},Glow,,0,0,0,,{\\blur12\\fscx92\\fscy92${enter}}${glow}`);
-        lines.push(`Dialogue: 1,${span},Cutline,,0,0,0,,{\\blur1\\fscx92\\fscy92${enter}}${crisp}`);
+        lines.push(`Dialogue: 0,${span},Glow,,${margins},,{${at}\\blur12\\fscx92\\fscy92${enter}}${glow}`);
+        lines.push(`Dialogue: 1,${span},Cutline,,${margins},,{${at}\\blur1\\fscx92\\fscy92${enter}}${crisp}`);
         return;
       }
       const runs = page.map((word, i) => wordRun(word, page[i + 1], start, end, style, look)).join(' ');
       const enter = look === 'rise'
-        ? `\\an${alignment}\\move(${x},${y + Math.round(size * 0.9)},${x},${y},0,180)\\fad(140,90)`
-        : `\\fad(80,80)`;
-      lines.push(`Dialogue: 0,${span},Cutline,,0,0,0,,{${enter}}${runs}`);
+        ? `\\an${an}\\move(${x},${y + Math.round(size * 0.9)},${x},${y},0,180)\\fad(140,90)`
+        : `${at}\\fad(80,80)`;
+      lines.push(`Dialogue: 0,${span},Cutline,,${margins},,{${enter}}${runs}`);
     });
   }
   return lines.join('\n') + '\n';
