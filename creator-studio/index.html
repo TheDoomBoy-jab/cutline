@@ -10,16 +10,13 @@
   <link rel="modulepreload" href="runtime/index.js">
   <link rel="modulepreload" href="studio-interactions.js">
   <link rel="modulepreload" href="guided-run.js">
-  <link rel="modulepreload" href="creator-feedback.js">
   <script defer src="vendor/framer-motion-14.14.0/dom-mini.js"></script>
   <script type="module" src="studio-interactions.js"></script>
   <script type="module" src="guided-run.js"></script>
-  <script type="module" src="creator-feedback.js"></script>
   <title>Cutline — creator pre-flight</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="captions.css">
   <link rel="stylesheet" href="assistant.css">
-  <link rel="stylesheet" href="creator-feedback.css">
   <link rel="stylesheet" href="gallery.css">
   <link rel="stylesheet" href="poster.css">
   <link rel="stylesheet" href="verdict.css">
@@ -40,6 +37,7 @@
           <div id="nav-links">
             <a href="#page2">What's inside</a>
             <a href="./?guest#merge">Smart merge</a>
+            <a href="./creators.html">What creators said</a>
             <a href="#sign-in-card-wrap">Sign in</a>
           </div>
           <div id="btn-right">
@@ -149,7 +147,7 @@
   <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#merge">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#live-insights">Insights</a><a href="#pack">Export</a><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
+    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#merge">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#live-insights">Insights</a><a href="#pack">Export</a><a href="./creators.html">Creators</a><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
   </header>
   <main id="studio">
     <section class="poster" aria-labelledby="poster-title">
@@ -190,7 +188,6 @@
       </header>
       <div class="smart-merge"></div>
     </section>
-    <section id="creator-feedback" class="creator-feedback" data-creator-feedback hidden></section>
     <section id="account-reels" class="panel" aria-labelledby="account-reels-heading">
       <h2 id="account-reels-heading">Your Reels, together</h2>
       <p>Connect your Instagram Professional accounts to find their published Reels and see Insights.</p>
