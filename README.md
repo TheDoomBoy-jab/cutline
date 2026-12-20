@@ -11,7 +11,7 @@
 [![Try it live](https://img.shields.io/badge/▶_Try_it-no_sign--in-ffd23f?style=for-the-badge&logoColor=000&labelColor=2d4bff)](https://creator-studio-pi-three.vercel.app/#guest)
 [![Judge demo](https://img.shields.io/badge/Judge_demo-2_minutes-ff7eb6?style=for-the-badge&labelColor=000)](https://creator-studio-pi-three.vercel.app/judge-demo.html)
 [![Smart merge](https://img.shields.io/badge/Smart_merge-raw_clips_→_1_MP4-3fbf6f?style=for-the-badge&labelColor=000)](https://creator-studio-pi-three.vercel.app/merge.html)
-[![Demo video](https://img.shields.io/badge/Demo_video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/7L_5hzIjirI)
+[![Demo video](https://img.shields.io/badge/Demo_video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/XdYtnXty0Wk)
 
 [![Tests](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/tests.yml)
 [![CodeQL](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/TheDoomBoy-jab/cutline/actions/workflows/codeql.yml)
@@ -37,9 +37,9 @@
 
 <div align="center">
 
-[![Cutline demo video](docs/images/video-thumbnail-sticker.webp)](https://youtu.be/7L_5hzIjirI)
+[![Cutline demo video](docs/images/video-thumbnail-sticker.webp)](https://youtu.be/XdYtnXty0Wk)
 
-*Click the card to watch on YouTube.*
+*100 seconds. Click the card to watch on YouTube.*
 
 </div>
 
@@ -311,6 +311,6 @@ Measurements are heuristics, not retention predictions. Simulated viewers illust
 
 **Built for the [Open Agentic Web Challenge](https://cognizant-agenticweb.devpost.com/).**
 
-[Try Cutline](https://creator-studio-pi-three.vercel.app/#guest) · [Smart merge](https://creator-studio-pi-three.vercel.app/merge.html) · [Pattern Atlas](https://pattern-atlas-omega.vercel.app) · [Watch the demo](https://youtu.be/7L_5hzIjirI)
+[Try Cutline](https://creator-studio-pi-three.vercel.app/#guest) · [Smart merge](https://creator-studio-pi-three.vercel.app/merge.html) · [Pattern Atlas](https://pattern-atlas-omega.vercel.app) · [Watch the demo](https://youtu.be/XdYtnXty0Wk)
 
 </div>
