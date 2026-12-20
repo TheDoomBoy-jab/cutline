@@ -146,11 +146,13 @@ export async function hearChars(samples, {onProgress = () => {}, signal} = {}) {
  * and runs while Whisper is working instead of waiting for Whisper to finish first.
  * If the second model cannot run, words come back marked 'unchecked'.
  */
-export async function transcribeVerified(samples, {duration = samples.length / 16000, language = 'auto', onProgress = () => {}, signal, check = true} = {}) {
-  onProgress({stage: 'loading-model'});
-  const whisperPromise = transcribeWords(samples, {duration, language, onProgress, signal});
-  // Start loading/running OmniASR immediately in parallel so it overlaps Whisper.
-  const heardPromise = check
+export async function transcribeVerified(samples, {duration = samples.length / 16000, language = 'auto', cloudProvider = 'local', apiKey = '', onProgress = () => {}, signal, check = true} = {}) {
+  const useCloud = cloudProvider === 'groq' || cloudProvider === 'sarvam';
+  onProgress({stage: useCloud ? 'transcribing' : 'loading-model'});
+  const whisperPromise = transcribeWords(samples, {duration, language, cloudProvider, apiKey, onProgress, signal});
+  // When using fast cloud ASR, skip launching the heavy 313 MB local OmniASR worker.
+  const runCheck = check && !useCloud;
+  const heardPromise = runCheck
     ? hearChars(samples.slice(), {onProgress: () => {}, signal}).then(
         value => ({ok: true, value}),
         error => ({ok: false, error})
@@ -158,7 +160,7 @@ export async function transcribeVerified(samples, {duration = samples.length / 1
     : null;
 
   const first = await whisperPromise;
-  if (!check || !first.words.length) {
+  if (!runCheck || !first.words.length) {
     const words = first.words.map(w => ({...w, check: 'unchecked'}));
     return {...first, words, heardOnly: [], summary: checkSummary(words), checked: false};
   }

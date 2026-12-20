@@ -73,7 +73,7 @@ test('speech pipeline uses persistent workers, parallel second-listen, Hindi war
 
   assert.match(client, /createWorkerPool/);
   assert.match(client, /const whisperPromise = transcribeWords/);
-  assert.match(client, /const heardPromise = check/);
+  assert.match(client, /const heardPromise = runCheck/);
   assert.match(whisper, /if \(isHindiCode\(lang\)\) await loadHindi\(\)/);
   assert.match(omni, /let loadedPromise = null/);
   assert.match(merge, /encoder = await getDecoder\(\)/);
