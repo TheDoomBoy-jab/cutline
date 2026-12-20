@@ -56,6 +56,13 @@ export function setupEditor(state, video) {
       <p class="review-beats-label small muted">Story moments, tap one to jump to it</p>
       <div class="beat-snap-bar" aria-label="Story moments"></div>
       <div class="edit-actions"><button class="button watch-original" type="button">Play original</button><button class="button preview-edit" type="button">Play edited version</button><label class="speed-label">Speed <select class="speed"><option value="0.75">0.75×</option><option value="1" selected>Normal</option><option value="1.1">1.1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><strong class="edited-duration-badge" aria-live="polite"></strong></div>
+      <div class="music-restored-bar" role="status" hidden>
+        <span class="music-restored-text"></span>
+        <div class="music-restored-actions">
+          <button class="button music-restored-play" type="button" hidden>Play song</button>
+          <button class="button music-restored-remove" type="button">Remove</button>
+        </div>
+      </div>
     </section>
     <section class="review-step review-trim" aria-labelledby="review-step-trim">
       <div class="review-step-head"><span class="review-step-num" aria-hidden="true">2</span><div><h3 id="review-step-trim">Trim the slow parts</h3><p class="small">We found moments where nobody talks or nothing moves. Tick the ones you want gone. Some pauses are on purpose, so play each one first.</p></div></div>
@@ -297,7 +304,7 @@ export function setupEditor(state, video) {
     history.push(captureSnapshot(), label);
     updateHistoryButtons();
   }
-  function applyHistorySnapshot(snap) {
+  function applyHistorySnapshot(snap, {autoPlayMusic = true} = {}) {
     if (!snap) return;
     stop();
     if ($('.protect-captions')) $('.protect-captions').checked = snap.protectCaptions !== false;
@@ -317,7 +324,7 @@ export function setupEditor(state, video) {
     if ($('.music-volume')) { $('.music-volume').value = snap.musicVolume; if ($('.music-volume-out')) $('.music-volume-out').textContent = volumePercent(snap.musicVolume); }
     if (snap.musicFile) {
       musicOffset = Number.isFinite(snap.musicOffset) ? snap.musicOffset : 0;
-      setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true, musicOffset);
+      setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true, musicOffset, {autoPlay: autoPlayMusic});
     } else {
       dropMusic();
     }
@@ -1243,9 +1250,9 @@ export function setupEditor(state, video) {
       if (!saved && !legacy) return message('No saved edit for this clip yet.');
       const snapshot = saved?.snapshot || restoreLegacyDraft(legacy, captureSnapshot());
       recordHistory('Restore saved edit');
-      applyHistorySnapshot(snapshot);
+      applyHistorySnapshot(snapshot, {autoPlayMusic: false});
       message(snapshot.musicFile
-        ? `Saved edit restored (includes background track: ${snapshot.musicLabel || snapshot.musicFile.name}). Undo returns to your previous edit.`
+        ? `Saved edit restored. Background track "${snapshot.musicLabel || snapshot.musicFile.name}" is paused — click Play song or Remove.`
         : 'Saved edit restored. Undo returns to your previous edit.');
     } catch {message('Could not restore the saved edit.');}
   };
@@ -1690,6 +1697,30 @@ export function setupEditor(state, video) {
   let musicRevision = 0;
   let musicStartPending = false;
   let musicStartBlocked = false;
+  let musicHoldOff = false;
+  function updateMusicBadges() {
+    const label = musicLabel || musicFile?.name || '';
+    const bar = $('.music-restored-bar');
+    const barText = $('.music-restored-text');
+    const playBtn = $('.music-restored-play');
+    const badge = $('.music-summary-badge');
+    const active = $('.music-active');
+    if (!musicFile) {
+      if (bar) bar.hidden = true;
+      if (barText) barText.textContent = '';
+      if (playBtn) playBtn.hidden = true;
+      if (badge) { badge.textContent = ''; badge.hidden = true; }
+      if (active) active.textContent = 'No background track selected.';
+      return;
+    }
+    if (bar) bar.hidden = false;
+    if (barText) barText.textContent = musicHoldOff
+      ? `Saved song paused: ${label}`
+      : `Background music: ${label}`;
+    if (playBtn) playBtn.hidden = !musicHoldOff;
+    if (badge) { badge.textContent = musicHoldOff ? `Paused: ${label}` : label; badge.hidden = false; }
+    if (active) active.textContent = musicHoldOff ? `Active track (paused): ${label}` : `Active track: ${label}`;
+  }
   function editedReelDuration() {
     const segs = retainedSegments(state.duration, cuts);
     const total = segs.reduce((sum, s) => sum + (s.end - s.start), 0);
@@ -1815,7 +1846,7 @@ export function setupEditor(state, video) {
     if (force || Math.abs(musicAudio.currentTime-target)>0.3) {
       try {musicAudio.currentTime=target;} catch { /* Metadata is still loading. */ }
     }
-    if (video.paused || video.ended) musicAudio.pause();
+    if (video.paused || video.ended || musicHoldOff) musicAudio.pause();
     else if (musicAudio.paused && !musicStartPending && !musicStartBlocked) {
       const activeAudio = musicAudio;
       musicStartPending = true;
@@ -1827,7 +1858,7 @@ export function setupEditor(state, video) {
       }).finally(() => {if (activeAudio === musicAudio) musicStartPending = false;});
     }
   }
-  function setMusicFile(file, label, credit = '', skipHistory = false, initialOffset = 0) {
+  function setMusicFile(file, label, credit = '', skipHistory = false, initialOffset = 0, {autoPlay = true} = {}) {
     if (!file) return;
     if (!skipHistory) recordHistory(`Music: ${label || file.name}`);
     const rev = ++musicRevision;
@@ -1837,6 +1868,7 @@ export function setupEditor(state, video) {
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicStartPending = false;
     musicStartBlocked = false;
+    musicHoldOff = !autoPlay;
     musicFile = file;
     musicLabel = label || file.name;
     musicOffset = Number.isFinite(initialOffset) ? initialOffset : 0;
@@ -1855,14 +1887,13 @@ export function setupEditor(state, video) {
       syncMusicToVideo(true);
     });
     syncMusicState();
-    if ($('.music-active')) $('.music-active').textContent = `Active track: ${label || file.name}`;
-    if ($('.music-summary-badge')) { $('.music-summary-badge').textContent = label || file.name; $('.music-summary-badge').hidden = false; }
+    updateMusicBadges();
     if ($('.test-music')) $('.test-music').disabled = false;
     if ($('.clear-music')) $('.clear-music').disabled = false;
     renderMusicWindow();
     decodeMusicWaveform(file, rev);
     syncMusicToVideo(true);
-    message(`Added background track: ${label || file.name}. Choose the highlighted song section, then preview your Reel.`);
+    if (autoPlay) message(`Added background track: ${label || file.name}. Choose the highlighted song section, then preview your Reel.`);
   }
   function showMusicCredit(credit) {
     musicCredit = credit;
@@ -2258,6 +2289,8 @@ export function setupEditor(state, video) {
   $('.test-music')?.addEventListener('click', () => {
     if (!musicAudio || !real()) return;
     musicStartBlocked = false;
+    musicHoldOff = false;
+    updateMusicBadges();
     syncMusicState();
     if (!video.paused) stop();
     else preview('Previewing your Reel with music.',0);
@@ -2274,14 +2307,35 @@ export function setupEditor(state, video) {
     $('.voice-volume-out').textContent = volumePercent(event.currentTarget.value);
     syncMusicState();
   });
-  $('.clear-music')?.addEventListener('click', () => {
+  async function removeMusicAndUpdateDraft() {
     if (!musicFile) return;
+    const key = real() ? draftKey() : null;
     recordHistory('Remove music');
     dropMusic();
+    if (!key) { message('Background music removed.'); return; }
+    try {
+      const saved = await loadEditDraft(key);
+      if (saved?.snapshot?.musicFile && real() && draftKey() === key && !musicFile) {
+        await saveEditDraft(key, captureSnapshot());
+        message('Background music removed from this video and its saved edit.');
+        return;
+      }
+    } catch { /* Keep the in-session removal even if IndexedDB fails. */ }
     message('Background music removed.');
+  }
+  $('.clear-music')?.addEventListener('click', () => { void removeMusicAndUpdateDraft(); });
+  $('.music-restored-remove')?.addEventListener('click', () => { void removeMusicAndUpdateDraft(); });
+  $('.music-restored-play')?.addEventListener('click', () => {
+    if (!musicAudio || !real()) return;
+    musicHoldOff = false;
+    musicStartBlocked = false;
+    updateMusicBadges();
+    syncMusicState();
+    syncMusicToVideo(true);
+    message(`Background track enabled: ${musicLabel || musicFile?.name || 'song'}.`);
   });
   // Stops and forgets the background track. Each source video keeps its own
-  // music: a new clip starts silent, and its saved edit brings its track back.
+  // music: a new clip starts silent, and a restored edit keeps it paused until you choose Play song.
   function dropMusic() {
     musicRevision++;
     musicAudio?.pause();
@@ -2289,12 +2343,12 @@ export function setupEditor(state, video) {
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicStartPending = false;
     musicStartBlocked = false;
+    musicHoldOff = false;
     musicFile = null; musicAudio = null; musicUrl = null; musicLabel = ''; musicOffset = 0; musicDuration = 0; musicBars = [];
     if ($('.music-window-panel')) $('.music-window-panel').hidden = true;
     showMusicCredit('');
     if ($('.music-file')) $('.music-file').value = '';
-    if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
-    if ($('.music-summary-badge')) { $('.music-summary-badge').textContent = ''; $('.music-summary-badge').hidden = true; }
+    updateMusicBadges();
     if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Preview Reel with music'; }
     if ($('.clear-music')) $('.clear-music').disabled = true;
     syncMusicState();
@@ -2304,7 +2358,7 @@ export function setupEditor(state, video) {
     musicStartBlocked = false;
     syncMusicState();
     syncMusicToVideo(true);
-    if ($('.test-music') && musicAudio) $('.test-music').textContent = 'Stop preview';
+    if ($('.test-music') && musicAudio && !musicHoldOff) $('.test-music').textContent = 'Stop preview';
   });
   video.addEventListener('pause', () => { musicAudio?.pause(); updatePlayerBar(); if ($('.test-music')) $('.test-music').textContent = 'Preview Reel with music'; });
   video.addEventListener('ended', () => { musicAudio?.pause(); updatePlayerBar(); });
