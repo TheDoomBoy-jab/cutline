@@ -106,3 +106,116 @@ html[data-theme="dark"] #studio .editor .cut-warn { color: #ff9cc5; }
 html[data-theme="dark"] #studio .editor .beat-chip:hover { background: var(--k-yellow, #ffd23f) !important; color: #000; }
 html[data-theme="dark"] #studio .editor :is(.review-legend .dot, .risk-heatmap) { border-color: #4a4560; }
 html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }
+
+/* ---------- Background music finder & active badge ---------- */
+#studio .editor .music-summary-badge {
+  display: inline-block; vertical-align: middle; margin-left: .45rem;
+  max-width: min(52vw, 24rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: .15rem .55rem; border: 2px solid #000; border-radius: 999px;
+  background: var(--k-yellow, #ffd23f); color: #000; font: 700 .76rem/1.3 var(--k-body, sans-serif);
+}
+#studio .editor .music-summary-badge[hidden] { display: none !important; }
+
+#studio .editor .lucida-reference {
+  margin: .6rem 0 1rem; padding: 1.15rem 1.25rem;
+  border: 2.5px solid #000; border-radius: 16px;
+  background: linear-gradient(135deg, #fff1b8 0%, #ffcf96 58%, #ffa789 100%);
+  box-shadow: 4px 4px 0 #000; color: #1d150b;
+  display: grid; gap: 1rem;
+}
+#studio .editor .music-finder-head h3 { margin: 0 0 .25rem; font-size: 1.2rem; line-height: 1.2; }
+#studio .editor .music-finder-sub { margin: 0; max-width: 66ch; opacity: .88; }
+#studio .editor .music-finder-section {
+  display: grid; gap: .6rem; padding-top: .85rem;
+  border-top: 1.5px dashed rgba(0, 0, 0, .2);
+}
+#studio .editor .music-field {
+  display: grid; gap: .32rem; margin: 0 !important; min-width: 0;
+  font-weight: 700; font-size: .88rem; line-height: 1.2;
+}
+#studio .editor .music-field > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#studio .editor .music-field :is(input, select) {
+  width: 100% !important; min-width: 0 !important; margin: 0 !important;
+  min-height: 42px; padding: .5rem .75rem !important;
+}
+#studio .editor .music-mood-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: .7rem; align-items: end;
+}
+#studio .editor .music-mood-row .button { min-height: 42px; margin: 0; white-space: nowrap; }
+#studio .editor .music-finder-hint { margin: 0; max-width: 68ch; opacity: .82; }
+#studio .editor .music-search-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.8fr) minmax(150px, 1fr) minmax(175px, 1.1fr) auto;
+  gap: .7rem; align-items: end;
+}
+#studio .editor .music-search-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#studio .editor .music-search-actions .button { min-height: 42px; margin: 0; white-space: nowrap; }
+#studio .editor .lucida-status { margin: 0; font-weight: 600; min-height: 1.2em; }
+#studio .editor .lucida-results { display: grid; gap: .5rem; margin: 0; }
+#studio .editor .lucida-results:empty, #studio .editor .music-recommendations:empty { display: none; }
+#studio .editor .music-recommendations { display: grid; gap: .5rem; }
+#studio .editor .music-recommendations > p { margin: 0; font-size: .88rem; }
+#studio .editor .lucida-track {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem .9rem;
+  padding: .65rem .8rem; background: rgba(255, 255, 255, .86);
+  border: 2px solid #000; border-radius: 12px; color: #1d150b;
+}
+#studio .editor .lucida-track :is(span, p) { flex: 1 1 200px; min-width: 0; margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+#studio .editor .lucida-track .button { flex: none; margin: 0; padding: .45rem .85rem !important; font-size: .88rem; }
+#studio .editor .music-rights-row {
+  display: flex !important; align-items: center; gap: .55rem; margin: .15rem 0 0 !important;
+  font-weight: 650; cursor: pointer; max-width: fit-content;
+}
+#studio .editor .music-rights-row input[type=checkbox] {
+  flex: none; width: 20px !important; height: 20px !important; margin: 0 !important; cursor: pointer;
+}
+#studio .editor .studio-beds-wrap {
+  margin-top: 0; padding-top: .85rem; border-top: 1.5px dashed rgba(0, 0, 0, .2);
+  display: grid; gap: .55rem;
+}
+#studio .editor .music-beds-label { font-weight: 700; opacity: .82; }
+#studio .editor .studio-beds { display: flex; flex-wrap: wrap; gap: .55rem; margin: 0; }
+#studio .editor .studio-beds .button { margin: 0; padding: .45rem .85rem !important; font-size: .88rem; }
+#studio .editor .spotify-lookup-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; align-items: end; margin-top: .4rem;
+}
+#studio .editor .spotify-lookup-row .button { min-height: 42px; margin: 0; }
+#studio .editor .music-active {
+  display: inline-flex; align-items: center; gap: .4rem; margin: .4rem 0;
+  padding: .35rem .7rem; border: 2px solid #000; border-radius: 999px;
+  background: var(--k-paper, #fffdf4); color: #000; font-weight: 700;
+}
+
+@media (max-width: 960px) {
+  #studio .editor .music-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #studio .editor .music-field-query { grid-column: 1 / -1; }
+  #studio .editor .music-search-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  #studio .editor .lucida-reference { padding: .95rem; }
+  #studio .editor .music-mood-row,
+  #studio .editor .music-search-grid,
+  #studio .editor .spotify-lookup-row { grid-template-columns: minmax(0, 1fr); }
+  #studio .editor .music-mood-row .button,
+  #studio .editor .music-search-actions .button,
+  #studio .editor .spotify-lookup-row .button { width: 100%; }
+}
+
+html[data-theme="dark"] #studio .editor .lucida-reference {
+  background: linear-gradient(135deg, #2e2942 0%, #3a2b3f 100%);
+  border-color: #4a4560; color: var(--n-ink, #f6f1e3); box-shadow: 4px 4px 0 #000;
+}
+html[data-theme="dark"] #studio .editor :is(.music-finder-section, .studio-beds-wrap) {
+  border-top-color: rgba(246, 241, 227, .2);
+}
+html[data-theme="dark"] #studio .editor .lucida-reference :is(.small, .music-finder-sub, .music-finder-hint, .music-beds-label, .lucida-status) {
+  color: var(--n-muted, #c9c2d6) !important;
+}
+html[data-theme="dark"] #studio .editor .lucida-track {
+  background: var(--n-card-2, #1d1b28); border-color: #4a4560; color: var(--n-ink, #f6f1e3);
+}
+html[data-theme="dark"] #studio .editor .music-summary-badge { color: #000; border-color: #000; }
+html[data-theme="dark"] #studio .editor .music-active {
+  background: var(--n-card-2, #1d1b28); border-color: #4a4560; color: var(--n-ink, #f6f1e3) !important;
+}
