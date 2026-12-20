@@ -5,15 +5,22 @@ import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, joinArg
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo, parseProbeLog} from './merge-sources.js';
 import {analyzeLevels} from './analyzer.js';
 import {isFallbackContainer} from './merge-convert.js';
+import {packClipsIntoBatches, unpackBatchWords} from './clip-batch.js';
+import {isHindiCode} from './speech-language.js';
+
+const LANG_KEY = 'cutline.merge.language';
 
 let worker = null;
-let warmed = false;
+const warmedLangs = new Set();
 const pending = new Map();
 function ensureWorker() {
   if (!worker) {
     worker = new Worker(new URL('./word-transcribe-worker.js', import.meta.url), {type: 'module'});
     worker.onmessage = ({data}) => {
-      if (data.warmed !== undefined) { warmed = Boolean(data.warmed); return; }
+      if (data.warmed !== undefined) {
+        if (data.warmed) warmedLangs.add(isHindiCode(data.language) ? 'hi' : 'base');
+        return;
+      }
       const job = pending.get(data.id);
       if (!job) return;
       if (data.progress) return job.onProgress(data.progress);
@@ -23,10 +30,11 @@ function ensureWorker() {
   }
   return worker;
 }
-// Start downloading the speech model while the first clip is still decoding.
-function warmWorker() {
-  if (warmed) return;
-  try { ensureWorker().postMessage({id: 'warmup', action: 'warmup'}); } catch {}
+// Start downloading the right speech model while the first clip is still decoding.
+function warmWorker(language = 'auto') {
+  const bucket = isHindiCode(language) ? 'hi' : 'base';
+  if (warmedLangs.has(bucket)) return;
+  try { ensureWorker().postMessage({id: 'warmup-' + bucket, action: 'warmup', language}); } catch {}
 }
 function transcribe(id, samples, duration, onProgress, language = 'auto') {
   ensureWorker();
@@ -202,6 +210,14 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
 
   $('pick-folder').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
   $('pick-files').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+  try {
+    const savedLang = localStorage.getItem(LANG_KEY);
+    if (savedLang && [...$('language').options].some(o => o.value === savedLang)) $('language').value = savedLang;
+  } catch {}
+  $('language').addEventListener('change', () => {
+    try { localStorage.setItem(LANG_KEY, $('language').value); } catch {}
+    if ($('language').value !== 'auto') warmWorker($('language').value);
+  });
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -342,34 +358,25 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     if (busy) return;
     busy = true; renderClips();
     try {
-      warmWorker();
       const choice = $('language').value;
+      try { localStorage.setItem(LANG_KEY, choice); } catch {}
       // A clip transcribed in another language than the one chosen now is heard again.
       for (const c of clips) if (c.status === 'done' && choice !== 'auto' && c.hasAudio && c.language !== choice) c.status = 'ready';
       // Once Hindi is heard in one clip, the rest are read as Hindi too: a short
       // clip ("एक बार और") is too little audio to guess its language alone.
       let heardLanguage = choice !== 'auto' ? choice : (clips.some(c => c.language === 'hi') ? 'hi' : 'auto');
+      warmWorker(heardLanguage);
       const todo = clips.filter(c => c.status !== 'done');
-      // Read the browser-side metadata and audio of the next clip while
-      // Whisper transcribes the current one.
-      const prepared = new Map();
-      const prepare = clip => {
-        if (!clip || prepared.has(clip.id)) return;
-        prepared.set(clip.id, (async () => {
-          let meta = null, samples = null;
-          try { meta = await metadata(clip); } catch { meta = null; }
-          if (meta) { try { samples = await audio16k(clip.file); } catch { samples = null; } }
-          return {meta, samples};
-        })());
-      };
-      prepare(todo[0]);
+      const audible = [];
       for (const [idx, clip] of todo.entries()) {
         const i = clips.indexOf(clip);
         const step = text => { clip.note = text; renderClips(); say('analyze-status', `Clip ${i + 1} of ${clips.length}: ${text}`); };
         try {
           clip.error = null;
           step('reading video and audio');
-          let {meta, samples} = await prepared.get(clip.id);
+          let meta = null, samples = null;
+          try { meta = await metadata(clip); } catch { meta = null; }
+          if (meta) { try { samples = await audio16k(clip.file); } catch { samples = null; } }
           if (meta) Object.assign(clip, meta);
           // FFmpeg reads what the browser can't: the picture (HEVC, ProRes) or,
           // for phone containers, the audio. A plain MP4 with no sound is just silent.
@@ -384,20 +391,14 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             }
             samples = decoded.samples;
           }
-          prepare(todo[idx + 1]);
           clip.hasAudio = Boolean(samples?.length);
           if (clip.converted) clip.duration = Math.max(clip.duration, samples ? samples.length / 16000 : 0);
           if (clip.hasAudio) {
             const levels = analyzeLevels(samples, 16000);
             clip.envelope = {rate: 20, values: levels.levels.map(l => l.rms)};
             clip.silent = levels.silent;
-            step('listening (first run downloads a ~80 MB speech model)');
-            const result = await transcribe(clip.id, samples, clip.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
-            clip.words = result.words;
-            clip.language = result.language || '';
-            if (result.language === 'hi') heardLanguage = 'hi';
-            clip.status = 'done';
-            clip.note = `${fmt(clip.duration)} · ${result.words.length} words${clip.language === 'hi' ? ' · Hindi' : ''}${clip.converted ? ' · converted for preview' : ''}`;
+            audible.push({clip, samples, index: i});
+            clip.note = `${fmt(clip.duration)} · ready to transcribe`;
           } else {
             clip.words = [];
             clip.status = 'done';
@@ -406,11 +407,64 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
         } catch (error) {
           clip.error = error.message;
           clip.status = 'failed';
-          prepare(todo[idx + 1]);
+        }
+        renderClips();
+        void idx;
+      }
+
+      const finishClip = (item, words, language) => {
+        item.clip.words = words;
+        item.clip.language = language || '';
+        if (item.clip.language === 'hi') heardLanguage = 'hi';
+        item.clip.status = 'done';
+        item.clip.note = `${fmt(item.clip.duration)} · ${words.length} words${item.clip.language === 'hi' ? ' · Hindi' : ''}${item.clip.converted ? ' · converted for preview' : ''}`;
+      };
+
+      // When language is 'auto' and multiple clips exist, run the first clip solo
+      // so the detected language (e.g. Hindi) propagates before batching the rest.
+      let queue = audible;
+      if (heardLanguage === 'auto' && queue.length > 1) {
+        const first = queue[0];
+        queue = queue.slice(1);
+        const step = text => { first.clip.note = text; renderClips(); say('analyze-status', `Clip ${first.index + 1} of ${clips.length}: ${text}`); };
+        try {
+          step('listening (first run downloads the speech model)');
+          const result = await transcribe(first.clip.id, first.samples, first.clip.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
+          finishClip(first, result.words, result.language);
+        } catch (error) {
+          first.clip.error = error.message;
+          first.clip.status = 'failed';
         }
         renderClips();
       }
-      releaseDecoder();
+
+      // Pack short clips into <=29 s Whisper windows separated by silence so
+      // multiple short UGC takes share one encoder pass.
+      const batches = packClipsIntoBatches(queue.map(q => ({id: q.clip.id, samples: q.samples, duration: q.clip.duration})));
+      for (const [bIdx, batch] of batches.entries()) {
+        const members = batch.entries.map(e => queue.find(q => q.clip.id === e.id)).filter(Boolean);
+        const label = members.length === 1
+          ? `Clip ${members[0].index + 1} of ${clips.length}`
+          : `Batch ${bIdx + 1}/${batches.length} (${members.length} clips)`;
+        const step = text => {
+          for (const m of members) m.clip.note = text;
+          renderClips();
+          say('analyze-status', `${label}: ${text}`);
+        };
+        try {
+          step(members.length === 1 ? 'listening (first run downloads the speech model)' : `listening to ${members.length} clips together`);
+          const result = await transcribe(`batch-${bIdx}-${members.map(m => m.clip.id).join('_')}`, batch.samples, batch.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
+          const mapped = unpackBatchWords(result.words, batch);
+          for (const m of members) finishClip(m, mapped.get(m.clip.id) || [], result.language);
+        } catch (error) {
+          for (const m of members) {
+            m.clip.error = error.message;
+            m.clip.status = 'failed';
+          }
+        }
+        renderClips();
+      }
+      // Keep the shared FFmpeg instance warm so exporting reuses it without reloading WASM.
       const ready = clips.filter(c => c.status === 'done');
       if (!ready.length) throw Error('No clip could be analysed.');
       overrides = new Map();
@@ -567,18 +621,19 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
 
   async function renderMerged(label) {
     let encoder = null;
+    const parts = [];
+    const onProgress = ({progress}) => say('export-status', `${label}: clip ${current + 1} of ${usedCount}… ${Math.max(0, Math.min(99, Math.round(progress * 100)))}%`);
+    let current = 0;
+    let usedCount = 0;
     try {
       say('export-status', 'Loading the video encoder on this device…');
-      const {FFmpeg} = await import('./vendor/ffmpeg/index.js');
-      encoder = new FFmpeg();
-      await encoder.load({coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
-        wasmURL: new URL('./vendor/core/ffmpeg-core.wasm', import.meta.url).href});
+      // Reuse the shared FFmpeg.wasm instance so decoding + export compile WASM once.
+      encoder = await getDecoder();
       const used = plan.clips.map(c => ({plan: c, clip: clips.find(x => x.id === c.id), keep: finalKeep(c)})).filter(x => x.keep.length);
       if (!used.length) throw Error('Every part is cut. Keep at least one line.');
+      usedCount = used.length;
       const {width, height} = outputSize(used.map(x => x.clip));
-      const parts = [];
-      let current = 0;
-      encoder.on('progress', ({progress}) => say('export-status', `${label}: clip ${current + 1} of ${used.length}… ${Math.max(0, Math.min(99, Math.round(progress * 100)))}%`));
+      encoder.on('progress', onProgress);
       for (const [i, item] of used.entries()) {
         current = i;
         const ext = (item.clip.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
@@ -596,7 +651,12 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       if (code !== 0) throw Error('Could not join the parts.');
       return new File([await encoder.readFile('merged.mp4')], 'cutline-merged.mp4', {type: 'video/mp4'});
     } finally {
-      encoder?.terminate();
+      if (encoder) {
+        encoder.off?.('progress', onProgress);
+        for (const f of [...parts, 'parts.txt', 'merged.mp4']) {
+          try { await encoder.deleteFile(f); } catch {}
+        }
+      }
     }
   }
 

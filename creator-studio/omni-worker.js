@@ -24,28 +24,62 @@ async function languageHints(cues) {
   return [...new Set(runs.filter(s => s.trim().length >= 24).map(s => eld.detect(s)).filter(result => result.isReliable()).map(result => names.of(result.language)))];
 }
 
-self.onmessage = async ({data:{samples}}) => {
-  let session;
-  try {
-    if (!hasCaptionAudio(samples)) { self.postMessage({cues:[],chars:[],languages:[]}); return; }
+// Keep the ONNX Runtime session and vocabulary warm in memory so repeated
+// caption runs skip re-parsing and recompiling the 328 MB model.
+let loadedPromise = null;
+async function loadOmni() {
+  if (loadedPromise) return loadedPromise;
+  loadedPromise = (async () => {
     const ort = await import(runtime + 'ort.wasm.min.mjs');
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = runtime;
-    const [weights, vocabulary] = await Promise.all([modelFile('model.int8.onnx'),modelFile('tokens.txt')]);
+    const [weights, vocabulary] = await Promise.all([modelFile('model.int8.onnx'), modelFile('tokens.txt')]);
     const tokens = [];
     for (const line of (await vocabulary.text()).trimEnd().split(/\r?\n/)) {
       const split = line.lastIndexOf(' ');
       tokens[Number(line.slice(split + 1))] = line.slice(0, split);
     }
-    session = await ort.InferenceSession.create(await weights.arrayBuffer(), {executionProviders:['wasm']});
-    const chars = await recognizeChars(samples, async window => {
-      const x = new ort.Tensor('float32', window, [1, window.length]);
-      try { return (await session.run({x})).logits; } finally { x.dispose(); }
-    }, tokens, hasCaptionAudio, (seconds, lines) => self.postMessage({type:'partial',seconds,lines}));
-    const cues = captionLines(chars, samples.length / 16000);
-    const languages = await languageHints(cues).catch(() => []);
-    self.postMessage({cues,chars,languages});
-  } catch (err) {
-    self.postMessage({error:'Meta captions could not finish on this device. Try the smaller caption engine.', detail:String(err)});
-  } finally { await session?.release(); }
+    const session = await ort.InferenceSession.create(await weights.arrayBuffer(), {executionProviders: ['wasm']});
+    return {ort, session, tokens};
+  })().catch(error => { loadedPromise = null; throw error; });
+  return loadedPromise;
+}
+
+// Serialize ONNX session runs within the persistent worker.
+let runQueue = Promise.resolve();
+function enqueue(task) {
+  const next = runQueue.then(task, task);
+  runQueue = next.catch(() => {});
+  return next;
+}
+
+self.onmessage = async ({data}) => {
+  const {id, action, samples} = data || {};
+  if (action === 'warmup') {
+    try {
+      await loadOmni();
+      self.postMessage({id, warmed: true});
+    } catch {
+      self.postMessage({id, warmed: false});
+    }
+    return;
+  }
+  enqueue(async () => {
+    try {
+      if (!hasCaptionAudio(samples)) {
+        self.postMessage({id, cues: [], chars: [], languages: []});
+        return;
+      }
+      const {ort, session, tokens} = await loadOmni();
+      const chars = await recognizeChars(samples, async window => {
+        const x = new ort.Tensor('float32', window, [1, window.length]);
+        try { return (await session.run({x})).logits; } finally { x.dispose(); }
+      }, tokens, hasCaptionAudio, (seconds, lines) => self.postMessage({id, type: 'partial', seconds, lines}));
+      const cues = captionLines(chars, samples.length / 16000);
+      const languages = await languageHints(cues).catch(() => []);
+      self.postMessage({id, cues, chars, languages});
+    } catch (err) {
+      self.postMessage({id, error: 'Meta captions could not finish on this device. Try the smaller caption engine.', detail: String(err)});
+    }
+  });
 };

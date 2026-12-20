@@ -121,10 +121,13 @@ function spread(chunks) {
 self.onmessage = async ({data}) => {
   if (data?.action === 'warmup') {
     try {
-      await load();
-      self.postMessage({id: data.id, warmed: true});
+      const lang = String(data.language || 'auto').toLowerCase();
+      // Skip downloading/compiling whisper-base when Hindi is already chosen.
+      if (isHindiCode(lang)) await loadHindi();
+      else await load();
+      self.postMessage({id: data.id, warmed: true, language: lang});
     } catch {
-      self.postMessage({id: data.id, warmed: false});
+      self.postMessage({id: data.id, warmed: false, language: String(data.language || 'auto').toLowerCase()});
     }
     return;
   }

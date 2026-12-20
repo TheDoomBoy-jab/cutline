@@ -1,5 +1,6 @@
 // Browser entry points for the shared transcript (captions + smart merge).
-// Audio never leaves the device: both speech models run in workers.
+// Audio never leaves the device: both speech models run in persistent workers
+// so compiled WASM/WebGPU sessions stay warm across runs.
 import {rematchWords, wordsFromCues, checkSummary} from './transcript.js';
 
 // Decode any video/audio file to 16 kHz mono samples.
@@ -18,24 +19,86 @@ export async function decodeToMono16k(file) {
   }
 }
 
-function runWorker(url, message, {onMessage, signal} = {}) {
-  const worker = new Worker(url, {type: 'module'});
-  return new Promise((resolve, reject) => {
-    const stop = () => { worker.terminate(); reject(Error('Stopped.')); };
-    if (signal?.aborted) return stop();
-    signal?.addEventListener('abort', stop, {once: true});
-    worker.onerror = () => { worker.terminate(); reject(Error('The speech model could not start on this device.')); };
+function createWorkerPool(url) {
+  let worker = null;
+  const pending = new Map();
+
+  function failAll(error) {
+    for (const job of pending.values()) {
+      job.cleanup();
+      job.reject(error);
+    }
+    pending.clear();
+  }
+
+  function reset(error) {
+    if (worker) {
+      try { worker.terminate(); } catch {}
+      worker = null;
+    }
+    if (error) failAll(error);
+  }
+
+  function ensure() {
+    if (worker) return worker;
+    worker = new Worker(url, {type: 'module'});
+    worker.onerror = () => reset(Error('The speech model could not start on this device.'));
     worker.onmessage = ({data}) => {
-      if (onMessage?.(data) === 'continue') return;
-      worker.terminate();
-      signal?.removeEventListener('abort', stop);
-      data?.error ? reject(Error(data.error)) : resolve(data);
+      const id = data?.id;
+      const job = pending.get(id);
+      if (!job) return;
+      if (job.onMessage?.(data) === 'continue') return;
+      pending.delete(id);
+      job.cleanup();
+      data?.error ? job.reject(Error(data.error)) : job.resolve(data);
     };
-    worker.postMessage(message);
-  });
+    return worker;
+  }
+
+  function call(message, {onMessage, signal} = {}) {
+    const id = message.id;
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(Error('Stopped.'));
+        return;
+      }
+      const onAbort = () => {
+        pending.delete(id);
+        // Terminate so in-flight inference stops immediately; next run creates a fresh worker.
+        reset(Error('Stopped.'));
+        reject(Error('Stopped.'));
+      };
+      const cleanup = () => signal?.removeEventListener('abort', onAbort);
+      signal?.addEventListener('abort', onAbort, {once: true});
+      pending.set(id, {resolve, reject, onMessage, cleanup});
+      try {
+        ensure().postMessage(message);
+      } catch (error) {
+        pending.delete(id);
+        cleanup();
+        reject(error);
+      }
+    });
+  }
+
+  function warmup(id, extra = {}) {
+    try { ensure().postMessage({id, action: 'warmup', ...extra}); } catch {}
+  }
+
+  return {call, warmup};
 }
 
 let nextId = 1;
+const whisperPool = createWorkerPool(new URL('./word-transcribe-worker.js', import.meta.url));
+const omniPool = createWorkerPool(new URL('./omni-worker.js', import.meta.url));
+
+/**
+ * Optionally pre-warm the speech workers before the user clicks Generate.
+ */
+export function warmCaptionWorkers({language = 'auto', check = true} = {}) {
+  whisperPool.warmup(nextId++, {language});
+  if (check) omniPool.warmup(nextId++);
+}
 
 /**
  * Word-level transcript.
@@ -49,11 +112,10 @@ export async function transcribeWords(samples, {engine = 'whisper', language = '
     return {words: wordsFromCues(heard.cues).map(w => ({...w})), chars: heard.chars, language: heard.languages.join(', '), provider: 'meta-omnilingual-ctc'};
   }
   const id = nextId++;
-  const data = await runWorker(new URL('./word-transcribe-worker.js', import.meta.url), {id, samples: samples.slice(), duration, language}, {
+  const data = await whisperPool.call({id, samples: samples.slice(), duration, language}, {
     signal,
-    onMessage: data => {
-      if (data?.id !== id) return 'continue';
-      if (data.progress) { onProgress({stage: data.progress}); return 'continue'; }
+    onMessage: msg => {
+      if (msg.progress) { onProgress({stage: msg.progress}); return 'continue'; }
       return 'done';
     },
   });
@@ -62,10 +124,11 @@ export async function transcribeWords(samples, {engine = 'whisper', language = '
 
 // Second listen with Meta's acoustic-only model: character timings, no language model.
 export async function hearChars(samples, {onProgress = () => {}, signal} = {}) {
-  const data = await runWorker(new URL('./omni-worker.js', import.meta.url), {samples}, {
+  const id = nextId++;
+  const data = await omniPool.call({id, samples}, {
     signal,
-    onMessage: data => {
-      if (data?.type === 'partial') { onProgress({stage: 'listening', seconds: data.seconds}); return 'continue'; }
+    onMessage: msg => {
+      if (msg?.type === 'partial') { onProgress({stage: 'listening', seconds: msg.seconds}); return 'continue'; }
       return 'done';
     },
   });
@@ -74,23 +137,34 @@ export async function hearChars(samples, {onProgress = () => {}, signal} = {}) {
 
 /**
  * Verified transcript: Whisper words re-matched against what the acoustic model heard.
+ * Runs Whisper and the OmniASR second listen in parallel so the second model loads
+ * and runs while Whisper is working instead of waiting for Whisper to finish first.
  * If the second model cannot run, words come back marked 'unchecked'.
  */
 export async function transcribeVerified(samples, {duration = samples.length / 16000, language = 'auto', onProgress = () => {}, signal, check = true} = {}) {
   onProgress({stage: 'loading-model'});
-  const first = await transcribeWords(samples, {duration, language, onProgress, signal});
+  const whisperPromise = transcribeWords(samples, {duration, language, onProgress, signal});
+  // Start loading/running OmniASR immediately in parallel so it overlaps Whisper.
+  const heardPromise = check
+    ? hearChars(samples.slice(), {onProgress: () => {}, signal}).then(
+        value => ({ok: true, value}),
+        error => ({ok: false, error})
+      )
+    : null;
+
+  const first = await whisperPromise;
   if (!check || !first.words.length) {
     const words = first.words.map(w => ({...w, check: 'unchecked'}));
     return {...first, words, heardOnly: [], summary: checkSummary(words), checked: false};
   }
-  try {
-    onProgress({stage: 'second-listen'});
-    const heard = await hearChars(samples.slice(), {onProgress, signal});
-    const result = rematchWords(first.words, heard.chars);
-    return {...first, ...result, language: first.language || heard.languages.join(', '), heardLanguages: heard.languages, checked: true};
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  onProgress({stage: 'second-listen'});
+  const heardOutcome = await heardPromise;
+  if (!heardOutcome.ok) {
+    if (signal?.aborted) throw heardOutcome.error;
     const words = first.words.map(w => ({...w, check: 'unchecked'}));
-    return {...first, words, heardOnly: [], summary: checkSummary(words), checked: false, checkError: error.message};
+    return {...first, words, heardOnly: [], summary: checkSummary(words), checked: false, checkError: heardOutcome.error.message};
   }
+  const heard = heardOutcome.value;
+  const result = rematchWords(first.words, heard.chars);
+  return {...first, ...result, language: first.language || heard.languages.join(', '), heardLanguages: heard.languages, checked: true};
 }
