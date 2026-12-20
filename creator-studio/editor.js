@@ -47,7 +47,7 @@ export function setupEditor(state, video) {
   const root = document.createElement('section');
   root.className = 'editor panel';
   root.innerHTML = `<h2>Review your cuts</h2>
-    <p class="review-intro">Three quick steps: watch it, trim the slow parts, then download. Everything else is optional.</p>
+    <p class="review-intro">Watch it, trim the slow parts, then download. Steps 3 and 4 are optional extras.</p>
     <section class="review-step risk-heatmap-wrap" aria-labelledby="review-step-watch">
       <div class="review-step-head"><span class="review-step-num" aria-hidden="true">1</span><div><h3 id="review-step-watch">Watch your video</h3><p class="small">This bar is your whole video. Tap anywhere on it to jump there.</p></div></div>
       <ul class="review-legend small" aria-label="What the colours mean"><li><i class="dot dot-green"></i>Something is happening</li><li><i class="dot dot-amber"></i>Same shot for a while</li><li><i class="dot dot-red"></i>No sound</li></ul>
