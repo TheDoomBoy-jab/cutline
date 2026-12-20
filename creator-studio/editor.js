@@ -275,14 +275,7 @@ export function setupEditor(state, video) {
       musicOffset = Number.isFinite(snap.musicOffset) ? snap.musicOffset : 0;
       setMusicFile(snap.musicFile, snap.musicLabel, snap.musicCredit, true, musicOffset);
     } else {
-      musicAudio?.pause();
-      if (musicUrl) URL.revokeObjectURL(musicUrl);
-      musicFile = null; musicUrl = null; musicAudio = null; musicLabel = ''; musicOffset = 0; musicDuration = 0; musicBars = [];
-      if ($('.music-window-panel')) $('.music-window-panel').hidden = true;
-      showMusicCredit('');
-        if ($('.music-active')) $('.music-active').textContent = 'No background track selected.';
-      if ($('.test-music')) $('.test-music').disabled = true;
-      if ($('.clear-music')) $('.clear-music').disabled = true;
+      dropMusic();
     }
     renderCaptions();
     previewOverlay();
@@ -1449,7 +1442,7 @@ export function setupEditor(state, video) {
   });
   function refresh() {
     versionLibrary.refresh();
-    if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; cues=[]; $('.post-copy').value=''; renderCaptions(); }
+    if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; dropMusic(); cues=[]; $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}
@@ -2151,6 +2144,13 @@ export function setupEditor(state, video) {
   $('.clear-music')?.addEventListener('click', () => {
     if (!musicFile) return;
     recordHistory('Remove music');
+    dropMusic();
+    message('Background music removed.');
+  });
+  // Stops and forgets the background track. Each source video keeps its own
+  // music: a new clip starts silent, and its saved edit brings its track back.
+  function dropMusic() {
+    musicRevision++;
     musicAudio?.pause();
     previewVolume.remove(musicAudio);
     if (musicUrl) URL.revokeObjectURL(musicUrl);
@@ -2164,8 +2164,7 @@ export function setupEditor(state, video) {
     if ($('.test-music')) { $('.test-music').disabled = true; $('.test-music').textContent = 'Preview Reel with music'; }
     if ($('.clear-music')) $('.clear-music').disabled = true;
     syncMusicState();
-    message('Background music removed.');
-  });
+  }
   video.addEventListener('play', () => {
     updatePlayerBar();
     musicStartBlocked = false;
