@@ -60,7 +60,8 @@ function el(tag, className, text) {
 export function renderFeedback(mount, model) {
   if (!model.themes.length) { mount.hidden = true; return; }
   mount.textContent = '';
-  const heading = el('h2', 'creator-feedback-title', model.title);
+  // On its own page the section title is the page's h1.
+  const heading = el(mount.dataset.headingLevel === '1' ? 'h1' : 'h2', 'creator-feedback-title', model.title);
   heading.id = `${mount.id || 'creator-feedback'}-heading`;
   mount.setAttribute('aria-labelledby', heading.id);
   const head = el('div', 'creator-feedback-head');
@@ -113,6 +114,20 @@ export function renderFeedback(mount, model) {
   mount.hidden = false;
 }
 
+// Viewer counts come from the simulator's own control. The stand-alone
+// creators page has no simulator, so it reads the control from the studio page.
+async function simulatorPopulations() {
+  const read = (doc) => [...doc.querySelectorAll('#sim-count option')].map((o) => o.value);
+  const here = read(document);
+  if (here.length) return here;
+  try {
+    const res = await fetch(new URL('./index.html', import.meta.url), { cache: 'no-cache' });
+    return res.ok ? read(new DOMParser().parseFromString(await res.text(), 'text/html')) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function mountCreatorFeedback(root = document) {
   const mounts = [...root.querySelectorAll('[data-creator-feedback]')];
   if (!mounts.length) return;
@@ -122,7 +137,7 @@ export async function mountCreatorFeedback(root = document) {
     const model = feedbackModel(await res.json());
     const json = (url) => fetch(new URL(url, import.meta.url), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const [network, manifest] = await Promise.all([json('./cutline_studio.network.json'), json('./agent-manifest.json')]);
-    const populations = [...document.querySelectorAll('#sim-count option')].map((o) => o.value);
+    const populations = await simulatorPopulations();
     model.facts = buildFacts({ network, manifest, populations });
     for (const m of mounts) renderFeedback(m, model);
   } catch {
