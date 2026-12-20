@@ -225,7 +225,7 @@ export default async function handler(req,res) {
       return respond(res,202,{jobId:result.jobId});
     }
     if(result.state==='preparing' || result.state==='searching') {
-      const stage = ['connecting','loading','downloading','converting'].includes(result.stage) ? result.stage : undefined;
+      const stage = ['connecting','loading','retrying','downloading','converting'].includes(result.stage) ? result.stage : undefined;
       return respond(res,200,stage ? {state:result.state,stage} : {state:result.state});
     }
     if(result.state==='failed') return respond(res,200,{state:'failed',error:String(result.error || 'Could not prepare track.').slice(0,200)});

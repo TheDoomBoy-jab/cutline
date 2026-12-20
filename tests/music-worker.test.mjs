@@ -218,3 +218,25 @@ test('full-track prep waits for the real download instead of the first big audio
   // Download timed out and nothing captured.
   assert.equal(await waitForTrackAudio({download: Promise.resolve(null), captured: never, fullTrack: true}), null);
 });
+
+test('full-song fallback helpers explain Lucida failures and only accept the same song elsewhere', async () => {
+  const {DOWNLOAD_BUTTON, lucidaPageNote, fallbackServices, pickMatchingTrack} = await import('../music-worker/lib.mjs');
+  assert.ok(DOWNLOAD_BUTTON.test('download track'));
+  assert.ok(DOWNLOAD_BUTTON.test('Download'));
+  assert.ok(!DOWNLOAD_BUTTON.test('Downloader settings'));
+
+  assert.equal(lucidaPageNote('lucida\nIktara\nAn error occurred: no accounts available for this service\nhome'), 'An error occurred: no accounts available for this service');
+  assert.equal(lucidaPageNote('lucida\nIktara\nAmit Trivedi'), '');
+
+  assert.deepEqual(fallbackServices('https://www.deezer.com/track/123'), ['qobuz', 'tidal']);
+  assert.deepEqual(fallbackServices('https://open.qobuz.com/track/1'), ['tidal', 'deezer']);
+
+  const item = {title: 'Iktara', artist: 'Amit Trivedi, Kavita Seth'};
+  assert.equal(pickMatchingTrack([
+    {title: 'Iktara (Lofi Remake)', artist: 'Someone Else', url: 'https://open.qobuz.com/track/1'},
+    {title: 'Ek Tara', artist: 'Amit Trivedi', url: 'https://open.qobuz.com/track/2'},
+    {title: 'Iktara', artist: 'Amit Trivedi', url: 'https://open.qobuz.com/track/3'},
+  ], item), 'https://open.qobuz.com/track/3');
+  assert.equal(pickMatchingTrack([{title: 'Iktara', artist: 'Amit Trivedi', url: 'http://127.0.0.1/x'}], item), null);
+  assert.equal(pickMatchingTrack([], item), null);
+});
