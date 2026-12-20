@@ -64,6 +64,7 @@ async function pollMusicJob({
       if (data.state !== pendingState) {
         throw Object.assign(Error(`${label} returned an unexpected result.`), {permanent: true});
       }
+      if (data.stage) onProgress(Math.max(0, timeoutMs - (deadline - now())), data.stage);
     } catch (error) {
       if (signal?.aborted || error?.aborted || error?.name === 'AbortError') {
         throw Object.assign(Error(`${label} cancelled.`), {aborted: true});

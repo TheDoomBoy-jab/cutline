@@ -224,7 +224,10 @@ export default async function handler(req,res) {
       if(!/^[a-f0-9-]{36}$/.test(result.jobId || '')) throw Error('Music worker returned an invalid job.');
       return respond(res,202,{jobId:result.jobId});
     }
-    if(result.state==='preparing' || result.state==='searching') return respond(res,200,{state:result.state});
+    if(result.state==='preparing' || result.state==='searching') {
+      const stage = ['connecting','loading','downloading','converting'].includes(result.stage) ? result.stage : undefined;
+      return respond(res,200,stage ? {state:result.state,stage} : {state:result.state});
+    }
     if(result.state==='failed') return respond(res,200,{state:'failed',error:String(result.error || 'Could not prepare track.').slice(0,200)});
     if(result.state!=='ready') throw Error('Music worker returned an invalid status.');
     if(result.kind==='search') return respond(res,200,readySearchStatus(result));

@@ -2099,10 +2099,21 @@ export function setupEditor(state, video) {
               auth,
               signal: prepController.signal,
               intervalMs: fullTrack ? 1400 : 900,
-              timeoutMs: fullTrack ? 90000 : 45000,
-              onProgress: elapsed => {
+              timeoutMs: fullTrack ? 155000 : 65000,
+              onProgress: (elapsed, stage) => {
                 if (prepSeq !== searchSeq || prepController.signal.aborted) return;
-                if (elapsed >= 12000) status.textContent = `Still preparing “${track.title}” — waiting for the selected source (click Cancel anytime)…`;
+                const secs = Math.floor(elapsed / 1000);
+                const stageLabels = {
+                  connecting: 'connecting to music source',
+                  loading: 'opening track page',
+                  downloading: 'downloading audio',
+                  converting: 'converting full MP3',
+                };
+                if (stage && stageLabels[stage]) {
+                  status.textContent = `Preparing “${track.title}” — ${stageLabels[stage]} (${secs}s, click Cancel anytime)…`;
+                } else if (elapsed >= 10000) {
+                  status.textContent = `Still preparing “${track.title}” (${secs}s, click Cancel anytime)…`;
+                }
               },
             });
             if (prepSeq !== searchSeq || prepController.signal.aborted) return;
@@ -2212,6 +2223,20 @@ export function setupEditor(state, video) {
   $('.lucida-search')?.addEventListener('click', () => runMusicSearch());
   $('.lucida-cancel')?.addEventListener('click', () => cancelActiveMusicSearch(true));
   $('.lucida-query')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runMusicSearch(); } });
+  const handleMusicFilterChange = () => {
+    const results = $('.lucida-results');
+    const status = $('.lucida-status');
+    if (results) results.replaceChildren();
+    if ($('.lucida-query')?.value.trim()) {
+      runMusicSearch();
+    } else if (status) {
+      status.textContent = $('.music-length')?.value === 'full'
+        ? 'Search a song to load full-length options.'
+        : 'Search a song for instant short previews.';
+    }
+  };
+  $('.music-length')?.addEventListener('change', handleMusicFilterChange);
+  $('.lucida-service')?.addEventListener('change', handleMusicFilterChange);
   $('.music-export').onclick = () => {
     const target = $('.encode');
     if (target.disabled) $('.music-trending-list').textContent = 'Load a video and review it to enable export.';

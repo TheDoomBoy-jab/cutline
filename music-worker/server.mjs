@@ -126,7 +126,7 @@ function transcode(input,output,duration,fullTrack=false) {
     proc.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Audio conversion failed. '+error));});
   });
 }
-async function prepare(input, signal = null) {
+async function prepare(input, signal = null, onStage = () => {}) {
   const item = resolvePrepareItem(found, input);
   if (input.fullTrack && item.previewUrl) throw Error("This source only provides a preview. Search full songs or upload your audio.");
   const requestedDuration=clipSeconds(input.duration);
@@ -136,40 +136,67 @@ async function prepare(input, signal = null) {
   let previewOnly=Boolean(item.previewUrl);
   try {
     if (item.previewUrl) {
+      onStage('downloading');
       await downloadPreviewToFile(item.previewUrl, original);
     } else {
       try {
+        onStage('connecting');
         await withPage(async page=>{
           const url=sourceUrl(item.url);
+          onStage('loading');
           await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
           await waitForLucida(page,browserConfig.mode);
           let capturedAudio = null;
+          let resolveCaptured = null;
+          const minAudioBytes = input.fullTrack ? 600_000 : 30_000;
+          const capturedPromise = new Promise(resolve => { resolveCaptured = resolve; });
           const onResponse = async (res) => {
             try {
-              const ct = (res.headers()['content-type'] || '').toLowerCase();
-              if (res.ok() && (ct.startsWith('audio/') || ct.includes('octet-stream'))) {
+              if (res.status() !== 200) return;
+              if (input.fullTrack && isAllowedPreviewUrl(res.url())) return;
+              const headers = res.headers();
+              if (headers['content-range']) return;
+              const ct = (headers['content-type'] || '').toLowerCase();
+              if (ct.startsWith('audio/') || ct.includes('octet-stream')) {
                 const buf = await res.body();
-                if (buf && buf.length > 30000) capturedAudio = buf;
+                if (buf && buf.length >= minAudioBytes) {
+                  capturedAudio = buf;
+                  resolveCaptured?.({kind: 'response', buf});
+                }
               }
             } catch {}
           };
           page.on('response', onResponse);
-          const download=page.waitForEvent('download',{timeout:input.fullTrack?60000:12000}).catch(()=>null);
-          await page.getByRole('button',{name:/download track/i}).click({timeout:10000});
-          let transfer;
-          try { transfer=await download;if(!transfer)throw Error('Timeout waiting for download'); }
-          catch (error) {
-            if (capturedAudio) {
-              await writeFile(original, capturedAudio);
+          onStage('downloading');
+          const downloadPromise = page.waitForEvent('download',{timeout:input.fullTrack?60000:12000})
+            .then(transfer => (transfer ? {kind: 'download', transfer} : null))
+            .catch(() => null);
+          try {
+            await page.getByRole('button',{name:/download track/i}).click({timeout:10000});
+            const outcome = await Promise.race([downloadPromise, capturedPromise]);
+            if (outcome?.kind === 'response' && outcome.buf) {
+              await writeFile(original, outcome.buf);
               return;
             }
-            if (!/Timeout.*download/s.test(error?.message || '')) throw error;
-            throw Error('Lucida did not deliver this track. Try another source or upload an audio file.');
+            if (!outcome?.transfer) {
+              if (capturedAudio) {
+                await writeFile(original, capturedAudio);
+                return;
+              }
+              throw Error('Lucida did not deliver this track. Try another source or upload an audio file.');
+            }
+            try { await outcome.transfer.saveAs(original); }
+            catch {
+              if (capturedAudio) {
+                await writeFile(original, capturedAudio);
+                return;
+              }
+              throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.');
+            }
           } finally {
             page.off('response', onResponse);
+            resolveCaptured?.(null);
           }
-          try { await transfer.saveAs(original); }
-          catch { throw Error('Bright Data opened the track, but its remote browser did not transfer the download to Cutline.'); }
         }, signal);
       } catch (lucidaErr) {
         if(input.fullTrack) throw lucidaErr;
@@ -180,6 +207,7 @@ async function prepare(input, signal = null) {
       }
     }
     if ((await stat(original)).size>100_000_000) throw Error('Source track is too large.');
+    onStage('converting');
     const output=join(dir,'music.mp3');
     await transcode(original,output,duration,input.fullTrack===true);
     const size=(await stat(output)).size;
@@ -197,9 +225,16 @@ function startPrepare(input) {
   clipSeconds(input.duration);
   const jobId=randomUUID();
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(Error('Music preparation timed out. Try another source or upload your audio.')),90000);
-  jobs.set(jobId,{state:'preparing',kind:'prepare',controller,expires:Date.now()+10*60*1000});
-  prepare(input, controller.signal).then(result=>{
+  const timeoutMs=input.fullTrack?150000:60000;
+  const timer=setTimeout(()=>controller.abort(Error('Music preparation timed out. Try another source or upload your audio.')),timeoutMs);
+  const job={state:'preparing',kind:'prepare',stage:'connecting',controller,expires:Date.now()+10*60*1000};
+  jobs.set(jobId,job);
+  const setStage=stage=>{
+    if(controller.signal.aborted) return;
+    const current=jobs.get(jobId);
+    if(current && current.state==='preparing') current.stage=stage;
+  };
+  prepare(input, controller.signal, setStage).then(result=>{
     clearTimeout(timer);
     if(controller.signal.aborted) return;
     jobs.set(jobId,{state:'ready',kind:'prepare',...result,expires:Date.now()+clipLifetimeMs});
