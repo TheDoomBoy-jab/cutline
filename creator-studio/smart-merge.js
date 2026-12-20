@@ -11,6 +11,7 @@ import {ASR_PROVIDERS, transcribeWithCloud} from './cloud-asr.js';
 
 const LANG_KEY = 'cutline.merge.language';
 const ASR_PROVIDER_KEY = 'cutline.merge.asrProvider';
+const EXPORT_QUALITY_KEY = 'cutline.merge.exportQuality';
 const asrKeyStorage = provider => `cutline.merge.asrKey.${provider}`;
 
 let worker = null;
@@ -146,6 +147,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
     <div class="sm-head">
       <h3 id="sm-plan-${n}">3. Review the cuts</h3>
       <div class="sm-row">
+        <label class="sm-small">Quality <select data-m="export-quality"><option value="720">Fast 720p (~3× faster)</option><option value="1080">Full 1080p</option></select></label>
         <button class="button" data-m="preview-play" type="button">Play merged preview</button>
         ${standalone ? '' : '<button class="button primary" data-m="use-in-studio" type="button">Open merged video in the studio</button>'}
         <button class="button${standalone ? ' primary' : ''}" data-m="export" type="button">Export MP4</button>
@@ -238,6 +240,13 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   }
   const sizeLabel = bytes => bytes > 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : (bytes / 1e6).toFixed(1) + ' MB';
 
+  try {
+    const savedQuality = localStorage.getItem(EXPORT_QUALITY_KEY);
+    if (savedQuality === '720' || savedQuality === '1080') $('export-quality').value = savedQuality;
+  } catch {}
+  $('export-quality')?.addEventListener('change', () => {
+    try { localStorage.setItem(EXPORT_QUALITY_KEY, $('export-quality').value); } catch {}
+  });
   $('pick-folder').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
   $('pick-files').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
   try {
@@ -722,15 +731,17 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       const used = plan.clips.map(c => ({plan: c, clip: clips.find(x => x.id === c.id), keep: finalKeep(c)})).filter(x => x.keep.length);
       if (!used.length) throw Error('Every part is cut. Keep at least one line.');
       usedCount = used.length;
-      const {width, height} = outputSize(used.map(x => x.clip));
+      const fast = $('export-quality')?.value === '720';
+      const {width, height} = outputSize(used.map(x => x.clip), {shortSide: fast ? 720 : 1080});
+      const crf = fast ? 26 : 23;
       encoder.on('progress', onProgress);
       for (const [i, item] of used.entries()) {
         current = i;
         const ext = (item.clip.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
         const input = `in${i}.${ext}`, output = `part${i}.mov`;
-        say('export-status', `${label}: clip ${i + 1} of ${used.length}…`);
+        say('export-status', `${label}: clip ${i + 1} of ${used.length} (${fast ? '720p fast' : '1080p'})…`);
         await encoder.writeFile(input, new Uint8Array(await item.clip.file.arrayBuffer()));
-        const code = await encoder.exec(partArgs({input, output, keep: item.keep, width, height, hasAudio: item.clip.hasAudio}));
+        const code = await encoder.exec(partArgs({input, output, keep: item.keep, width, height, hasAudio: item.clip.hasAudio, crf}));
         await encoder.deleteFile(input);
         if (code !== 0) throw Error(`Could not encode ${item.clip.name}.`);
         parts.push(output);

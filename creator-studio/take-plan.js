@@ -485,26 +485,40 @@ export function mergedTimeline(plan) {
 // frame). Parts carry PCM audio in a .mov, because AAC rounds each part up to
 // whole 1024-sample frames and adds priming, which the concat demuxer turns
 // into audio that drifts later with every clip. joinArgs encodes AAC once.
-export function partArgs({input, output, keep, width, height, fps = 30, hasAudio = true}) {
+export function partArgs({input, output, keep, width, height, fps = 30, hasAudio = true, crf = 23}) {
   const pieces = keep.map(r => ({start: Math.round(r.start * fps) / fps, end: Math.round(r.end * fps) / fps}))
     .map(r => ({...r, frames: Math.round((r.end - r.start) * fps)})).filter(r => r.frames > 0);
   if (!pieces.length) throw Error('Nothing to keep in this clip.');
+  const n = pieces.length;
   const v = [], a = [], labels = [];
+  // Decode/scale only once per clip using split/asplit when keeping multiple ranges,
+  // avoiding N redundant full-file decodes inside single-threaded FFmpeg.wasm.
+  const vInputs = n > 1
+    ? (v.push(`[0:v]split=${n}${pieces.map((_, i) => `[vs${i}]`).join('')}`), pieces.map((_, i) => `[vs${i}]`))
+    : ['[0:v]'];
+  const aInputs = hasAudio
+    ? (n > 1
+        ? (a.push(`[0:a]asplit=${n}${pieces.map((_, i) => `[as${i}]`).join('')}`), pieces.map((_, i) => `[as${i}]`))
+        : ['[0:a]'])
+    : pieces.map(() => '');
+
   pieces.forEach((r, i) => {
     const s = r.start.toFixed(3), e = r.end.toFixed(3), d = (r.frames / fps).toFixed(6);
-    v.push(`[0:v]trim=start=${s}:end=${e},setpts=PTS-${s}/TB,scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
+    const vOut = n === 1 ? '[outv]' : `[v${i}]`;
+    const aOut = n === 1 ? '[outa]' : `[a${i}]`;
+    v.push(`${vInputs[i]}trim=start=${s}:end=${e},setpts=PTS-${s}/TB,scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,` +
       `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}:start_time=0,format=yuv420p,` +
-      `tpad=stop_mode=clone:stop=${r.frames},trim=end_frame=${r.frames},setpts=PTS-STARTPTS[v${i}]`);
+      `tpad=stop_mode=clone:stop=${r.frames},trim=end_frame=${r.frames},setpts=PTS-STARTPTS${vOut}`);
     const fadeOut = Math.max(0, r.frames / fps - 0.02).toFixed(3);
     a.push(hasAudio
-      ? `[0:a]atrim=start=${s}:end=${e},asetpts=PTS-${s}/TB,aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
-        `apad=whole_dur=${d},atrim=duration=${d},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.02[a${i}]`
-      : `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`);
-    labels.push(`[v${i}][a${i}]`);
+      ? `${aInputs[i]}atrim=start=${s}:end=${e},asetpts=PTS-${s}/TB,aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+        `apad=whole_dur=${d},atrim=duration=${d},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.02${aOut}`
+      : `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp:channel_layouts=stereo${aOut}`);
+    if (n > 1) labels.push(`[v${i}][a${i}]`);
   });
-  const filter = [...v, ...a, `${labels.join('')}concat=n=${pieces.length}:v=1:a=1[outv][outa]`].join(';');
+  const filter = (n === 1 ? [...v, ...a] : [...v, ...a, `${labels.join('')}concat=n=${n}:v=1:a=1[outv][outa]`]).join(';');
   return ['-i', input, '-filter_complex', filter, '-map', '[outv]', '-map', '[outa]',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', String(fps),
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps),
     '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-f', 'mov', output];
 }
 
@@ -519,10 +533,12 @@ export function concatList(parts) {
 }
 
 // Pick an output frame size: the most common orientation among clips,
-// capped at 1080 on the short side, even numbers only.
-export function outputSize(sizes = []) {
+// capped at shortSide (720 for fast draft export, 1080 for full quality), even numbers only.
+export function outputSize(sizes = [], {shortSide = 1080} = {}) {
+  const short = shortSide === 720 ? 720 : 1080;
+  const long = short === 720 ? 1280 : 1920;
   const valid = sizes.filter(s => s?.width > 0 && s?.height > 0);
-  if (!valid.length) return {width: 1080, height: 1920};
+  if (!valid.length) return {width: short, height: long};
   const portrait = valid.filter(s => s.height >= s.width).length >= valid.length / 2;
-  return portrait ? {width: 1080, height: 1920} : {width: 1920, height: 1080};
+  return portrait ? {width: short, height: long} : {width: long, height: short};
 }
