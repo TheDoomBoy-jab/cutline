@@ -86,3 +86,23 @@
 #studio .editor .review-finish .editor-status { margin: .8rem 0 0; font-weight: 600; }
 #studio .editor .review-finish .encode { font-size: 1.05rem; }
 #studio .editor .cut-actions .button[hidden] { display: none !important; }
+
+/* ---------- Night theme (html[data-theme="dark"], from sticker/dark.css) ----------
+   The html[...] prefix wins over the light rules above whatever order the two files load in.
+   Fallbacks keep these readable if dark.css is not on the page yet. */
+html[data-theme="dark"] #studio .editor .review-step {
+  background: var(--n-card, #242131) !important; color: var(--n-ink, #f6f1e3);
+}
+html[data-theme="dark"] #studio .editor :is(.cut-row, .hook-variant-card, .review-optional, .beat-chip,
+  .review-extras .studio-disclosure) {
+  background: var(--n-card-2, #1d1b28) !important; color: var(--n-ink, #f6f1e3);
+}
+html[data-theme="dark"] #studio .editor .review-extras .studio-disclosure[open],
+html[data-theme="dark"] #studio .editor .review-extras .studio-disclosure .studio-disclosure {
+  background: var(--n-raise, #2e2a3e) !important;
+}
+html[data-theme="dark"] #studio .editor .cut-row.is-cut { background: #4a2338 !important; }
+html[data-theme="dark"] #studio .editor .cut-warn { color: #ff9cc5; }
+html[data-theme="dark"] #studio .editor .beat-chip:hover { background: var(--k-yellow, #ffd23f) !important; color: #000; }
+html[data-theme="dark"] #studio .editor :is(.review-legend .dot, .risk-heatmap) { border-color: #4a4560; }
+html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }
