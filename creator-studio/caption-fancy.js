@@ -2,6 +2,7 @@
 // The same file is drawn by JASSUB (libass in WebAssembly) in the preview and
 // by FFmpeg's libass "subtitles" filter in the export, so both use one renderer.
 import {cuePages, assColor, assTime, assText, display} from './caption-styles.js';
+import {hasDevanagari} from './speech-language.js';
 
 export const FANCY_LOOKS = {
   pop: {label: 'Pop bounce (animated)', fancy: 'pop', font: 'display', weight: 900, size: 1.35, color: '#ffffff', highlight: '#ffe14d', stroke: '#111111', box: '', position: 'middle', upper: true, mode: 'karaoke', maxWords: 3, glow: false},
@@ -17,6 +18,8 @@ export const FANCY_FONTS = {
   sans: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
   serif: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
   mono: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
+  // Poppins (Indian Type Foundry) covers Devanagari as well as Latin.
+  devanagari: {family: 'Poppins ExtraBold', file: 'vendor/fonts/Poppins-ExtraBold.ttf'},
 };
 
 export const isFancy = style => Boolean(style?.fancy && FANCY_LOOKS[style.fancy]);
@@ -47,7 +50,10 @@ function wordRun(word, next, start, end, style, look) {
 
 export function fancyAssFile(cues, style, width = 1080, height = 1920) {
   const look = FANCY_LOOKS[style.fancy] ? style.fancy : 'pop';
-  const font = FANCY_FONTS[style.font] || FANCY_FONTS.display;
+  // Anton has no Hindi letters and libass here has no system fonts to fall back
+  // on, so Hindi captions use the bundled Poppins, which includes Devanagari.
+  const hindi = (cues || []).some(c => hasDevanagari(c.text) || c.words?.some(w => hasDevanagari(w.text)));
+  const font = hindi ? FANCY_FONTS.devanagari : (FANCY_FONTS[style.font] || FANCY_FONTS.display);
   const size = Math.round(Math.min(width * 0.085, height * 0.08) * style.size);
   const alignment = style.position === 'top' ? 8 : style.position === 'middle' ? 5 : 2;
   const marginV = style.position === 'middle' ? 0 : Math.round(height * (style.position === 'top' ? 0.1 : 0.17));

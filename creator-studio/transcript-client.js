@@ -43,13 +43,13 @@ let nextId = 1;
  * engine 'omni': Meta's acoustic model; words rolled up from character timings.
  * Returns {words:[{text,start,end}], language, provider, chars?}.
  */
-export async function transcribeWords(samples, {engine = 'whisper', duration = samples.length / 16000, onProgress = () => {}, signal} = {}) {
+export async function transcribeWords(samples, {engine = 'whisper', language = 'auto', duration = samples.length / 16000, onProgress = () => {}, signal} = {}) {
   if (engine === 'omni') {
     const heard = await hearChars(samples.slice(), {onProgress, signal});
     return {words: wordsFromCues(heard.cues).map(w => ({...w})), chars: heard.chars, language: heard.languages.join(', '), provider: 'meta-omnilingual-ctc'};
   }
   const id = nextId++;
-  const data = await runWorker(new URL('./word-transcribe-worker.js', import.meta.url), {id, samples: samples.slice(), duration}, {
+  const data = await runWorker(new URL('./word-transcribe-worker.js', import.meta.url), {id, samples: samples.slice(), duration, language}, {
     signal,
     onMessage: data => {
       if (data?.id !== id) return 'continue';
@@ -57,7 +57,7 @@ export async function transcribeWords(samples, {engine = 'whisper', duration = s
       return 'done';
     },
   });
-  return {words: data.words || [], language: '', provider: data.provider || 'whisper'};
+  return {words: data.words || [], language: data.language || '', provider: data.provider || 'whisper'};
 }
 
 // Second listen with Meta's acoustic-only model: character timings, no language model.
@@ -76,9 +76,9 @@ export async function hearChars(samples, {onProgress = () => {}, signal} = {}) {
  * Verified transcript: Whisper words re-matched against what the acoustic model heard.
  * If the second model cannot run, words come back marked 'unchecked'.
  */
-export async function transcribeVerified(samples, {duration = samples.length / 16000, onProgress = () => {}, signal, check = true} = {}) {
+export async function transcribeVerified(samples, {duration = samples.length / 16000, language = 'auto', onProgress = () => {}, signal, check = true} = {}) {
   onProgress({stage: 'loading-model'});
-  const first = await transcribeWords(samples, {duration, onProgress, signal});
+  const first = await transcribeWords(samples, {duration, language, onProgress, signal});
   if (!check || !first.words.length) {
     const words = first.words.map(w => ({...w, check: 'unchecked'}));
     return {...first, words, heardOnly: [], summary: checkSummary(words), checked: false};
@@ -87,7 +87,7 @@ export async function transcribeVerified(samples, {duration = samples.length / 1
     onProgress({stage: 'second-listen'});
     const heard = await hearChars(samples.slice(), {onProgress, signal});
     const result = rematchWords(first.words, heard.chars);
-    return {...first, ...result, language: heard.languages.join(', '), checked: true};
+    return {...first, ...result, language: first.language || heard.languages.join(', '), heardLanguages: heard.languages, checked: true};
   } catch (error) {
     if (signal?.aborted) throw error;
     const words = first.words.map(w => ({...w, check: 'unchecked'}));

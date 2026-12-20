@@ -28,13 +28,15 @@ function warmWorker() {
   if (warmed) return;
   try { ensureWorker().postMessage({id: 'warmup', action: 'warmup'}); } catch {}
 }
-function transcribe(id, samples, duration, onProgress) {
+function transcribe(id, samples, duration, onProgress, language = 'auto') {
   ensureWorker();
   return new Promise((resolve, reject) => {
     pending.set(id, {resolve, reject, onProgress});
-    worker.postMessage({id, samples, duration, keepQuiet: true});
+    worker.postMessage({id, samples, duration, keepQuiet: true, language});
   });
 }
+const STAGES = {'loading-model': 'loading speech model', 'detecting-language': 'listening for the language',
+  'loading-hindi-model': 'Hindi heard: loading the Hindi speech model (about 760 MB the first time)', transcribing: 'transcribing'};
 
 // When the browser can't open a clip (HEVC .mov, .mkv, odd audio codecs),
 // FFmpeg.wasm reads it instead: it extracts 16 kHz mono audio for the speech
@@ -122,6 +124,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
     </div>
     <p class="sm-small">Sorted by file name (IMG_0002 before IMG_0010). Move clips to change the story order.</p>
     <ol data-m="clip-list" class="sm-clip-list"></ol>
+    <label class="sm-small sm-editor-opt">Spoken language <select data-m="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (देवनागरी)</option><option value="en">English</option></select></label>
     <label class="sm-small sm-editor-opt"><input type="checkbox" data-m="editor-on" checked> Editor pass: an AI editor reads the script and removes only whole repeated, abandoned or off-script lines. Sends the words (never the audio or video) to Cutline's AI.</label>
     <button class="button primary" data-m="analyze" type="button" disabled>Find the best takes</button>
     <p data-m="analyze-status" role="status" class="sm-status"></p>
@@ -340,6 +343,12 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     busy = true; renderClips();
     try {
       warmWorker();
+      const choice = $('language').value;
+      // A clip transcribed in another language than the one chosen now is heard again.
+      for (const c of clips) if (c.status === 'done' && choice !== 'auto' && c.hasAudio && c.language !== choice) c.status = 'ready';
+      // Once Hindi is heard in one clip, the rest are read as Hindi too: a short
+      // clip ("एक बार और") is too little audio to guess its language alone.
+      let heardLanguage = choice !== 'auto' ? choice : (clips.some(c => c.language === 'hi') ? 'hi' : 'auto');
       const todo = clips.filter(c => c.status !== 'done');
       // Read the browser-side metadata and audio of the next clip while
       // Whisper transcribes the current one.
@@ -383,10 +392,12 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             clip.envelope = {rate: 20, values: levels.levels.map(l => l.rms)};
             clip.silent = levels.silent;
             step('listening (first run downloads a ~80 MB speech model)');
-            const result = await transcribe(clip.id, samples, clip.duration, p => step(p === 'loading-model' ? 'loading speech model' : 'transcribing'));
+            const result = await transcribe(clip.id, samples, clip.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
             clip.words = result.words;
+            clip.language = result.language || '';
+            if (result.language === 'hi') heardLanguage = 'hi';
             clip.status = 'done';
-            clip.note = `${fmt(clip.duration)} · ${result.words.length} words${clip.converted ? ' · converted for preview' : ''}`;
+            clip.note = `${fmt(clip.duration)} · ${result.words.length} words${clip.language === 'hi' ? ' · Hindi' : ''}${clip.converted ? ' · converted for preview' : ''}`;
           } else {
             clip.words = [];
             clip.status = 'done';
