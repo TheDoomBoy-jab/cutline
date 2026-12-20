@@ -25,11 +25,16 @@ export function decodeEntities(text) {
 export function parseFolderView(html) {
   const title = decodeEntities(/<title>([^<]*)<\/title>/i.exec(html)?.[1] || '').trim();
   const entries = [];
-  const re = /<div class="flip-entry" id="entry-([-\w]+)"[\s\S]*?<a href="([^"]+)"[\s\S]*?<div class="flip-entry-title">([^<]*)<\/div>/g;
+  const seen = new Set();
+  const re = /<div\b([^>]*\bclass=["'](?:[^"']*\s)?flip-entry(?:\s[^"']*)?["'][^>]*)>([\s\S]*?)<div\b[^>]*\bclass=["'](?:[^"']*\s)?flip-entry-title(?:\s[^"']*)?["'][^>]*>([^<]*)<\/div>/gi;
   for (let m; (m = re.exec(html));) {
-    const [, id, href, rawName] = m;
+    const [, attrs, body, rawName] = m;
+    const id = /\bid=["']entry-([-\w]+)["']/i.exec(attrs)?.[1];
+    if (!id || seen.has(id)) continue;
+    const href = /<a\b[^>]*\bhref=["']([^"']+)["']/i.exec(body)?.[1] || '';
     const name = decodeEntities(rawName).trim();
     const kind = /\/drive\/folders\//.test(href) ? 'folder' : /\/file\/d\//.test(href) ? 'file' : 'other';
+    seen.add(id);
     entries.push({id, name, kind});
   }
   return {title, entries};

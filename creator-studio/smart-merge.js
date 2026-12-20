@@ -283,6 +283,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
         }
       }
       const files = [];
+      const failed = [];
       for (const [i, item] of remote.entries()) {
         say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name}`);
         try {
@@ -290,13 +291,25 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             onProgress: (share, bytes) => say('source-status', `Downloading ${i + 1} of ${remote.length}: ${item.name} · ${share === null ? sizeLabel(bytes) : Math.round(share * 100) + '%'}`),
           }));
         } catch (error) {
-          say('source-status', `Skipped ${item.name}: ${error.message}`);
-          await new Promise(r => setTimeout(r, 1200));
+          const reason = error instanceof TypeError
+            ? 'blocked by CORS/browser download rules (download it from Drive and drop it here)'
+            : error.message;
+          failed.push({name: item.name, reason});
+          say('source-status', `Skipped ${item.name}: ${reason}`);
         }
       }
-      if (files.length) addFiles(files);
-      else throw Error('None of the videos could be downloaded. Check the sharing setting, or download the folder and choose it from this device.');
-      if (unsupported.length) say('source-status', `${files.length} clip(s) added. ${unsupported.length} link(s) weren’t a Drive link or video file and were skipped.`);
+      if (files.length) {
+        addFiles(files);
+        const notes = [];
+        if (failed.length) notes.push(`Skipped ${failed.length}: ${failed.slice(0, 3).map(f => `${f.name} (${f.reason})`).join('; ')}${failed.length > 3 ? ` +${failed.length - 3} more` : ''}`);
+        if (unsupported.length) notes.push(`${unsupported.length} unsupported link(s) skipped`);
+        if (notes.length) say('source-status', `${files.length} clip(s) added. ${notes.join(' · ')}.`);
+      } else {
+        const detail = failed.length
+          ? failed.slice(0, 3).map(f => `${f.name}: ${f.reason}`).join(' | ')
+          : 'No video links found.';
+        throw Error(`Could not download from link — ${detail}. Check "Anyone with the link" sharing, or download the folder and choose it from this device.`);
+      }
     } catch (error) {
       say('source-status', error instanceof TypeError
         ? 'The download was blocked. Some hosts don’t allow browser downloads; download the files and choose them from this device.'

@@ -2,13 +2,25 @@
 // Google Drive folder or file link, or a direct video URL.
 export const VIDEO_NAME = /\.(mp4|mov|m4v|webm|mkv|3gp|qt)$/i;
 const DRIVE_ID = '[-\\w]{10,120}';
+const BARE_HOST = /^(?:drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com)\//i;
+
+const MIME_EXT = {
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/webm': '.webm',
+  'video/x-matroska': '.mkv',
+  'video/x-m4v': '.m4v',
+  'video/3gpp': '.3gp',
+};
 
 export function parseLinks(text) {
   const out = [];
   const seen = new Set();
   for (const raw of String(text || '').split(/[\s,]+/)) {
-    const value = raw.trim();
+    let value = raw.trim();
     if (!value) continue;
+    // Allow pasting Drive links without a leading https:// scheme.
+    if (BARE_HOST.test(value)) value = 'https://' + value;
     let url;
     try { url = new URL(value); } catch { continue; }
     if (url.protocol !== 'https:') continue;
@@ -32,22 +44,84 @@ export function parseLinks(text) {
 
 // Google serves shared files from this host with Access-Control-Allow-Origin: *,
 // so the browser downloads them directly; Cutline's server never sees footage.
-export function driveDownloadUrl(id) {
-  return 'https://drive.usercontent.google.com/download?id=' + encodeURIComponent(id) + '&export=download&confirm=t';
+export function driveDownloadUrl(id, uuid = null) {
+  const params = new URLSearchParams({id, export: 'download', confirm: 't'});
+  if (uuid) params.set('uuid', uuid);
+  return 'https://drive.usercontent.google.com/download?' + params.toString();
+}
+
+// Parse Google Drive's large-file "can't scan for viruses" HTML confirmation form
+// so we can retry once with the dynamic uuid token instead of giving up.
+export function driveConfirmUrlFromHtml(html, fallbackId = null) {
+  const text = String(html || '');
+  if (!/download-form|confirm=|virus/i.test(text)) return null;
+  const uuid = /name=["']uuid["'][^>]*value=["']([^"']+)["']/i.exec(text)?.[1]
+    || /[?&amp;]uuid=([-\w]+)/i.exec(text)?.[1]
+    || null;
+  const id = /name=["']id["'][^>]*value=["']([-\w]{10,120})["']/i.exec(text)?.[1] || fallbackId;
+  if (!uuid || !id) return null;
+  return driveDownloadUrl(id, uuid);
+}
+
+// Recover real filename and extension from Content-Disposition or content-type
+// so single Drive links aren't blindly stamped .mp4.
+export function filenameFromResponse(res, fallbackName) {
+  const disp = res?.headers?.get?.('content-disposition') || '';
+  const utf8 = /filename\*\s*=\s*UTF-8''([^;\s]+)/i.exec(disp)?.[1];
+  const plain = /filename\s*=\s*"([^"]+)"/i.exec(disp)?.[1] || /filename\s*=\s*([^;\s]+)/i.exec(disp)?.[1];
+  let name = fallbackName;
+  if (utf8) {
+    try { name = decodeURIComponent(utf8).split(/[\\/]/).pop() || fallbackName; } catch {}
+  } else if (plain) {
+    name = plain.replace(/^['"]|['"]$/g, '').split(/[\\/]/).pop() || fallbackName;
+  }
+  const type = (res?.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!VIDEO_NAME.test(name) && MIME_EXT[type]) {
+    name = name.replace(/\.[^.]+$/, '') + MIME_EXT[type];
+  } else if (name === fallbackName && /^drive-[-\w]+\.mp4$/i.test(fallbackName) && MIME_EXT[type] && MIME_EXT[type] !== '.mp4') {
+    name = fallbackName.replace(/\.mp4$/i, MIME_EXT[type]);
+  }
+  return name;
 }
 
 export function isVideoFile(file) {
   return Boolean(file) && (String(file.type).startsWith('video/') || VIDEO_NAME.test(file.name || ''));
 }
 
-// Download with progress. Rejects HTML (Drive's "can't download" pages).
-export async function downloadVideo(url, name, {onProgress = () => {}, signal, maxBytes = 1.5e9} = {}) {
-  const res = await fetch(url, {signal, credentials: 'omit', referrerPolicy: 'no-referrer'});
-  if (!res.ok) throw Error(res.status === 404 ? 'not shared publicly' : `HTTP ${res.status}`);
-  const type = res.headers.get('content-type') || '';
-  if (type.startsWith('text/html')) throw Error('Google returned a web page instead of the video. Make sure it is shared as "Anyone with the link".');
+function isDriveUrl(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return h === 'drive.usercontent.google.com' || h === 'drive.google.com';
+  } catch { return false; }
+}
+
+// Download with progress. Retries once on Google Drive's virus-scan confirm HTML.
+export async function downloadVideo(url, name, {onProgress = () => {}, signal, maxBytes = 1.5e9, fetchImpl = fetch} = {}) {
+  const opts = {signal, credentials: 'omit', referrerPolicy: 'no-referrer'};
+  let res = await fetchImpl(url, opts);
+  if (!res.ok) {
+    if (res.status === 404 || res.status === 403) throw Error(`not shared publicly (HTTP ${res.status})`);
+    throw Error(`HTTP ${res.status}`);
+  }
+  let type = (res.headers.get('content-type') || '').toLowerCase();
+  if (type.startsWith('text/html')) {
+    const html = await res.text();
+    if (isDriveUrl(url)) {
+      const id = (() => { try { return new URL(url).searchParams.get('id'); } catch { return null; } })();
+      const retryUrl = driveConfirmUrlFromHtml(html, id);
+      if (retryUrl) {
+        res = await fetchImpl(retryUrl, opts);
+        if (!res.ok) throw Error(`Drive confirm failed (HTTP ${res.status})`);
+        type = (res.headers.get('content-type') || '').toLowerCase();
+      }
+    }
+    if (type.startsWith('text/html')) {
+      throw Error('Google returned a web page instead of the video (check "Anyone with the link" sharing or download it manually).');
+    }
+  }
+  const finalName = filenameFromResponse(res, name);
   const total = Number(res.headers.get('content-length')) || 0;
-  if (total > maxBytes) throw Error('file is too large to edit in the browser');
+  if (total > maxBytes) throw Error('file is too large to edit in the browser (>1.5 GB)');
   const reader = res.body.getReader();
   const parts = [];
   let got = 0;
@@ -56,11 +130,12 @@ export async function downloadVideo(url, name, {onProgress = () => {}, signal, m
     if (done) break;
     parts.push(value);
     got += value.length;
-    if (got > maxBytes) { reader.cancel(); throw Error('file is too large to edit in the browser'); }
+    if (got > maxBytes) { reader.cancel(); throw Error('file is too large to edit in the browser (>1.5 GB)'); }
     onProgress(total ? got / total : null, got);
   }
-  const mime = type.startsWith('video/') ? type : /\.mov$/i.test(name) ? 'video/quicktime' : 'video/mp4';
-  return new File(parts, name, {type: mime});
+  const cleanType = type.split(';')[0].trim();
+  const mime = cleanType.startsWith('video/') ? cleanType : /\.mov$/i.test(finalName) ? 'video/quicktime' : 'video/mp4';
+  return new File(parts, finalName, {type: mime});
 }
 
 // Read duration, frame size, rotation and whether there is audio from
