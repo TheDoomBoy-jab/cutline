@@ -7,6 +7,7 @@ import {analyzeLevels} from './analyzer.js';
 import {isFallbackContainer} from './merge-convert.js';
 import {packClipsIntoBatches, unpackBatchWords} from './clip-batch.js';
 import {isHindiCode} from './speech-language.js';
+import {ASR_PROVIDERS, transcribeWithCloud} from './cloud-asr.js';
 
 const LANG_KEY = 'cutline.merge.language';
 
@@ -133,6 +134,8 @@ export function smartMergeMarkup({standalone = false} = {}) {
     <p class="sm-small">Sorted by file name (IMG_0002 before IMG_0010). Move clips to change the story order.</p>
     <ol data-m="clip-list" class="sm-clip-list"></ol>
     <label class="sm-small sm-editor-opt">Spoken language <select data-m="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (देवनागरी)</option><option value="en">English</option></select></label>
+    <label class="sm-small sm-editor-opt">Speech engine <select data-m="asr-provider">${ASR_PROVIDERS.map(p => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
+    <label class="sm-small sm-editor-opt" data-m="asr-key-wrap" hidden><span data-m="asr-key-label">API key</span> <input data-m="asr-key" type="password" autocomplete="off" placeholder="API key"> <span class="sm-small">Optional: audio and key go straight from this browser to the provider you chose, never to Cutline.</span></label>
     <label class="sm-small sm-editor-opt"><input type="checkbox" data-m="editor-on" checked> Editor pass: an AI editor reads the script and removes only whole repeated, abandoned or off-script lines. Sends the words (never the audio or video) to Cutline's AI.</label>
     <button class="button primary" data-m="analyze" type="button" disabled>Find the best takes</button>
     <p data-m="analyze-status" role="status" class="sm-status"></p>
@@ -216,8 +219,19 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   } catch {}
   $('language').addEventListener('change', () => {
     try { localStorage.setItem(LANG_KEY, $('language').value); } catch {}
-    if ($('language').value !== 'auto') warmWorker($('language').value);
+    if ($('asr-provider').value === 'local' && $('language').value !== 'auto') warmWorker($('language').value);
   });
+  const syncAsrProvider = () => {
+    const picked = ASR_PROVIDERS.find(p => p.id === $('asr-provider').value) || ASR_PROVIDERS[0];
+    const isCloud = picked.id !== 'local';
+    $('asr-key-wrap').hidden = !isCloud;
+    if (isCloud) {
+      $('asr-key-label').textContent = picked.keyLabel;
+      $('asr-key').placeholder = picked.placeholder;
+    }
+  };
+  $('asr-provider').addEventListener('change', syncAsrProvider);
+  syncAsrProvider();
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -359,13 +373,17 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
     busy = true; renderClips();
     try {
       const choice = $('language').value;
+      const cloudProvider = $('asr-provider').value;
+      const cloudApiKey = $('asr-key').value.trim();
+      const useCloud = cloudProvider === 'groq' || cloudProvider === 'sarvam';
+      if (useCloud && !cloudApiKey) throw Error(`Enter your ${cloudProvider === 'groq' ? 'Groq' : 'Sarvam'} API key, or switch Speech engine back to On-device.`);
       try { localStorage.setItem(LANG_KEY, choice); } catch {}
       // A clip transcribed in another language than the one chosen now is heard again.
       for (const c of clips) if (c.status === 'done' && choice !== 'auto' && c.hasAudio && c.language !== choice) c.status = 'ready';
       // Once Hindi is heard in one clip, the rest are read as Hindi too: a short
       // clip ("एक बार और") is too little audio to guess its language alone.
       let heardLanguage = choice !== 'auto' ? choice : (clips.some(c => c.language === 'hi') ? 'hi' : 'auto');
-      warmWorker(heardLanguage);
+      if (!useCloud) warmWorker(heardLanguage);
       const todo = clips.filter(c => c.status !== 'done');
       const audible = [];
       for (const [idx, clip] of todo.entries()) {
@@ -420,16 +438,20 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
         item.clip.note = `${fmt(item.clip.duration)} · ${words.length} words${item.clip.language === 'hi' ? ' · Hindi' : ''}${item.clip.converted ? ' · converted for preview' : ''}`;
       };
 
+      const runTranscribe = (id, samples, duration, onProgress, language) => useCloud
+        ? transcribeWithCloud({provider: cloudProvider, samples, apiKey: cloudApiKey, language, duration})
+        : transcribe(id, samples, duration, onProgress, language);
+
       // When language is 'auto' and multiple clips exist, run the first clip solo
       // so the detected language (e.g. Hindi) propagates before batching the rest.
       let queue = audible;
-      if (heardLanguage === 'auto' && queue.length > 1) {
+      if (!useCloud && heardLanguage === 'auto' && queue.length > 1) {
         const first = queue[0];
         queue = queue.slice(1);
         const step = text => { first.clip.note = text; renderClips(); say('analyze-status', `Clip ${first.index + 1} of ${clips.length}: ${text}`); };
         try {
           step('listening (first run downloads the speech model)');
-          const result = await transcribe(first.clip.id, first.samples, first.clip.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
+          const result = await runTranscribe(first.clip.id, first.samples, first.clip.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
           finishClip(first, result.words, result.language);
         } catch (error) {
           first.clip.error = error.message;
@@ -452,8 +474,10 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
           say('analyze-status', `${label}: ${text}`);
         };
         try {
-          step(members.length === 1 ? 'listening (first run downloads the speech model)' : `listening to ${members.length} clips together`);
-          const result = await transcribe(`batch-${bIdx}-${members.map(m => m.clip.id).join('_')}`, batch.samples, batch.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
+          step(useCloud
+            ? `transcribing via ${cloudProvider === 'groq' ? 'Groq' : 'Sarvam'}`
+            : (members.length === 1 ? 'listening (first run downloads the speech model)' : `listening to ${members.length} clips together`));
+          const result = await runTranscribe(`batch-${bIdx}-${members.map(m => m.clip.id).join('_')}`, batch.samples, batch.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
           const mapped = unpackBatchWords(result.words, batch);
           for (const m of members) finishClip(m, mapped.get(m.clip.id) || [], result.language);
         } catch (error) {

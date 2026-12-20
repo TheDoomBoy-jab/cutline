@@ -2,6 +2,7 @@
 // Audio never leaves the device: both speech models run in persistent workers
 // so compiled WASM/WebGPU sessions stay warm across runs.
 import {rematchWords, wordsFromCues, checkSummary} from './transcript.js';
+import {transcribeWithCloud} from './cloud-asr.js';
 
 // Decode any video/audio file to 16 kHz mono samples.
 export async function decodeToMono16k(file) {
@@ -106,7 +107,11 @@ export function warmCaptionWorkers({language = 'auto', check = true} = {}) {
  * engine 'omni': Meta's acoustic model; words rolled up from character timings.
  * Returns {words:[{text,start,end}], language, provider, chars?}.
  */
-export async function transcribeWords(samples, {engine = 'whisper', language = 'auto', duration = samples.length / 16000, onProgress = () => {}, signal} = {}) {
+export async function transcribeWords(samples, {engine = 'whisper', cloudProvider = 'local', apiKey = '', language = 'auto', duration = samples.length / 16000, onProgress = () => {}, signal} = {}) {
+  if (cloudProvider === 'groq' || cloudProvider === 'sarvam') {
+    onProgress({stage: 'transcribing'});
+    return transcribeWithCloud({provider: cloudProvider, samples, apiKey, language, duration, signal});
+  }
   if (engine === 'omni') {
     const heard = await hearChars(samples.slice(), {onProgress, signal});
     return {words: wordsFromCues(heard.cues).map(w => ({...w})), chars: heard.chars, language: heard.languages.join(', '), provider: 'meta-omnilingual-ctc'};
