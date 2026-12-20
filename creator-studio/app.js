@@ -148,9 +148,7 @@ const sprintToggle = $('#sprint-mode-toggle');
 function setSprintMode(enabled) {
   document.body.classList.toggle('sprint-mode', enabled);
   if (sprintToggle) {
-    sprintToggle.classList.toggle('primary', enabled);
     sprintToggle.setAttribute('aria-pressed', String(enabled));
-    sprintToggle.textContent = enabled ? '7-Day Sprint Mode: ON' : '7-Day Sprint Mode';
   }
   try { localStorage.setItem('cutline-sprint-mode', enabled ? '1' : '0'); } catch {}
 }
@@ -165,9 +163,7 @@ const focusToggle = $('#focus-mode-toggle');
 function setFocusMode(enabled) {
   document.body.classList.toggle('focus-mode', enabled);
   if (focusToggle) {
-    focusToggle.classList.toggle('primary', enabled);
     focusToggle.setAttribute('aria-pressed', String(enabled));
-    focusToggle.textContent = enabled ? 'Focus view: ON' : 'Focus studio view';
   }
   try { localStorage.setItem('cutline-focus-mode', enabled ? '1' : '0'); } catch {}
 }
