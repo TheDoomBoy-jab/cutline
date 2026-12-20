@@ -2099,13 +2099,14 @@ export function setupEditor(state, video) {
               auth,
               signal: prepController.signal,
               intervalMs: fullTrack ? 1400 : 900,
-              timeoutMs: fullTrack ? 155000 : 65000,
+              timeoutMs: fullTrack ? 215000 : 65000,
               onProgress: (elapsed, stage) => {
                 if (prepSeq !== searchSeq || prepController.signal.aborted) return;
                 const secs = Math.floor(elapsed / 1000);
                 const stageLabels = {
                   connecting: 'connecting to music source',
                   loading: 'opening track page',
+                  retrying: 'this source failed, trying another one',
                   downloading: 'downloading audio',
                   converting: 'converting full MP3',
                 };

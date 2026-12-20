@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
-import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl, resolvePrepareItem, waitForTrackAudio} from './lib.mjs';
+import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl, resolvePrepareItem, waitForTrackAudio, DOWNLOAD_BUTTON, lucidaPageNote, fallbackServices, pickMatchingTrack} from './lib.mjs';
 import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
 import {createWorkQueue} from './queue.mjs';
 
@@ -126,6 +126,35 @@ function transcode(input,output,duration,fullTrack=false) {
     proc.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Audio conversion failed. '+error));});
   });
 }
+// Open a track on Lucida and wait for its download button. Lucida fetches the
+// track's details after the page loads, which can take well over 10 s through a
+// remote browser, and shows an error instead of the button when its source
+// can't serve the track. Throws with Lucida's own message in that case.
+async function openLucidaTrack(page, trackUrl, fullTrack) {
+  await page.goto('https://lucida.to/?url='+encodeURIComponent(trackUrl),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
+  await waitForLucida(page,browserConfig.mode);
+  const button = page.getByRole('button',{name:DOWNLOAD_BUTTON}).first();
+  try {
+    await button.waitFor({state:'visible',timeout:fullTrack?35000:15000});
+    return button;
+  } catch {
+    const text = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+    const note = lucidaPageNote(text);
+    throw Error(`Lucida did not offer a download for this track${note ? ` (it said: "${note}")` : ''}. Try another music source or upload your audio.`);
+  }
+}
+async function findOnLucida(page, service, item) {
+  const query = `${item.title} ${item.artist || ''}`.trim().slice(0, 100);
+  await page.goto(searchUrl({query, service}),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
+  await waitForLucida(page,browserConfig.mode);
+  await waitForTrackResults(page, 15000);
+  const rows=await page.locator('a[href^="/?url="]').evaluateAll(anchors=>anchors.map(a=>({
+    url:new URL(a.getAttribute('href'),location.origin).searchParams.get('url'),
+    title:a.querySelector('h1')?.textContent || '',
+    artist:a.querySelector('h2')?.textContent || a.parentElement?.querySelector('h2')?.textContent || '',
+  })));
+  return pickMatchingTrack(rows, item);
+}
 async function prepare(input, signal = null, onStage = () => {}) {
   const item = resolvePrepareItem(found, input);
   if (input.fullTrack && item.previewUrl) throw Error("This source only provides a preview. Search full songs or upload your audio.");
@@ -144,8 +173,24 @@ async function prepare(input, signal = null, onStage = () => {}) {
         await withPage(async page=>{
           const url=sourceUrl(item.url);
           onStage('loading');
-          await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
-          await waitForLucida(page,browserConfig.mode);
+          let downloadButton;
+          try {
+            downloadButton = await openLucidaTrack(page, url, input.fullTrack === true);
+          } catch (firstError) {
+            // Lucida's sources go down one at a time (often Deezer). For full songs,
+            // look the same song up on other Lucida sources before giving up.
+            if (!input.fullTrack || !item.title) throw firstError;
+            downloadButton = null;
+            onStage('retrying');
+            for (const service of fallbackServices(url)) {
+              if (signal?.aborted) break;
+              const alt = await findOnLucida(page, service, item).catch(() => null);
+              if (!alt) continue;
+              downloadButton = await openLucidaTrack(page, alt, true).catch(() => null);
+              if (downloadButton) break;
+            }
+            if (!downloadButton) throw firstError;
+          }
           // Largest audio response seen after the download click. Responses from
           // before the click (page previews, ads) are ignored.
           let capturedAudio = null;
@@ -176,7 +221,7 @@ async function prepare(input, signal = null, onStage = () => {}) {
             .catch(() => null);
           try {
             armed = true;
-            await page.getByRole('button',{name:/download track/i}).click({timeout:10000});
+            await downloadButton.click({timeout:10000});
             const outcome = await waitForTrackAudio({download: downloadPromise, captured: capturedPromise, fullTrack: input.fullTrack === true});
             if (outcome?.kind === 'response' && capturedAudio) {
               await writeFile(original, capturedAudio);
@@ -229,7 +274,7 @@ function startPrepare(input) {
   clipSeconds(input.duration);
   const jobId=randomUUID();
   const controller=new AbortController();
-  const timeoutMs=input.fullTrack?150000:60000;
+  const timeoutMs=input.fullTrack?210000:60000;
   const timer=setTimeout(()=>controller.abort(Error('Music preparation timed out. Try another source or upload your audio.')),timeoutMs);
   const job={state:'preparing',kind:'prepare',stage:'connecting',controller,expires:Date.now()+10*60*1000};
   jobs.set(jobId,job);

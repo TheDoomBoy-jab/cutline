@@ -156,3 +156,42 @@ export async function waitForTrackAudio({download, captured, fullTrack = false, 
   const late = await Promise.race([download, wait(graceMs).then(() => null)]);
   return late?.kind === 'download' ? late : first;
 }
+
+// Lucida's track page button ("download track", sometimes just "download").
+export const DOWNLOAD_BUTTON = /\bdownload\b/i;
+
+// Pull Lucida's own explanation out of a track page that showed no download
+// button, so the person sees why instead of a Playwright timeout.
+export function lucidaPageNote(text) {
+  const lines = String(text || '').split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const hit = lines.find(l => /(error|unavailable|not available|failed|could ?n[o']t|no (?:account|stream)|rate.?limit|try again|not found|region|geo)/i.test(l));
+  return (hit || '').slice(0, 140);
+}
+
+// Other Lucida sources to try for a full song when its own source fails.
+export function fallbackServices(trackUrl) {
+  let host = '';
+  try { host = new URL(trackUrl).hostname; } catch {}
+  return ['qobuz', 'tidal', 'deezer'].filter(s => !host.includes(s)).slice(0, 2);
+}
+
+const words = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/\(.*?\)|\[.*?\]|feat\..*$/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+// Pick the search result that is the same song: every title word must match,
+// and when the artist is known at least one artist word must match.
+export function pickMatchingTrack(rows, item) {
+  const want = words(item?.title);
+  const wantArtist = words(item?.artist);
+  if (!want.length) return null;
+  for (const row of rows || []) {
+    const got = new Set(words(row?.title));
+    if (!want.every(w => got.has(w))) continue;
+    if (wantArtist.length) {
+      const artist = new Set(words(row?.artist));
+      if (!wantArtist.some(w => artist.has(w))) continue;
+    }
+    try { return sourceUrl(row.url); } catch {}
+  }
+  return null;
+}
