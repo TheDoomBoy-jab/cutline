@@ -46,6 +46,28 @@ test('preparation survives transient poll timeouts and surfaces real worker fail
   }),/Lucida did not deliver the selected track/);
 });
 
+test('preparation forwards stage updates while polling', async () => {
+  let time = 0, polls = 0;
+  const stages = [];
+  const ready = await waitForMusicPreparation({
+    jobId: 'prep-stage',
+    auth: 'Bearer test',
+    now: () => time,
+    delay: async ms => { time += ms; },
+    intervalMs: 1000,
+    timeoutMs: 10000,
+    onProgress: (_elapsed, stage) => { if (stage) stages.push(stage); },
+    request: async () => {
+      polls++;
+      if (polls === 1) return {ok: true, json: async () => ({state: 'preparing', stage: 'loading'})};
+      if (polls === 2) return {ok: true, json: async () => ({state: 'preparing', stage: 'downloading'})};
+      return {ok: true, json: async () => ({state: 'ready', downloadUrl: 'https://worker.test/clips/x', title: 'Song'})};
+    },
+  });
+  assert.equal(ready.downloadUrl, 'https://worker.test/clips/x');
+  assert.deepEqual(stages, ['loading', 'downloading']);
+});
+
 test('music search cancels immediately when user switches to another song', async () => {
   const controller = new AbortController();
   let polls = 0;
