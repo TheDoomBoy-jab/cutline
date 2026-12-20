@@ -63,7 +63,11 @@ export function renderFeedback(mount, model) {
   const heading = el('h2', 'creator-feedback-title', model.title);
   heading.id = `${mount.id || 'creator-feedback'}-heading`;
   mount.setAttribute('aria-labelledby', heading.id);
-  mount.append(heading);
+  const head = el('div', 'creator-feedback-head');
+  head.append(heading);
+  // The bubble repeats a fact from the data (how many creators tried it), never a quote.
+  if (model.count) head.append(el('p', 'creator-feedback-burst', `${model.count} creators tried it`));
+  mount.append(head);
   if (model.intro) mount.append(el('p', 'creator-feedback-intro', model.intro));
   const who = model.named.length
     ? `${model.count} creators: ${model.named.map((h) => '@' + h).join(', ')}`
@@ -75,7 +79,7 @@ export function renderFeedback(mount, model) {
     const credit = t.by?.length
       ? (t.by.length === 1 ? '@' + t.by[0] : `${t.by.length} creators: ${t.by.map((h) => '@' + h).join(', ')}`)
       : who;
-    li.append(el('strong', '', t.label), quote, el('span', 'creator-feedback-tag', `Paraphrased · ${credit}`));
+    li.append(el('strong', 'creator-feedback-label', t.label), quote, el('span', 'creator-feedback-tag', `Paraphrased · ${credit}`));
     list.append(li);
   }
   mount.append(list);
