@@ -79,3 +79,9 @@
 .reel-account-folder { grid-column:1/-1; padding:1rem; border:1px solid currentColor; border-radius:1rem; }
 .reel-account-folder > summary { cursor:pointer; font-weight:700; }
 .reel-account-folder > .instagram-actions { margin-block-start:.75rem; }
+/* Page-sections bar stays in reach while you scroll; links land below it (section-nav.js). */
+@media (min-width: 760px) {
+  #studio-workspace > .topbar { position:sticky; top:0; z-index:40; }
+  #studio-workspace :is(section, footer, main, h2)[id], #studio-smart-merge { scroll-margin-top:96px; }
+}
+.topbar nav a[aria-current] { text-decoration:underline; text-underline-offset:.3em; }
