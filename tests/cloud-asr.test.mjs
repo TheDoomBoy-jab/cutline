@@ -113,3 +113,14 @@ test('transcribeWithCloud enforces BYOK key, sends directly to provider, and sur
   assert.equal(sarvamCalls[0].url, 'https://api.sarvam.ai/speech-to-text');
   assert.equal(sarvamCalls[0].init.headers['api-subscription-key'], 'bad');
 });
+
+test('editor captions share BYOK keys with Smart Merge and default 313 MB second-listen off', () => {
+  const editor = fs.readFileSync(path.join(ROOT, 'creator-studio/editor.js'), 'utf8');
+  const client = fs.readFileSync(path.join(ROOT, 'creator-studio/transcript-client.js'), 'utf8');
+  assert.match(editor, /class="caption-asr-provider"/);
+  assert.match(editor, /const ASR_PROVIDER_KEY = 'cutline\.merge\.asrProvider'/);
+  assert.match(editor, /const LANG_KEY = 'cutline\.merge\.language'/);
+  assert.match(editor, /class="caption-second-listen" type="checkbox">/);
+  assert.doesNotMatch(editor, /class="caption-second-listen" type="checkbox" checked>/);
+  assert.match(client, /const runCheck = check && !useCloud/);
+});

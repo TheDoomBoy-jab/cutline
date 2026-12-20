@@ -14,6 +14,7 @@ import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
 import {verifyCaptionsWithGemini, buildFallbackPostCopy, cleanCaptionWord} from './captions-ai.js';
 import {decodeToMono16k, transcribeVerified} from './transcript-client.js';
+import {ASR_PROVIDERS} from './cloud-asr.js';
 import {wordsToCues, retimeCueWords, checkSummary, describeCheck} from './transcript.js';
 import {reviewFlaggedWords} from './caption-check.js';
 import {FANCY_LOOKS, FANCY_FONTS, isFancy, fancyAssFile, createFancyPreview} from './caption-fancy.js';
@@ -162,7 +163,9 @@ export function setupEditor(state, video) {
     <details class="studio-disclosure finish"><summary>💬 Captions, logo and post text</summary>
       <p>Cutline writes captions on your device, then listens a second time to double-check every word. Any word it is unsure about is highlighted so you can play it and fix it. Hindi and Hinglish are written in देवनागरी.</p>
       <label class="small">Spoken language <select class="caption-language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (captions in देवनागरी)</option><option value="en">English</option></select></label>
-      <label class="small"><input class="caption-second-listen" type="checkbox" checked> Double-check every word (one-time download, about 313 MB)</label>
+      <label class="small">Speech engine <select class="caption-asr-provider">${ASR_PROVIDERS.map(p => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
+      <label class="small caption-asr-key-wrap" hidden><span class="caption-asr-key-label">API key</span> <input class="caption-asr-key" type="password" autocomplete="off" placeholder="API key"> <button type="button" class="button small caption-asr-key-clear">Clear</button> <span class="small muted">Shared with Smart merge and saved only in this browser.</span></label>
+      <label class="small caption-second-listen-wrap"><input class="caption-second-listen" type="checkbox"> Double-check every word on-device (optional · ~313 MB model, heavier on CPU/RAM)</label>
       <label class="small"><input class="caption-ai-review" type="checkbox" checked> Let AI fix spelling on highlighted words (only when the fix matches what was said)</label>
       <div class="edit-actions"><button class="button transcribe">Make captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Check highlighted words again</button><button class="button add-caption">Add a caption where paused</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo</button></div>
       <p class="small caption-verify-status" role="status"></p>
@@ -942,6 +945,48 @@ export function setupEditor(state, video) {
   $('.clear-brand').onclick=()=>{logo=null;$('.brand-logo').value='';previewOverlay();};
   $('.save-brand').onclick=()=>{try{localStorage.setItem('cutline-brand',JSON.stringify({color:$('.caption-color').value,style:captionStyle,styleId:styleSelect.value,logo:logo?.src}));message('Brand style and caption look saved for future clips.');}catch{message('Could not save this style.');}};
   const captionContext = () => ({niche: document.getElementById('niche')?.value || ''});
+  // Share spoken language, speech engine and BYOK key with Smart Merge.
+  const LANG_KEY = 'cutline.merge.language';
+  const ASR_PROVIDER_KEY = 'cutline.merge.asrProvider';
+  const asrKeyStorage = provider => `cutline.merge.asrKey.${provider}`;
+  const loadSavedKey = provider => { try { return localStorage.getItem(asrKeyStorage(provider)) || ''; } catch { return ''; } };
+  const saveKey = (provider, value) => {
+    if (!provider || provider === 'local') return;
+    try {
+      const trimmed = String(value || '').trim();
+      if (trimmed) localStorage.setItem(asrKeyStorage(provider), trimmed);
+      else localStorage.removeItem(asrKeyStorage(provider));
+    } catch {}
+  };
+  const capLangEl = $('.caption-language');
+  const capProvEl = $('.caption-asr-provider');
+  const capKeyEl = $('.caption-asr-key');
+  const capKeyWrap = $('.caption-asr-key-wrap');
+  const capKeyLabel = $('.caption-asr-key-label');
+  const capSecondWrap = $('.caption-second-listen-wrap');
+  try {
+    const savedLang = localStorage.getItem(LANG_KEY);
+    if (savedLang && capLangEl && [...capLangEl.options].some(o => o.value === savedLang)) capLangEl.value = savedLang;
+    const savedProv = localStorage.getItem(ASR_PROVIDER_KEY);
+    if (savedProv && capProvEl && [...capProvEl.options].some(o => o.value === savedProv)) capProvEl.value = savedProv;
+  } catch {}
+  const syncCaptionAsr = () => {
+    if (!capProvEl) return;
+    const picked = ASR_PROVIDERS.find(p => p.id === capProvEl.value) || ASR_PROVIDERS[0];
+    const isCloud = picked.id !== 'local';
+    if (capKeyWrap) capKeyWrap.hidden = !isCloud;
+    if (capSecondWrap) capSecondWrap.hidden = isCloud;
+    if (isCloud && capKeyEl) {
+      if (capKeyLabel) capKeyLabel.textContent = picked.keyLabel;
+      capKeyEl.placeholder = picked.placeholder;
+      capKeyEl.value = loadSavedKey(picked.id);
+    }
+  };
+  capLangEl?.addEventListener('change', () => { try { localStorage.setItem(LANG_KEY, capLangEl.value); } catch {} });
+  capProvEl?.addEventListener('change', () => { try { localStorage.setItem(ASR_PROVIDER_KEY, capProvEl.value); } catch {} syncCaptionAsr(); });
+  capKeyEl?.addEventListener('input', () => saveKey(capProvEl?.value, capKeyEl.value));
+  $('.caption-asr-key-clear')?.addEventListener('click', () => { if (capKeyEl) capKeyEl.value = ''; saveKey(capProvEl?.value, ''); });
+  syncCaptionAsr();
   function cleanWords(words) {
     return words.map(word => ({...word, text: cleanCaptionWord(word.text)})).filter(word => word.text);
   }
@@ -958,8 +1003,15 @@ export function setupEditor(state, video) {
       if(changed())return null;
       stopCaptionWorker=()=>controller.abort();
       $('.stop-captions').hidden=false;
-      const stages={'loading-model':'Loading Whisper on your device…','detecting-language':'Listening for the spoken language…','loading-hindi-model':'Hindi heard: loading the Hindi speech model (about 760 MB the first time)…',transcribing:'Whisper is writing the words…','second-listen':'Second listen: loading Meta’s model to check each word…'};
-      const result=await transcribeVerified(samples,{duration,language:$('.caption-language').value,signal:controller.signal,check:$('.caption-second-listen').checked,onProgress:progress=>{
+      const capProvider = $('.caption-asr-provider')?.value || 'local';
+      const capKey = ($('.caption-asr-key')?.value || '').trim();
+      const useCloud = capProvider === 'groq' || capProvider === 'sarvam';
+      if (useCloud && !capKey) {
+        status(`Enter your ${capProvider === 'groq' ? 'Groq' : 'Sarvam'} API key, or switch Speech engine back to On-device.`);
+        return null;
+      }
+      const stages={'loading-model':'Loading Whisper on your device…','detecting-language':'Listening for the spoken language…','loading-hindi-model':'Hindi heard: loading the Hindi speech model (about 760 MB the first time)…',transcribing:useCloud?(capProvider==='groq'?'Groq Whisper turbo is writing the words…':'Sarvam AI is writing the words…'):'Whisper is writing the words…','second-listen':'Second listen: loading Meta’s model to check each word…'};
+      const result=await transcribeVerified(samples,{duration,language:$('.caption-language').value,cloudProvider:capProvider,apiKey:capKey,signal:controller.signal,check:!useCloud&&$('.caption-second-listen').checked,onProgress:progress=>{
         if(changed())return controller.abort();
         status(progress.stage==='listening'?`Second listen: checked ${Math.floor(progress.seconds)} of ${Math.ceil(duration)} seconds…`:(stages[progress.stage]||'Working on captions…'));
       }});
