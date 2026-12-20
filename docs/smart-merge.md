@@ -1,6 +1,13 @@
 # Smart merge: raw clips to one take
 
-`creator-studio/merge.html` turns a folder of raw clips (the usual UGC hand-off: a Drive folder of takes) into one tight video, with a reason for every cut.
+In the studio, choose **Many raw clips → one take** at the top (or open `/?guest#merge`). It turns a folder of raw clips (the usual UGC hand-off: a Drive folder of takes) into one tight video, with a reason for every cut.
+
+## Where it lives
+
+- **Studio:** the "What are you starting with?" switch (`studio-modes.js`) shows the merger panel. **Open merged video in the studio** renders the merge and hands the file to the normal studio flow (timeline review, trims, music, captions, export) through the `cutline-load-video` event.
+- **Agents:** `studio_director` lists `website_get_smart_merge_results` (read-only). It returns counts, timings, cut kinds and delivery labels, with no transcript text, and the director suggests the merger when a visitor has several takes to combine.
+- **Stand-alone:** `/merge.html` mounts the same module (`smart-merge.js`) and downloads the MP4.
+- **More tools:** a mode is a `data-start-mode` button plus a `data-start-panel` section and a mount function in `studio-modes.js`. Captions has a reserved, hidden slot (`#studio-captions`).
 
 ## Flow
 
@@ -14,6 +21,10 @@
    - Clips with no speech fall back to removing quiet stretches; clips with no audio are kept whole.
 4. **Review.** Every line shows whether it is kept, why it was cut, and its delivery cues. Untick or tick any line or small cut. The merged preview plays the kept parts in order.
 5. **Export.** FFmpeg.wasm renders each clip's kept parts to the same size (1080×1920 or 1920×1080 by majority orientation), 30 fps, 48 kHz stereo AAC with 20 ms audio fades at each cut, then joins the parts without re-encoding. An edit list (`cutline-smart-merge/v1` JSON) can be downloaded too.
+
+## File formats
+
+MP4, MOV (including iPhone HEVC), M4V, WebM, MKV and 3GP. If the browser can't show a clip's picture (it reports a 0×0 frame) or can't decode its audio, the built-in FFmpeg.wasm converter (about 30 MB, loaded once) extracts 16 kHz mono audio for the speech model and makes a small H.264 copy for the preview. Export always encodes from the original file, applying its rotation. Tested in Chrome with an iPhone-style HEVC .mov rotated 90°, a ProRes .mov with PCM audio, an H.264 .mkv with Opus and a VP9 .webm.
 
 ## Delivery cues (what they are and aren't)
 

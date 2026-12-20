@@ -83,3 +83,18 @@ test('reviewNote flags a stretched word where Whisper may have hidden a repeat',
   const [ok] = phrasesFromWords(cleanWords([{text: 'fine', start: 0, end: .4}]));
   assert.equal(reviewNote(ok), null);
 });
+
+test('parseProbeLog reads an iPhone HEVC .mov banner and swaps size for rotation', async () => {
+  const {parseProbeLog} = await import('../creator-studio/merge-sources.js');
+  const log = `Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'probe.mov':
+  Duration: 00:00:12.35, start: 0.000000, bitrate: 1795 kb/s
+  Stream #0:0[0x1](und): Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv, progressive), 1920x1080, 1714 kb/s, 30 fps
+      Side data:
+        displaymatrix: rotation of -90.00 degrees
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 16000 Hz, mono, fltp, 69 kb/s`;
+  assert.deepEqual(parseProbeLog(log), {duration: 12.35, width: 1080, height: 1920, rotation: -90, codec: 'hevc', hasVideo: true, hasAudio: true});
+  const silent = parseProbeLog('Duration: 00:01:02.50\n  Stream #0:0: Video: prores (apco), yuv422p10le, 540x960');
+  assert.equal(silent.duration, 62.5);
+  assert.equal(silent.hasAudio, false);
+  assert.equal(parseProbeLog('garbage').hasVideo, false);
+});

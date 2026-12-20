@@ -62,3 +62,18 @@ export async function downloadVideo(url, name, {onProgress = () => {}, signal, m
   const mime = type.startsWith('video/') ? type : /\.mov$/i.test(name) ? 'video/quicktime' : 'video/mp4';
   return new File(parts, name, {type: mime});
 }
+
+// Read duration, frame size, rotation and whether there is audio from
+// FFmpeg's "-i" banner. Used when the browser itself can't open a file
+// (for example HEVC .mov from an iPhone on a browser without HEVC support).
+export function parseProbeLog(text) {
+  const log = String(text || '');
+  const d = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log);
+  const duration = d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : null;
+  const video = /Stream #\d+:\d+[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})/.exec(log);
+  const rotation = Number(/rotation of (-?\d+(?:\.\d+)?) degrees/.exec(log)?.[1] ?? /rotate\s*:\s*(-?\d+)/.exec(log)?.[1] ?? 0);
+  let width = video ? Number(video[1]) : 0, height = video ? Number(video[2]) : 0;
+  if (Math.abs(Math.round(rotation)) % 180 === 90) [width, height] = [height, width];
+  const codec = /Video:\s*([a-z0-9_]+)/i.exec(log)?.[1] || null;
+  return {duration, width, height, rotation, codec, hasVideo: Boolean(video), hasAudio: /Stream #\d+:\d+[^\n]*Audio:/.test(log)};
+}
