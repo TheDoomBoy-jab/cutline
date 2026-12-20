@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="reel-explorer.css">
   <link rel="stylesheet" href="story-structure.css">
   <link rel="stylesheet" href="cover-review.css">
+  <link rel="stylesheet" href="tour/tour.css">
 </head>
 <body>
   <div id="sign-in">
@@ -57,6 +58,7 @@
             <a href="#page2">What's inside</a>
             <a href="./?guest#merge">Smart merge</a>
             <a href="./creators.html">What creators said</a>
+            <a href="./?guest#tour">Studio tour</a>
             <a href="#sign-in-card-wrap">Sign in</a>
           </div>
           <div id="btn-right">
@@ -168,7 +170,7 @@
   <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#merge">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#live-insights">Insights</a><a href="#pack">Export</a><a href="./creators.html">Creators</a><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
+    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#merge">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#live-insights">Insights</a><a href="#pack">Export</a><a href="./creators.html">Creators</a><button type="button" class="topbar-tour" data-tour-open aria-haspopup="dialog"><span aria-hidden="true">✳</span> Tour</button><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
   </header>
   <main id="studio">
     <section class="poster" aria-labelledby="poster-title">
@@ -188,6 +190,7 @@
           </div>
           <p class="merge-hint">Add your raw clips in the <a href="#studio-smart-merge">Smart merge panel below</a>. Cutline keeps the best take of each line and opens one clean video here.</p>
           <p class="start-alt">No video handy? <a href="./judge-demo.html">Try a sample Reel</a> or <button id="load-sample" class="link-button" type="button">load the studio sample</button></p>
+          <p class="start-alt start-tour">New here? <button class="link-button" type="button" data-tour-open aria-haspopup="dialog">Take the 1-minute studio tour</button></p>
         </div>
         <div class="hero-foot">
           <small>Your footage stays in this browser. Works with MP4, MOV, M4V, WebM and MKV.</small>
@@ -467,4 +470,4 @@
     <button id="logout-proceed" class="button primary" type="button">Log out</button>
   </div>
 </dialog>
-<script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script><script type="module" src="account-reels.js"></script><script type="module" src="reel-explorer.js"></script><script type="module" src="gentle-rain/motion.js"></script></body></html>
+<script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script><script type="module" src="account-reels.js"></script><script type="module" src="reel-explorer.js"></script><script type="module" src="gentle-rain/motion.js"></script><script type="module" src="tour/tour.js"></script></body></html>
