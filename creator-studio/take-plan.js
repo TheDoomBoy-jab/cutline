@@ -7,8 +7,14 @@
 // volume, trailing off). They are not a judgment of how the speaker feels.
 // Pure functions, no DOM, so the planner runs in Node tests and browsers.
 
-export const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'ah', 'ahh', 'hmm', 'mm', 'mmm']);
-const SOFT_FILLERS = new Set(['like', 'basically', 'actually', 'literally', 'so']);
+export const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'ah', 'ahh', 'hmm', 'mm', 'mmm',
+  // Hindi hesitation sounds as Whisper writes them in Devanagari. Only sounds
+  // that are never a real word: "हम" (we), "आ" (come) and "तो" (so) stay.
+  'अं', 'अम', 'अम्म', 'उम', 'उम्म', 'उं', 'हम्म', 'ह्म्म', 'हम्मम', 'उह', 'अह', 'एह', 'ऍ', 'म्म']);
+const SOFT_FILLERS = new Set(['like', 'basically', 'actually', 'literally', 'so', 'मतलब', 'यानी', 'वैसे']);
+// A sentence ends at . ! ? or the Hindi danda (। ॥).
+const SENTENCE_END = /[.!?।॥]["')\]]*$/;
+const DEVANAGARI = /\p{Script=Devanagari}/u;
 
 export const DEFAULTS = Object.freeze({
   phraseGap: 0.55,        // a pause longer than this ends a line
@@ -26,7 +32,9 @@ export function naturalCompare(a, b) {
 }
 
 export function normalizeWord(text) {
-  return String(text || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}']+/gu, '').replace(/^'+|'+$/g, '');
+  // Keep combining marks: in Hindi the vowel signs carry meaning, so "है",
+  // "हूँ" and "हो" must stay three different words, not all "ह".
+  return String(text || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}']+/gu, '').replace(/^'+|'+$/g, '');
 }
 
 // Whisper sometimes gives only phrase-level chunks. Spread their words evenly
@@ -89,7 +97,7 @@ export function phrasesFromWords(words, {phraseGap = DEFAULTS.phraseGap} = {}) {
   };
   for (const word of words) {
     const previous = current.at(-1);
-    if (previous && (word.start - previous.end > phraseGap || /[.!?]["')\]]*$/.test(previous.text))) flush();
+    if (previous && (word.start - previous.end > phraseGap || SENTENCE_END.test(previous.text))) flush();
     current.push(word);
   }
   flush();
@@ -304,7 +312,7 @@ export function planSmartMerge(inputClips, options = {}) {
     const words = line.words.filter(w => !FILLERS.has(w.norm));
     for (const w of line.words) {
       if (FILLERS.has(w.norm) && w.end - w.start >= 0.12) {
-        cuts.get(line.clip).push({start: w.start, end: w.end, kind: 'filler', reason: `Filler "${w.text.replace(/[^\p{L}]/gu, '')}"`});
+        cuts.get(line.clip).push({start: w.start, end: w.end, kind: 'filler', reason: `Filler "${w.text.replace(/[^\p{L}\p{M}]/gu, '')}"`});
       }
     }
     for (let i = 0; i < words.length; i++) {
@@ -313,6 +321,9 @@ export function planSmartMerge(inputClips, options = {}) {
         for (let j = 0; j < k && same; j++) same = Boolean(words[i + j].norm) && words[i + j].norm === words[i + k + j].norm;
         if (!same || words[i + k].start - words[i + k - 1].end > 1.2) continue;
         if (k === 1 && words[i].norm.length > 6) continue; // "very very" style emphasis on long words is rare; skip
+        // Hindi doubles words on purpose ("धीरे धीरे", "बार बार", "अलग अलग"): a
+        // doubled Hindi word is only a stutter when a hesitation separates the two.
+        if (k === 1 && DEVANAGARI.test(words[i].text) && words[i + 1].start - words[i].end < 0.3) continue;
         const said = words.slice(i, i + k).map(w => w.text).join(' ');
         cuts.get(line.clip).push({start: words[i].start, end: words[i + k].start,
           kind: k === 1 ? 'stutter' : 'false-start', reason: k === 1 ? `Stutter: "${said} ${words[i + 1].text}"` : `Restart: "${said}" is said again right after`});

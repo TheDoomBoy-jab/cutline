@@ -142,7 +142,8 @@ export function setupEditor(state, video) {
       <div class="camera-angles-list small muted">No camera angle keyframes active yet. Plan from speech or add a custom span above.</div>
     </details>
     <details class="studio-disclosure finish"><summary>Captions &amp; posting pack</summary>
-      <p>Whisper writes the captions on your device, then a second speech model (Meta’s, which only writes the sounds it hears) listens again and every word is matched against it. Words the two do not agree on are highlighted so you can listen to them. Agreement makes a mistake less likely, not impossible.</p>
+      <p>Whisper writes the captions on your device (Hindi and Hinglish in Devanagari, like YouTube’s Hindi captions), then a second speech model (Meta’s, which only writes the sounds it hears) listens again and every word is matched against it. Words the two do not agree on are highlighted so you can listen to them. Agreement makes a mistake less likely, not impossible.</p>
+      <label class="small">Spoken language <select class="caption-language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish (captions in देवनागरी)</option><option value="en">English</option></select></label>
       <label class="small"><input class="caption-second-listen" type="checkbox" checked> Second listen to check every word (Meta’s model downloads about 313 MB once)</label>
       <label class="small"><input class="caption-ai-review" type="checkbox" checked> Grammar and sense pass on highlighted words (Cutline’s Gemini; a fix is applied only if it is closer to what the audio model heard)</label>
       <div class="edit-actions"><button class="button transcribe">Generate checked captions</button><button type="button" class="button stop-captions" hidden>Stop generating</button><button class="button verify-captions" type="button">Re-check highlighted words</button><button class="button add-caption">Add caption at playhead</button><button class="button clear-captions" type="button">Clear captions</button><button class="button undo-edit-inline" type="button" disabled>Undo caption</button></div>
@@ -777,8 +778,8 @@ export function setupEditor(state, video) {
       if(changed())return null;
       stopCaptionWorker=()=>controller.abort();
       $('.stop-captions').hidden=false;
-      const stages={'loading-model':'Loading Whisper on your device…',transcribing:'Whisper is writing the words…','second-listen':'Second listen: loading Meta’s model to check each word…'};
-      const result=await transcribeVerified(samples,{duration,signal:controller.signal,check:$('.caption-second-listen').checked,onProgress:progress=>{
+      const stages={'loading-model':'Loading Whisper on your device…','detecting-language':'Listening for the spoken language…','loading-hindi-model':'Hindi heard: loading the Hindi speech model (about 760 MB the first time)…',transcribing:'Whisper is writing the words…','second-listen':'Second listen: loading Meta’s model to check each word…'};
+      const result=await transcribeVerified(samples,{duration,language:$('.caption-language').value,signal:controller.signal,check:$('.caption-second-listen').checked,onProgress:progress=>{
         if(changed())return controller.abort();
         status(progress.stage==='listening'?`Second listen: checked ${Math.floor(progress.seconds)} of ${Math.ceil(duration)} seconds…`:(stages[progress.stage]||'Working on captions…'));
       }});
@@ -798,7 +799,7 @@ export function setupEditor(state, video) {
       renderCaptions();previewOverlay();
       const check=checkSummary(words);
       const detail=result.checked?describeCheck(check):`The second listen did not run${result.checkError?` (${result.checkError})`:''}, so no word is checked yet. Listen before publishing.`;
-      status(`Wrote ${cues.length} caption lines (${words.length} words). ${detail}`);
+      status(`Wrote ${cues.length} caption lines (${words.length} words)${result.language==='hi'?' in Hindi (Devanagari)':''}. ${detail}`);
       return {cues,postCopy:$('.post-copy').value,summary:check,appropriate:true};
     }catch(error){
       if(source===state.file)status(controller.signal.aborted?'Caption generation stopped.':(error?.message||'Could not generate captions.'));

@@ -1,6 +1,7 @@
 // Shared word-level transcript helpers (captions + smart merge).
 // A word is {text, start, end}. Times are seconds in the source clip.
 // Everything here is pure so it runs in the browser, in workers and in node tests.
+import {visibleLength} from './speech-language.js';
 
 export function normalizeWord(text) {
   return String(text ?? '')
@@ -293,7 +294,8 @@ export function describeCheck(summary) {
   return parts.join(' ');
 }
 
-const SENTENCE_END = /[.!?…]["')\]]*$/;
+// Sentence ends, including the Hindi danda (। ॥).
+const SENTENCE_END = /[.!?…।॥]["')\]]*$/;
 
 // Group words into short caption cues that each carry their words.
 export function wordsToCues(words = [], {maxWords = 5, maxChars = 30, maxGap = 0.6, maxSeconds = 3.2} = {}) {
@@ -307,7 +309,8 @@ export function wordsToCues(words = [], {maxWords = 5, maxChars = 30, maxGap = 0
   for (const word of words) {
     const last = current.at(-1);
     if (last) {
-      const chars = current.reduce((n, w) => n + w.text.length + 1, 0) + word.text.length;
+      // Visible letters, so Hindi vowel signs and conjuncts don't count double.
+      const chars = current.reduce((n, w) => n + visibleLength(w.text) + 1, 0) + visibleLength(word.text);
       if (current.length >= maxWords || chars > maxChars || word.start - last.end > maxGap
         || word.end - current[0].start > maxSeconds || SENTENCE_END.test(last.text)) flush();
     }
