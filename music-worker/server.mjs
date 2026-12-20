@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
-import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl, resolvePrepareItem} from './lib.mjs';
+import {searchInput, searchUrl, parseTracks, sourceUrl, clipSeconds, ffmpegArgs, newTicket, clipLifetimeMs, fastCatalogSearch, fastDeezerFullSearch, findFastPreviewUrl, isAllowedPreviewUrl, resolvePrepareItem, waitForTrackAudio} from './lib.mjs';
 import {browserMode, openRemotePage, waitForLucida, waitForTrackResults} from './browser.mjs';
 import {createWorkQueue} from './queue.mjs';
 
@@ -146,22 +146,25 @@ async function prepare(input, signal = null, onStage = () => {}) {
           onStage('loading');
           await page.goto('https://lucida.to/?url='+encodeURIComponent(url),{waitUntil:'domcontentloaded',timeout:browserConfig.mode==='brightdata'?45000:25000});
           await waitForLucida(page,browserConfig.mode);
+          // Largest audio response seen after the download click. Responses from
+          // before the click (page previews, ads) are ignored.
           let capturedAudio = null;
+          let armed = false;
           let resolveCaptured = null;
           const minAudioBytes = input.fullTrack ? 600_000 : 30_000;
           const capturedPromise = new Promise(resolve => { resolveCaptured = resolve; });
           const onResponse = async (res) => {
             try {
-              if (res.status() !== 200) return;
+              if (!armed || res.status() !== 200) return;
               if (input.fullTrack && isAllowedPreviewUrl(res.url())) return;
               const headers = res.headers();
               if (headers['content-range']) return;
               const ct = (headers['content-type'] || '').toLowerCase();
               if (ct.startsWith('audio/') || ct.includes('octet-stream')) {
                 const buf = await res.body();
-                if (buf && buf.length >= minAudioBytes) {
+                if (buf && buf.length >= minAudioBytes && (!capturedAudio || buf.length > capturedAudio.length)) {
                   capturedAudio = buf;
-                  resolveCaptured?.({kind: 'response', buf});
+                  resolveCaptured?.({kind: 'response'});
                 }
               }
             } catch {}
@@ -172,10 +175,11 @@ async function prepare(input, signal = null, onStage = () => {}) {
             .then(transfer => (transfer ? {kind: 'download', transfer} : null))
             .catch(() => null);
           try {
+            armed = true;
             await page.getByRole('button',{name:/download track/i}).click({timeout:10000});
-            const outcome = await Promise.race([downloadPromise, capturedPromise]);
-            if (outcome?.kind === 'response' && outcome.buf) {
-              await writeFile(original, outcome.buf);
+            const outcome = await waitForTrackAudio({download: downloadPromise, captured: capturedPromise, fullTrack: input.fullTrack === true});
+            if (outcome?.kind === 'response' && capturedAudio) {
+              await writeFile(original, capturedAudio);
               return;
             }
             if (!outcome?.transfer) {

@@ -159,7 +159,17 @@ test('drive-file Edge relay blocks cross-site/invalid requests and streams confi
   }));
   assert.equal(crossSite.status, 403);
 
-  const badId = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=https://evil.example'));
+  const noHeader = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=1abcdefghij123456'));
+  assert.equal(noHeader.status, 403);
+
+  const navigate = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=1abcdefghij123456', {
+    headers: {'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate'},
+  }));
+  assert.equal(navigate.status, 403);
+
+  const badId = await handleDriveFileRequest(new Request('https://example.com/api/drive-file?id=https://evil.example', {
+    headers: {'sec-fetch-site': 'same-origin'},
+  }));
   assert.equal(badId.status, 400);
 
   const calls = [];
@@ -189,4 +199,24 @@ test('drive-file Edge relay blocks cross-site/invalid requests and streams confi
   assert.equal(ok.headers.get('content-type'), 'video/quicktime');
   assert.equal(ok.headers.get('content-disposition'), 'attachment; filename="IMG_6181.MOV"');
   assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('drive-file Edge relay refuses non-video files and forces downloads', async () => {
+  const {handleDriveFileRequest} = await import('../creator-studio/api/drive-file.js');
+  const req = () => new Request('https://example.com/api/drive-file?id=1abcdefghij123456', {
+    headers: {'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors'},
+  });
+  const serve = (type, extra = {}) => async () => new Response(new Uint8Array([1, 2]), {status: 200, headers: {'content-type': type, ...extra}});
+
+  assert.equal((await handleDriveFileRequest(req(), serve('image/svg+xml'))).status, 415);
+  assert.equal((await handleDriveFileRequest(req(), serve('application/javascript'))).status, 415);
+  assert.equal((await handleDriveFileRequest(req(), serve('video/mp4', {'content-length': String(2e9)}))).status, 413);
+
+  const inline = await handleDriveFileRequest(req(), serve('application/octet-stream', {'content-disposition': 'inline; filename="clip.mp4"'}));
+  assert.equal(inline.status, 200);
+  assert.equal(inline.headers.get('content-disposition'), 'attachment; filename="clip.mp4"');
+
+  const bare = await handleDriveFileRequest(req(), serve('video/mp4'));
+  assert.equal(bare.headers.get('content-disposition'), 'attachment');
+  assert.equal(bare.headers.get('content-type'), 'video/mp4');
 });
