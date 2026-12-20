@@ -14,9 +14,11 @@ export const DEFAULTS = Object.freeze({
   phraseGap: 0.55,        // a pause longer than this ends a line
   repeatSimilarity: 0.6,  // share of words two lines must have in common to count as retakes
   minRepeatWords: 3,      // shorter lines ("okay", "so yeah") are never treated as retakes
-  keepPause: 0.18,        // breathing room kept around each line
+  keepPause: 0.2,         // breathing room kept around each line
+  wordPad: [0.08, 0.14],  // every kept word is protected by this much before/after
   deadAir: 0.5,           // pauses longer than this are tightened
   minSegment: 0.25,       // kept ranges shorter than this are dropped
+  minCut: 0.3,            // silent gaps shorter than this are left in
 });
 
 export function naturalCompare(a, b) {
@@ -44,7 +46,7 @@ export function wordsFromChunks(chunks = []) {
 
 export function cleanWords(words = [], duration = Infinity) {
   return words
-    .map(w => ({text: String(w.text ?? '').trim(), start: Number(w.start ?? w.timestamp?.[0]), end: Number(w.end ?? w.timestamp?.[1])}))
+    .map(w => ({text: String(w.text ?? '').trim(), start: Number(w.start ?? w.timestamp?.[0]), end: Number(w.end ?? w.timestamp?.[1]), ...(w.quiet ? {quiet: true} : {})}))
     .filter(w => w.text && Number.isFinite(w.start) && Number.isFinite(w.end))
     .map(w => ({...w, start: Math.max(0, Math.min(w.start, duration)), end: Math.max(0, Math.min(Math.max(w.end, w.start + 0.04), duration)), norm: normalizeWord(w.text)}))
     .filter(w => w.end > w.start)
@@ -58,7 +60,9 @@ export function snapWordsToAudio(words, envelope) {
   if (!envelope?.values?.length || !(envelope.rate > 0)) return words;
   const sorted = [...envelope.values].sort((a, b) => a - b);
   const loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
-  const floor = Math.max(0.008, loud * 0.1);
+  // A low floor: only true silence counts, so soft consonants and quiet
+  // words keep their edges.
+  const floor = Math.max(0.004, loud * 0.05);
   const voiced = t => (envelope.values[Math.floor(t * envelope.rate)] ?? 0) >= floor;
   const step = 1 / envelope.rate;
   return words.map(w => {
@@ -242,8 +246,30 @@ export function planSmartMerge(inputClips, options = {}) {
   const cuts = new Map(clips.map(c => [c, []]));
   const cutLine = (line, kind, reason) => { line.cut = {kind, reason}; cuts.get(line.clip).push({start: line.start, end: line.end, kind, reason, wholeLine: true}); };
 
+  // An editor pass (a language model reading the script like a human editor)
+  // decides which whole lines go. Its decisions are already checked by
+  // merge-editor.js; the rules below only run without it.
+  const editor = Array.isArray(opts.editor) ? opts.editor : null;
+  const takes = [];
+  if (editor) {
+    for (const d of editor) {
+      const line = lines[d.i];
+      if (!line || line.cut) continue;
+      const kept = Number.isInteger(d.keep) ? lines[d.keep] : null;
+      const where = kept ? (kept.clip === line.clip ? ` Kept the take at ${fmt(kept.start)}.` : ` Kept the take in ${kept.clip.name} at ${fmt(kept.start)}.`) : '';
+      cutLine(line, d.kind, `${d.why}${where}`.trim());
+      line.cut.by = 'editor';
+      if (kept) {
+        let take = takes.find(t => t.keptLine === kept);
+        if (!take) takes.push(take = {keptLine: kept, text: kept.text, kept: {clip: kept.clip.id, start: kept.start, end: kept.end, score: kept.cues.score}, dropped: []});
+        take.dropped.push({clip: line.clip.id, start: line.start, end: line.end, score: line.cues.score});
+      }
+    }
+    takes.forEach(t => delete t.keptLine);
+  }
+
   // 3. False starts: a short line that the very next line (same clip) restarts.
-  for (let i = 0; i + 1 < lines.length; i++) {
+  for (let i = 0; !editor && i + 1 < lines.length; i++) {
     const a = lines[i], b = lines[i + 1];
     if (a.clip !== b.clip || a.cut || !a.tokens.length) continue;
     const head = b.tokens.slice(0, a.tokens.length);
@@ -254,8 +280,7 @@ export function planSmartMerge(inputClips, options = {}) {
   }
 
   // 4. Retakes across all clips: keep the strongest take of each repeated line.
-  const takes = [];
-  const candidates = lines.filter(l => !l.cut);
+  const candidates = editor ? [] : lines.filter(l => !l.cut);
   for (const group of groupRetakes(candidates, opts)) {
     const members = group.map(i => candidates[i]);
     const longest = Math.max(...members.map(m => m.tokens.length));
@@ -316,7 +341,25 @@ export function planSmartMerge(inputClips, options = {}) {
     }
     // Remove word-level cuts (fillers, stutters) from kept ranges.
     const inner = clipCuts.filter(c => ['filler', 'stutter', 'false-start'].includes(c.kind) && !c.wholeLine);
-    keep = subtract(keep, inner).filter(r => r.end - r.start >= opts.minSegment);
+    // Never cut into a word that stays: every word of a kept line, outside the
+    // word-level cuts, is protected with a little air either side.
+    const keptWords = clipLines.filter(l => !l.cut).flatMap(l => l.words)
+      .filter(w => !inner.some(c => w.start >= c.start - 1e-3 && w.end <= c.end + 1e-3 + 0.02 && w.start < c.end - 1e-3));
+    const [padBefore, padAfter] = opts.wordPad;
+    keep = mergeRanges([...keep, ...keptWords.map(w => ({start: Math.max(0, w.start - padBefore), end: Math.min(clip.duration, w.end + padAfter)}))]);
+    keep = subtract(keep, inner);
+    keep = mergeRanges([...keep, ...keptWords.map(w => ({start: w.start, end: w.end}))], 0.01)
+      .filter(r => r.end - r.start >= opts.minSegment || keptWords.some(w => w.start < r.end && w.end > r.start));
+    const removedWords = clipLines.filter(l => l.cut).flatMap(l => l.words);
+    keep = settleEdges(keep, clip, keptWords, removedWords, inner);
+    // A gap shorter than a beat that removes nothing but silence is not worth a
+    // cut (it only risks a click): join those ranges back up.
+    keep = keep.reduce((out, r) => {
+      const last = out.at(-1);
+      const hidesSomething = last && (removedWords.some(w => w.end > last.end && w.start < r.start) || inner.some(c => c.end > last.end && c.start < r.start));
+      if (last && r.start - last.end < opts.minCut && !hidesSomething) last.end = r.end; else out.push({...r});
+      return out;
+    }, []);
     // Everything else not kept is dead air (lead-in, tail, long pauses).
     const explained = mergeRanges(clipCuts);
     for (const gap of invert(keep, clip.duration)) {
@@ -331,7 +374,7 @@ export function planSmartMerge(inputClips, options = {}) {
       id: clip.id, name: clip.name, duration: clip.duration,
       keep: keep.map(round), cuts: clipCuts.map(round),
       lines: clipLines.map(l => ({start: +l.start.toFixed(3), end: +l.end.toFixed(3), text: l.text,
-        kept: !l.cut, cut: l.cut || null, delivery: l.cues, review: reviewNote(l)})),
+        kept: !l.cut, cut: l.cut || null, delivery: l.cues, review: reviewNote(l), quiet: l.words.every(w => w.quiet) || undefined})),
     };
   });
 
@@ -342,8 +385,45 @@ export function planSmartMerge(inputClips, options = {}) {
   return {
     clips: result, takes,
     summary: {clips: result.length, sourceSeconds: +total.toFixed(2), mergedSeconds: +kept.toFixed(2),
-      removedSeconds: +(total - kept).toFixed(2), counts, baseline: {pace: baseline.pace && +baseline.pace.toFixed(2)}},
+      removedSeconds: +(total - kept).toFixed(2), counts, baseline: {pace: baseline.pace && +baseline.pace.toFixed(2)}, decidedBy: editor ? 'editor' : 'rules'},
   };
+}
+
+// Move each cut point to the quietest moment near it, inside the pause, so a
+// cut lands in silence rather than on a breath or the tail of a word. A cut
+// never moves into a kept word, a removed word or a word-level cut.
+export function settleEdges(keep, clip, keptWords = [], cutWords = [], inner = []) {
+  const env = clip.envelope;
+  if (!env?.values?.length || !(env.rate > 0)) return keep;
+  const words = [...keptWords, ...cutWords];
+  const level = t => env.values[Math.min(env.values.length - 1, Math.max(0, Math.floor(t * env.rate)))] ?? 0;
+  const quietest = (from, to) => {
+    if (!(to - from > 0.02)) return null;
+    let best = null, bestLevel = Infinity;
+    for (let t = from; t <= to; t += 1 / env.rate) { const v = level(t); if (v < bestLevel - 1e-6) { bestLevel = v; best = t; } }
+    return best;
+  };
+  const blocked = (t) => words.some(w => t > w.start - 0.02 && t < w.end + 0.02) || inner.some(c => t > c.start && t < c.end);
+  return keep.map(r => {
+    let {start, end} = r;
+    if (end < clip.duration - 0.05) {
+      const lastWord = keptWords.filter(w => w.end <= end + 1e-3 && w.start < end).reduce((a, w) => (!a || w.end > a.end ? w : a), null);
+      const nextWord = words.filter(w => w.start >= end - 1e-3).reduce((a, w) => (!a || w.start < a.start ? w : a), null);
+      const from = (lastWord ? lastWord.end : end) + 0.06;
+      const to = Math.min(end + 0.25, nextWord ? nextWord.start - 0.04 : clip.duration);
+      const t = quietest(from, to);
+      if (t !== null && !blocked(t)) end = Math.max(from, t);
+    }
+    if (start > 0.05) {
+      const firstWord = keptWords.filter(w => w.start >= start - 1e-3 && w.end > start).reduce((a, w) => (!a || w.start < a.start ? w : a), null);
+      const prevWord = words.filter(w => w.end <= start + 1e-3).reduce((a, w) => (!a || w.end > a.end ? w : a), null);
+      const to = (firstWord ? firstWord.start : start) - 0.05;
+      const from = Math.max(start - 0.25, prevWord ? prevWord.end + 0.04 : 0);
+      const t = quietest(from, to);
+      if (t !== null && !blocked(t)) start = Math.min(to, t);
+    }
+    return {start, end};
+  }).reduce((out, r) => { const last = out.at(-1); if (last && r.start <= last.end) last.end = Math.max(last.end, r.end); else out.push(r); return out; }, []);
 }
 
 // Whisper tends to tidy speech: a quick restart ("so today I, so today I want")

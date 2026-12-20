@@ -236,8 +236,8 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 | Agent network (`studio_director` + 4 specialists) | **Live.** Every agent lists its `website_*` tools; both networks pass `build_network.mjs --check` |
 | Pattern Atlas partner call with consent card | **Live** on a separately deployed site; the agentic-web Stage 1 page check passes on the live URL |
 | Runtime conformance | `runtime/` byte-identical to agentic-web, SHA-256 pinned in `scripts/runtime-upstream.json` (`npm run verify`, I1–I6) |
-| Smart merge (studio: **Many raw clips → one take**; also `/merge.html`) | **Live.** Folder, file or public Drive link in; on-device Whisper finds retakes, false starts, fillers and dead air; one MP4 out. See [docs/smart-merge.md](docs/smart-merge.md) |
-| Tests | 221 passing (`npm test`), CodeQL on every push |
+| Smart merge (studio: **Many raw clips → one take**; also `/merge.html`) | **Live.** Folder, file or public Drive link in; on-device Whisper transcribes, an AI editor pass removes only whole repeated, abandoned or off-script lines (built-in rules if it's off), and no kept word is ever cut; one MP4 out. See [docs/smart-merge.md](docs/smart-merge.md) |
+| Tests | 228 passing (`npm test`), CodeQL on every push |
 | Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled |
 | Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)). The shared Supabase counter is optional; without it, counts are per server instance |
 | Creator trial | 5 people, informal and self-reported. The protocol for a measured trial is written ([docs/hackathon-demo.md](docs/hackathon-demo.md#creator-trial)) but not run yet |
