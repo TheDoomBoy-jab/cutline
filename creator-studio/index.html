@@ -28,11 +28,23 @@
   <link rel="stylesheet" href="smart-merge.css">
   <link rel="stylesheet" href="gentle-rain/theme.css">
   <link rel="stylesheet" href="studio-hero.css">
+  <link rel="stylesheet" href="sticker/sticker.css">
 </head>
 <body>
   <div id="sign-in">
     <div id="rain-experience">
       <section id="page1">
+        <div class="stk-decor stk-hero-decor" aria-hidden="true">
+          <img class="eyes stk-wobble" src="sticker/img/eyes.svg" alt="">
+          <img class="glove stk-wobble" src="sticker/img/glove.svg" alt="">
+          <img class="drip stk-wobble" src="sticker/img/drip.svg" alt="">
+          <img class="spark1" src="sticker/img/sparkle.svg" alt="">
+          <img class="spark2" src="sticker/img/sparkle-yellow.svg" alt="">
+          <img class="spark3" src="sticker/img/sparkle.svg" alt="">
+          <img class="cloud1" src="sticker/img/cloud.svg" alt="">
+          <img class="cloud2" src="sticker/img/cloud.svg" alt="">
+          <div class="stk-burst"><span>Cut the slow bits</span></div>
+        </div>
         <nav aria-label="Welcome navigation">
           <div id="logo">cutline</div>
           <div id="nav-links">
@@ -61,6 +73,7 @@
           </div>
         </div>
       </section>
+      <div class="stk-marquee" aria-hidden="true"><div><span>Cutline</span><span>Find the cut</span><span>Keep your voice</span><span>Cut the slow bits</span><span>Ship the Reel</span><span>Cutline</span><span>Find the cut</span><span>Keep your voice</span><span>Cut the slow bits</span><span>Ship the Reel</span></div></div>
       <main id="sign-in-card-wrap" class="sign-in" aria-labelledby="sign-in-heading">
         <div class="sign-in-art" aria-hidden="true"></div>
         <section class="sign-in-card">
@@ -87,6 +100,7 @@
           </div>
         </section>
       </main>
+      <div class="stk-marquee is-blue" aria-hidden="true"><div><span>Review</span><span>Shape</span><span>Publish</span><span>Learn</span><span>Cutline</span><span>Review</span><span>Shape</span><span>Publish</span><span>Learn</span><span>Cutline</span></div></div>
       <section id="page2">
         <div id="page-container">
           <div class="page-wrapper">
@@ -180,6 +194,13 @@
           </details>
         </div>
       </div>
+      <div class="stk-art-window" aria-hidden="true"><img src="art/dreamscape.webp" alt="" width="1504" height="1128" decoding="async"></div>
+      <div class="stk-decor stk-poster-decor" aria-hidden="true">
+        <img class="eyes stk-wobble" src="sticker/img/eyes.svg" alt="">
+        <img class="drip stk-wobble" src="sticker/img/drip.svg" alt="">
+        <img class="spark1" src="sticker/img/sparkle-yellow.svg" alt="">
+        <div class="stk-burst is-pink"><span>Find the cut</span></div>
+      </div>
     </section>
     <section id="studio-smart-merge" class="panel studio-smart-merge" data-start-panel="merge" aria-labelledby="studio-smart-merge-heading" hidden>
       <header>
@@ -257,6 +278,7 @@
       </div>
     </section>
     <section class="stage" id="history"><div class="section-title"><div><p class="eyebrow">05 / YOUR HISTORY</p><h2>Compare with your own posts</h2></div></div><div class="grid"><div class="panel"><h3>Import creator metrics</h3><p class="muted">Use a CSV you prepared from your own authorized analytics. It is parsed in this browser and is never uploaded or saved by Cutline.</p><label for="history-file">Historical posts CSV</label><input id="history-file" type="file" accept=".csv,text/csv"><p class="small muted">Required columns: date, duration_seconds, reach, followers_at_post, opening_silence_seconds, cuts_per_10_seconds. Optional: niche. Include ordinary and low-performing posts as well as hits.</p><label for="history-niche">Compare within niche</label><input id="history-niche" value="Developer education"><button id="compare-history" class="button primary" disabled>Compare this video</button><p id="history-status" role="status" class="small muted">No history imported.</p></div><div class="panel"><h3>Evidence-based verdict</h3><div id="history-result" class="findings empty">Analyze a real video and import at least 12 comparable posts.</div></div></div></section>
+    <div class="stk-marquee is-pink" aria-hidden="true"><div><span>Reel library</span><span>Review 50 at once</span><span>Saved in this browser</span><span>Reel library</span><span>Review 50 at once</span><span>Saved in this browser</span></div></div>
     <section class="panel batch-panel" id="reel-library" aria-labelledby="batch-heading">
       <header class="library-art"><h2 id="batch-heading">Reel library</h2></header>
       <p>Review up to 50 videos at a time. Reports are saved in this browser. Your footage stays on this device.</p>
@@ -283,6 +305,7 @@
         <div class="comparison-table" id="reel-compare-output" aria-live="polite">Save two reviews to compare them.</div>
       </details>
     </section>
+    <div class="stk-marquee" aria-hidden="true"><div><span>Ask about your edit</span><span>Second opinion</span><span>Agents at work</span><span>Ask about your edit</span><span>Second opinion</span><span>Agents at work</span></div></div>
     <section class="assistant" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask about your edit</h2>
       <p>Get a second opinion on your opening, pacing, or next cut.</p>
@@ -296,6 +319,7 @@
       </div>
     </section>
     <section class="instagram-connect" id="instagram-connect" hidden aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
+    <div class="stk-marquee is-green" aria-hidden="true"><div><span>Live Reel insights</span><span>What to try next</span><span>Cutline</span><span>Live Reel insights</span><span>What to try next</span><span>Cutline</span></div></div>
     <section id="live-insights" class="instagram-connect live-insights" aria-labelledby="live-insights-heading">
       <div>
         <h2 id="live-insights-heading">Live Reel insights</h2>

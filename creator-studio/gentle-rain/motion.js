@@ -154,15 +154,63 @@ function rippleEffect(surface) {
     canvas.height = height;
     const ctx = canvas.getContext("2d", { alpha: true });
 
+    // Colours and face come from CSS custom properties on the host, so a theme
+    // can restyle the watery wordmark without touching this file.
     function drawWordmark() {
-      ctx.fillStyle = "#fd7024";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#FFF0B3";
-      const fontSize = studio ? canvas.height * .77 : canvas.width * .26;
-      ctx.font = `italic bold ${fontSize}px Gabarito`;
+      const css = getComputedStyle(host);
+      const read = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+      const bg = read("--water-bg", "#fd7024");
+      const fill = read("--water-fill", "#FFF0B3");
+      const stroke = read("--water-stroke", "");
+      const shadow = read("--water-shadow", "");
+      const family = read("--water-font", "Gabarito").replace(/^["']|["']$/g, "");
+      const style = read("--water-style", "italic");
+      const sticker = Boolean(stroke);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (bg !== "transparent") {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      let fontSize = studio ? canvas.height * .77 : canvas.width * .26;
+      let x = canvas.width / 2;
+      let y = canvas.height / 2;
+      const word = studio ? "Cutline" : "cutline";
+      let maxWidth = canvas.width * .94;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const heading = host.matches("h1") ? host : host.querySelector("h1");
+      if (sticker && heading?.firstChild) {
+        // Paint the word exactly where the page's own heading sets it.
+        const range = document.createRange();
+        range.selectNodeContents(heading.firstChild);
+        const box = range.getBoundingClientRect();
+        const hostBox = host.getBoundingClientRect();
+        const sx = canvas.width / Math.max(1, hostBox.width);
+        const sy = canvas.height / Math.max(1, hostBox.height);
+        ctx.setTransform(1, 0, 0, sy / sx, 0, 0);
+        fontSize = parseFloat(getComputedStyle(heading).fontSize) * sx;
+        x = (box.left - hostBox.left + box.width / 2) * sx;
+        y = (box.top - hostBox.top + box.height / 2) * sx;
+        maxWidth = canvas.width;
+      }
+      ctx.font = `${style} ${sticker ? 400 : "bold"} ${fontSize}px "${family}"`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(studio ? "Cutline" : "cutline", canvas.width / 2, canvas.height / 2, canvas.width * .94);
+      if (sticker) {
+        // Stacked sticker type: black, colour, black offsets under an outlined face
+        const layers = [[.085, stroke], [.06, shadow || stroke], [.03, stroke]];
+        ctx.lineJoin = "round";
+        ctx.lineWidth = fontSize * .05;
+        for (const [offset, colour] of layers) {
+          ctx.fillStyle = colour;
+          ctx.strokeStyle = colour;
+          ctx.strokeText(word, x + fontSize * offset, y + fontSize * offset, maxWidth);
+          ctx.fillText(word, x + fontSize * offset, y + fontSize * offset, maxWidth);
+        }
+        ctx.strokeStyle = stroke;
+        ctx.strokeText(word, x, y, maxWidth);
+      }
+      ctx.fillStyle = fill;
+      ctx.fillText(word, x, y, maxWidth);
     }
     drawWordmark();
 
@@ -170,6 +218,7 @@ function rippleEffect(surface) {
     textTexture.minFilter = THREE.LinearFilter;
     textTexture.magFilter = THREE.LinearFilter;
     textTexture.format = THREE.RGBAFormat;
+    textTexture.premultiplyAlpha = true;
 
     new ResizeObserver(() => {
       if (!host.clientWidth || !host.clientHeight) return;
@@ -222,7 +271,7 @@ function rippleEffect(surface) {
       rtB = temp;
 
       surface.style.opacity = "1";
-      if (studio && frame === 1) host.classList.add("water-ready");
+      if (frame === 1) host.classList.add("water-ready");
       schedule();
     };
 
