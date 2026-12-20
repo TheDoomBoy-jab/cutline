@@ -98,3 +98,52 @@ test('parseProbeLog reads an iPhone HEVC .mov banner and swaps size for rotation
   assert.equal(silent.hasAudio, false);
   assert.equal(parseProbeLog('garbage').hasVideo, false);
 });
+
+test('parseLinks accepts bare Drive links without https:// prefix', () => {
+  const links = parseLinks('drive.google.com/drive/folders/1aaaaaaaaaaaaaaaaaaaaaaaaaaa\ndrive.google.com/file/d/1bbbbbbbbbbbbbbbbbbbbbbbbbbb/view');
+  assert.deepEqual(links, [
+    {kind: 'drive-folder', id: '1aaaaaaaaaaaaaaaaaaaaaaaaaaa'},
+    {kind: 'drive-file', id: '1bbbbbbbbbbbbbbbbbbbbbbbbbbb'},
+  ]);
+});
+
+test('driveConfirmUrlFromHtml and downloadVideo retry Google virus-scan HTML once', async () => {
+  const {driveConfirmUrlFromHtml, filenameFromResponse, downloadVideo} = await import('../creator-studio/merge-sources.js');
+  const html = `<form id="download-form" action="https://drive.usercontent.google.com/download" method="get">
+    <input type="hidden" name="id" value="1abcdefghij123456">
+    <input type="hidden" name="export" value="download">
+    <input type="hidden" name="confirm" value="t">
+    <input type="hidden" name="uuid" value="abcd-efgh-9999">
+  </form>`;
+  const retry = driveConfirmUrlFromHtml(html, 'fallback');
+  assert.equal(retry, 'https://drive.usercontent.google.com/download?id=1abcdefghij123456&export=download&confirm=t&uuid=abcd-efgh-9999');
+
+  const fakeRes = {headers: new Headers({'content-disposition': 'attachment; filename="IMG_4321.MOV"', 'content-type': 'video/quicktime'})};
+  assert.equal(filenameFromResponse(fakeRes, 'drive-12345678.mp4'), 'IMG_4321.MOV');
+
+  const noDisp = {headers: new Headers({'content-type': 'video/quicktime'})};
+  assert.equal(filenameFromResponse(noDisp, 'drive-12345678.mp4'), 'drive-12345678.mov');
+
+  const calls = [];
+  const fakeFetch = async url => {
+    calls.push(url);
+    if (calls.length === 1) {
+      return {ok: true, headers: new Headers({'content-type': 'text/html; charset=utf-8'}), text: async () => html};
+    }
+    const bytes = new Uint8Array([0, 0, 0, 24]);
+    return {
+      ok: true,
+      headers: new Headers({'content-type': 'video/quicktime', 'content-disposition': 'attachment; filename="iphone_take.MOV"', 'content-length': String(bytes.byteLength)}),
+      body: new ReadableStream({start(c) { c.enqueue(bytes); c.close(); }}),
+    };
+  };
+  const file = await downloadVideo('https://drive.usercontent.google.com/download?id=1abcdefghij123456&export=download&confirm=t', 'drive-1abcdefg.mp4', {fetchImpl: fakeFetch});
+  assert.equal(calls.length, 2);
+  assert.equal(file.name, 'iphone_take.MOV');
+  assert.equal(file.type, 'video/quicktime');
+});
+
+test('parseFolderView handles reversed id/class attributes', () => {
+  const {entries} = parseFolderView('<div id="entry-1xxxxxxxxxxxxxxxxxxxxxxxx" class="flip-entry foo"><a href="https://drive.google.com/file/d/1xxxxxxxxxxxxxxxxxxxxxxxx/view"></a><div class="flip-entry-title">take_01.mov</div></div>');
+  assert.deepEqual(entries, [{id: '1xxxxxxxxxxxxxxxxxxxxxxxx', name: 'take_01.mov', kind: 'file'}]);
+});
