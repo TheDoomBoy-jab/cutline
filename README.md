@@ -57,14 +57,14 @@ No account, no API key required.
 |---|---|
 | **1. Open the guest studio** | [creator-studio-pi-three.vercel.app/#guest](https://creator-studio-pi-three.vercel.app/#guest) |
 | **2. Press "▶ Watch Cutline work"** | A guided run loads a sample Reel, measures it, stress-tests it on simulated viewers and builds an edit. Every number on screen is measured live in your browser, not scripted. |
-| **3. Take the 2-minute judge path** | [Judge demo](https://creator-studio-pi-three.vercel.app/judge-demo.html): original Reel → **Improve the opening** → consent card → Pattern Atlas answers → preview → approve → export. |
+| **3. Take the 2-minute judge path** | [Judge demo](https://creator-studio-pi-three.vercel.app/judge-demo.html): original Reel → **Improve the opening** → consent card → Pattern Atlas answers → the preview builds itself → approve → export. |
 | **4. Merge raw takes** | [Smart merge](https://creator-studio-pi-three.vercel.app/merge.html): drop phone clips or paste a public Google Drive folder link → remove repeated lines & dead air → one MP4 out. |
 | **5. New here? Take the Drip tour** | Click **Tour** in the top bar for an animated 13-stop walkthrough with **Show me** jumps to every tool and a route picker ("What should I use?"). |
 
 ## 🎛 What it does
 
 <p align="center">
-  <img src="docs/images/before-after.gif" width="560" alt="Side-by-side: the original sample Reel opens on 'The problem'; Cutline's edit opens on the payoff scene 'A clear desk'">
+  <img src="docs/images/before-after-desk.gif" width="560" alt="Side-by-side: the original sample Reel opens on a messy desk; Cutline's edit opens on the tidy desk from the final scene">
   <br>
   <em>Before vs. after: Cutline and Pattern Atlas moved the payoff scene to the opening, rendered in your browser.</em>
 </p>
@@ -138,7 +138,7 @@ Run **100 to 1,000** simulated viewers to spot where attention might slip, then 
 
 ## 📊 The numbers
 
-The same Reel three ways: untouched, after Cutline's cut planner, and after the Pattern Atlas reorder used in the judge demo. The Reel is the judge sample (`creator-studio/judge-sample.mp4`, 9.07 s), measured directly from the file: its audio is re-measured by `tests/benchmark-fixture.test.mjs` whenever ffmpeg is available, and its frame timeline (scene changes at 2.80 s and 6.30 s, motion per sample) is checked in as a fixture. Reproduce with `npm run bench`.
+The same Reel three ways: untouched, after Cutline's cut planner, and after the payoff-first Pattern Atlas reorder. The Reel is the first judge sample (`creator-studio/judge-sample.mp4`, 9.07 s; the live judge demo now uses the newer `sample-reel.mp4`), measured directly from the file: its audio is re-measured by `tests/benchmark-fixture.test.mjs` whenever ffmpeg is available, and its frame timeline (scene changes at 2.80 s and 6.30 s, motion per sample) is checked in as a fixture. Reproduce with `npm run bench`.
 
 | Judge sample (measured) | No agent (raw Reel) | Cutline's cut planner | Pattern Atlas reorder |
 |---|---|---|---|
@@ -259,9 +259,9 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 
 | Note | From | State |
 |---|---|---|
-| Make the interface less cluttered | Aditya | Open |
-| Make the sample Reel stronger | Aditya | Open |
-| The Instagram connection did not work | Rehaan | Open. Direct Instagram sign-in needs a Meta app, which is not set up on the live site |
+| Make the interface less cluttered | Aditya | Changed. Library and Insights open as their own views, and the first screen went from 59 controls to 32 |
+| Make the sample Reel stronger | Aditya | Changed. The sample is now a 14-second animated desk makeover instead of three title cards |
+| The Instagram connection did not work | Rehaan | Partly fixed. Insights now says plainly that direct login is not available and lists the Windsor steps that work. Direct sign-in still needs a Meta app |
 
 **Comments on the [first demo video](https://www.youtube.com/watch?v=7L_5hzIjirI)**, word for word from three viewers: "smoothhh", "big fan yaar", "So peak".
 

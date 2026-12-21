@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="story-structure.css">
   <link rel="stylesheet" href="cover-review.css">
   <link rel="stylesheet" href="tour/tour.css">
+  <link rel="stylesheet" href="studio-views.css">
   <script src="visits.js"></script>
 </head>
 <body>
@@ -74,10 +75,7 @@
             <p>Find the moments to cut before your Reel goes live.</p>
             <div id="buttons">
               <a class="rain-pill" href="./judge-demo.html">Try a sample Reel</a>
-              <a href="./?guest#merge">Merge raw clips</a>
               <a href="#guest" data-guest-studio aria-controls="studio-workspace">Open the studio, no sign-in</a>
-              <a href="#sign-in-card-wrap">Sign in to studio</a>
-              <a href="#page2">See Cutline inside</a>
             </div>
           </div>
         </div>
@@ -171,9 +169,9 @@
   <div id="studio-workspace" hidden>
   <header class="topbar">
     <a class="brand" href="#studio" aria-label="Cutline studio"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
-    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#merge">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#live-insights">Insights</a><a href="#pack">Export</a><a href="./creators.html">Creators</a><button type="button" class="topbar-tour" data-tour-open aria-haspopup="dialog"><span aria-hidden="true">✳</span> Tour</button><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
+    <nav aria-label="Page sections"><a href="#studio">Studio</a><a href="#merge">Smart merge</a><a href="#reel-library">Library</a><a href="#assistant-heading">Edit help</a><a href="#live-insights">Insights</a><a href="./creators.html">Creators</a><button type="button" class="topbar-tour" data-tour-open aria-haspopup="dialog"><span aria-hidden="true">✳</span> Tour</button><button id="header-logout" class="topbar-logout" type="button">Log out</button></nav>
   </header>
-  <main id="studio">
+  <main id="studio" data-view="studio">
     <section class="poster" aria-labelledby="poster-title">
       <div class="hero-copy">
         <p id="studio-name" class="studio-label">Creator pre-flight studio</p>
@@ -195,13 +193,6 @@
         </div>
         <div class="hero-foot">
           <small>Your footage stays in this browser. Works with MP4, MOV, M4V, WebM and MKV.</small>
-          <details class="studio-options">
-            <summary>Studio view</summary>
-            <div class="studio-options-menu">
-              <button id="focus-mode-toggle" class="option-switch" type="button" aria-pressed="false"><span class="option-text"><strong>Focus view</strong><span>Hide the library, insights and edit help</span></span></button>
-              <button id="sprint-mode-toggle" class="option-switch" type="button" aria-pressed="false"><span class="option-text"><strong>7-day sprint</strong><span>Hide the library, history and extra tools</span></span></button>
-            </div>
-          </details>
         </div>
       </div>
       <div class="stk-art-window" aria-hidden="true"><img src="art/dreamscape.webp" alt="" width="1504" height="1128" decoding="async"></div>
@@ -230,12 +221,6 @@
         <button id="clear-session-btn" class="button" type="button" hidden>Reset session</button>
       </div>
     </div>
-    <div id="studio-flow-bar" class="studio-flow-bar" aria-label="Guided pre-flight flow">
-      <button type="button" class="flow-pill active" data-flow="analyze">1. Analyze video</button>
-      <button type="button" class="flow-pill" data-flow="cuts-music">2. Trim &amp; music</button>
-      <button type="button" class="flow-pill" data-flow="viewer-test">3. Blind test &amp; versions</button>
-      <button type="button" class="flow-pill" data-flow="reconcile">4. Insights &amp; export</button>
-    </div>
     <nav class="steps" aria-label="Studio stages">
       <button data-stage="timeline" aria-controls="timeline" aria-pressed="true" class="active"><span class="ticket-id" aria-hidden="true">01 / 05</span><strong>Timeline</strong></button>
       <button data-stage="format" aria-controls="format" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">02 / 05</span><strong>Story structure</strong></button>
@@ -243,7 +228,7 @@
       <button data-stage="cover" aria-controls="cover" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">04 / 05</span><strong>Cover</strong></button>
       <button data-stage="audience-sim" aria-controls="audience-sim" aria-pressed="false" class=""><span class="ticket-id" aria-hidden="true">05 / 05</span><strong>Audience Sim</strong></button>
     </nav>
-    <div id="status" role="status" class="status">Load a video or the sample project to begin.</div>
+    <div id="status" role="status" class="status"></div>
     <section class="stage active" id="timeline"><div class="section-title"><div><p class="eyebrow">01 / TIMELINE</p><h2>Where attention may slip</h2></div><button id="analyze" class="button primary" disabled>Review video</button></div><div class="grid"><div class="panel video-panel"><div class="video-wrap"><video id="video" playsinline></video><p class="video-empty-note">Load a video above to preview playback and edits.</p><div class="safe-overlay" aria-hidden="true"><span>SAFE AREA PREVIEW</span></div></div><div id="custom-player-bar" class="custom-player-bar"><button id="player-toggle" class="button" type="button" disabled>Play</button><input id="player-seek" type="range" min="0" max="0" step="0.05" value="0" disabled aria-label="Edited video timeline"><span id="player-time" class="player-time">0:00 / 0:00</span></div><p class="muted small">Guide only: platform controls vary by device. Adjust this preview before publishing.</p><label>Safe-zone inset <input id="inset" type="range" min="5" max="22" value="12"><output id="inset-value">12%</output></label></div><div class="panel"><div class="panel-head"><h3>Findings</h3><span id="finding-count">0 signals</span></div><div id="findings" class="findings empty">Measurements appear here after analysis.</div></div></div><div class="metric-row" id="metrics"></div><div id="account-briefing" class="panel" hidden><h3>Yesterday’s Reel → Today’s Cut</h3><p id="account-briefing-text" class="muted"></p></div></section>
     <section class="stage" id="format"><div class="section-title"><div><p class="eyebrow">02 / STORY STRUCTURE</p><h2>Shape your story</h2><p class="small muted">Cutline reads where your clip’s real moments land, finds the story pattern it is closest to, and fixes the gaps.</p></div></div>
       <div class="grid story-grid">
@@ -288,8 +273,7 @@
       </div>
     </section>
     <section class="stage" id="history"><div class="section-title"><div><p class="eyebrow">05 / YOUR HISTORY</p><h2>Compare with your own posts</h2></div></div><div class="grid"><div class="panel"><h3>Import creator metrics</h3><p class="muted">Use a CSV you prepared from your own authorized analytics. It is parsed in this browser and is never uploaded or saved by Cutline.</p><label for="history-file">Historical posts CSV</label><input id="history-file" type="file" accept=".csv,text/csv"><p class="small muted">Required columns: date, duration_seconds, reach, followers_at_post, opening_silence_seconds, cuts_per_10_seconds. Optional: niche. Include ordinary and low-performing posts as well as hits.</p><label for="history-niche">Compare within niche</label><input id="history-niche" value="Developer education"><button id="compare-history" class="button primary" disabled>Compare this video</button><p id="history-status" role="status" class="small muted">No history imported.</p></div><div class="panel"><h3>Evidence-based verdict</h3><div id="history-result" class="findings empty">Analyze a real video and import at least 12 comparable posts.</div></div></div></section>
-    <div class="stk-marquee is-pink" aria-hidden="true"><div><span>Reel library</span><span>Review 50 at once</span><span>Saved in this browser</span><span>Reel library</span><span>Review 50 at once</span><span>Saved in this browser</span></div></div>
-    <section class="panel batch-panel" id="reel-library" aria-labelledby="batch-heading">
+    <section class="panel batch-panel is-empty" id="reel-library" aria-labelledby="batch-heading">
       <header class="library-art"><h2 id="batch-heading">Reel library</h2></header>
       <p>Review up to 50 videos at a time. Reports are saved in this browser. Your footage stays on this device.</p>
       <label for="batch-files">Choose videos</label>
@@ -297,8 +281,8 @@
       <div class="batch-buttons"><button class="button primary" id="batch-start" disabled>Review batch</button><button class="button" id="batch-stop" disabled>Stop queue</button></div>
       <p id="batch-status" role="status">Each clip can be up to 250 MB and 3 minutes.</p>
       <button class="button" id="batch-packs">Make posting packs</button><p class="small">Uses each clip’s saved edit and your remembered brand. Download finished packs below.</p><div id="pack-links" aria-live="polite"></div><ol id="batch-jobs" class="batch-jobs" aria-label="Batch progress"></ol>
-      <label for="library-search">Search by clip, pacing style, or verdict</label>
-      <input id="library-search" type="search" placeholder="Search reviews">
+      <div class="library-search"><label for="library-search">Search by clip, pacing style, or verdict</label>
+      <input id="library-search" type="search" placeholder="Search reviews"></div>
       <details class="studio-disclosure"><summary>Manage saved reports</summary><label for="library-import">Import saved review JSON</label>
       <input id="library-import" type="file" accept="application/json,.json">
       <div class="batch-buttons"><button class="button" id="library-export" disabled>Export matching reports</button></div>
@@ -315,7 +299,6 @@
         <div class="comparison-table" id="reel-compare-output" aria-live="polite">Save two reviews to compare them.</div>
       </details>
     </section>
-    <div class="stk-marquee" aria-hidden="true"><div><span>Ask about your edit</span><span>Second opinion</span><span>Agents at work</span><span>Ask about your edit</span><span>Second opinion</span><span>Agents at work</span></div></div>
     <section class="assistant" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask about your edit</h2>
       <p>Get a second opinion on your opening, pacing, or next cut.</p>
@@ -329,11 +312,10 @@
       </div>
     </section>
     <section class="instagram-connect" id="instagram-connect" hidden aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
-    <div class="stk-marquee is-green" aria-hidden="true"><div><span>Live Reel insights</span><span>What to try next</span><span>Cutline</span><span>Live Reel insights</span><span>What to try next</span><span>Cutline</span></div></div>
     <section id="live-insights" class="instagram-connect live-insights reel-explorer" aria-labelledby="live-insights-heading">
       <div class="explorer-intro">
         <h2 id="live-insights-heading">My Explorer</h2>
-        <p>Every connected account is a folder. Open one to see all of its Reels, then open a Reel to read its insights like files.</p>
+        <p>See how the Reels you already posted are doing. Each account is a folder, and each Reel inside it holds its numbers and what to try next.</p>
       </div>
       <div class="explorer-window" id="explorer-window">
         <div class="explorer-toolbar">
@@ -460,7 +442,7 @@
         </div>
       </div>
     </section>
-    <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON, or as a Markdown brief for Codex / your LLM.</p></div><div class="instagram-actions"><button id="export" class="button primary">Export report</button><button id="export-llm-copy" class="button" type="button">Copy for Codex / LLM</button><button id="export-llm-md" class="button" type="button">Download LLM brief (.md)</button></div></footer>
+    <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div><strong>Pre-flight pack</strong><p class="muted small">Saves the findings and your choices as a file.</p></div><div class="instagram-actions"><button id="export" class="button primary">Export report</button><details class="export-more"><summary>Send to an AI assistant</summary><div class="instagram-actions"><button id="export-llm-copy" class="button" type="button">Copy for Codex / LLM</button><button id="export-llm-md" class="button" type="button">Download LLM brief (.md)</button></div></details></div></footer>
   </main></div><script type="module" src="app.js"></script><script type="module" src="cover-review-ui.js"></script><script type="module" src="studio-modes.js"></script><script type="module" src="section-nav.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
 <dialog id="logout-confirm" class="logout-confirm" aria-labelledby="logout-confirm-title" aria-describedby="logout-confirm-note">
   <p class="eyebrow">Before you leave</p>

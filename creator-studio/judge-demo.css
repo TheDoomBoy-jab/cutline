@@ -11,3 +11,4 @@ body { margin: 0; color: #25203e; background: #fff6d1; }
 .sample-actions, #sample-edited-wrap { margin-top: 1rem; }
 .sample button:focus-visible, .sample a:focus-visible { outline: 3px solid #6134b1; outline-offset: 4px; }
 @media (max-width: 620px) { .sample-layout { grid-template-columns: 1fr; } }
+.sample-note { margin-top: 2rem; font-size: .9rem; }

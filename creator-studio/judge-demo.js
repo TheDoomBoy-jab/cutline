@@ -13,7 +13,7 @@ const preview = byId('preview');
 const approve = byId('approve');
 const undo = byId('undo');
 const download = byId('export');
-const sample = new URL('./judge-sample.mp4', import.meta.url);
+const sample = new URL('./sample-reel.mp4', import.meta.url);
 let segments;
 let scenesPromise;
 
@@ -77,7 +77,7 @@ consent.addEventListener('close', async () => {
     byId('change').textContent = plan.change;
     byId('peer').href = peer.origin;
     byId('plan').hidden = false;
-    status.textContent = 'Pattern Atlas replied. Preview the proposed edit.';
+    buildPreview();
   } catch (error) {
     status.textContent = error.message || 'Pattern Atlas could not answer. Try again.';
     suggest.disabled = false;
@@ -87,10 +87,11 @@ consent.addEventListener('close', async () => {
   }
 });
 
-preview.onclick = async () => {
+preview.onclick = buildPreview;
+async function buildPreview() {
   if (!segments || previewUrl) return;
   original.pause();
-  preview.disabled = true;
+  preview.hidden = true;
   status.textContent = 'Rendering the suggested edit in your browser…';
   let encoder;
   let deadline;
@@ -115,13 +116,13 @@ preview.onclick = async () => {
     approve.disabled = false;
     status.textContent = 'Compare the two Reels, then approve the edit to export it.';
   } catch (error) {
-    preview.disabled = false;
+    preview.hidden = false;
     status.textContent = error.message || 'The preview failed. Try building it again.';
   } finally {
     clearTimeout(deadline);
     encoder?.terminate();
   }
-};
+}
 
 approve.onclick = () => {
   if (!previewUrl) return;

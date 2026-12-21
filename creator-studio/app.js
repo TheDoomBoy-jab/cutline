@@ -17,6 +17,7 @@ import {getReceipts} from './receipts.js';
 import {buildLlmExportMarkdown} from './llm-export.js';
 import {readAccountPrefs, writeAccountPrefs} from './account-cache.js';
 import {setupAudienceSim, getAudienceSimReport} from './audience-sim-ui.js';
+import {showView} from './studio-views.js';
 import {saveSessionVideo, loadSessionVideo, clearSessionVideo, saveSessionMeta, loadSessionMeta, clearSessionMeta, describeActiveSource} from './session-store.js';
 const $=s=>document.querySelector(s);
 const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
@@ -145,59 +146,6 @@ $('#export-llm-md')?.addEventListener('click',()=>{
 function setStatus(message){status.textContent=message}
 function formatTime(seconds){const m=Math.floor(seconds/60),s=(seconds%60).toFixed(1).padStart(4,'0');return `${m}:${s}`}
 const stageButtons = document.querySelectorAll('[data-stage]');
-const sprintToggle = $('#sprint-mode-toggle');
-function setSprintMode(enabled) {
-  document.body.classList.toggle('sprint-mode', enabled);
-  if (sprintToggle) {
-    sprintToggle.setAttribute('aria-pressed', String(enabled));
-  }
-  try { localStorage.setItem('cutline-sprint-mode', enabled ? '1' : '0'); } catch {}
-}
-if (sprintToggle) {
-  try { if (localStorage.getItem('cutline-sprint-mode') === '1') setSprintMode(true); } catch {}
-  sprintToggle.addEventListener('click', () => {
-    setSprintMode(!document.body.classList.contains('sprint-mode'));
-    saveActiveAccountPrefs();
-  });
-}
-const focusToggle = $('#focus-mode-toggle');
-function setFocusMode(enabled) {
-  document.body.classList.toggle('focus-mode', enabled);
-  if (focusToggle) {
-    focusToggle.setAttribute('aria-pressed', String(enabled));
-  }
-  try { localStorage.setItem('cutline-focus-mode', enabled ? '1' : '0'); } catch {}
-}
-if (focusToggle) {
-  try { if (localStorage.getItem('cutline-focus-mode') === '1') setFocusMode(true); } catch {}
-  focusToggle.addEventListener('click', () => setFocusMode(!document.body.classList.contains('focus-mode')));
-}
-document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(pill => {
-  pill.addEventListener('click', () => {
-    document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(p => p.classList.remove('active'));
-    pill.classList.add('active');
-    const step = pill.dataset.flow;
-    if (step === 'analyze') {
-      document.querySelector('[data-stage="timeline"]')?.click();
-      document.getElementById('timeline')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    } else if (step === 'cuts-music') {
-      document.querySelector('[data-stage="timeline"]')?.click();
-      const music = document.querySelector('.editor .music-panel');
-      if (music) music.open = true;
-      (document.querySelector('.editor') || document.getElementById('timeline'))?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    } else if (step === 'viewer-test') {
-      document.querySelector('[data-stage="timeline"]')?.click();
-      const versionsPanel = document.querySelector('.edit-versions > details');
-      const vtPanel = document.querySelector('.viewer-tests-panel');
-      if (versionsPanel) versionsPanel.open = true;
-      if (vtPanel) vtPanel.open = true;
-      (vtPanel || versionsPanel)?.scrollIntoView({behavior: 'smooth', block: 'center'});
-    } else if (step === 'reconcile') {
-      setFocusMode(false);
-      document.getElementById('live-insights')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    }
-  });
-});
 let activeAccountOwner;
 function saveActiveAccountPrefs() {
   if (!activeAccountOwner) return;
@@ -208,7 +156,6 @@ function saveActiveAccountPrefs() {
     formatId: $('#format-select')?.value ?? '',
     inset: $('#inset')?.value ?? '12',
     speed: document.querySelector('.editor .speed')?.value ?? '1',
-    sprintMode: document.body.classList.contains('sprint-mode'),
   });
 }
 for (const selector of ['#niche', '#goal', '#cover-title', '#format-select', '#inset']) {
@@ -227,7 +174,6 @@ document.addEventListener('cutline-vault-change', ({detail}) => {
   if (typeof prefs.inset === 'string' && $('#inset')) { $('#inset').value = prefs.inset; $('#inset').dispatchEvent(new Event('input')); }
   const speedEl = document.querySelector('.editor .speed');
   if (typeof prefs.speed === 'string' && speedEl) { speedEl.value = prefs.speed; speedEl.dispatchEvent(new Event('change')); }
-  if (typeof prefs.sprintMode === 'boolean') setSprintMode(prefs.sprintMode);
 });
 const activeSource = {
   sourceType: 'none',
@@ -241,6 +187,8 @@ function syncActiveReelUI() {
   const selectEl = $('#active-source-select');
   const clearBtn = $('#clear-session-btn');
   const simBanner = $('#sim-working-on');
+  $('#studio').classList.toggle('has-video', Boolean(state.file));
+  $('#studio').classList.toggle('has-source', Boolean(state.file) || activeSource.sourceType !== 'none' || Boolean(activeSource.cachedReels?.length));
   const info = describeActiveSource({
     sourceType: activeSource.sourceType,
     fileName: state.file?.name,
@@ -349,6 +297,7 @@ document.addEventListener('cutline-windsor-reel-selected', ({detail}) => {
 
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
+    showView('studio');
     for (const other of stageButtons) {
       other.classList.toggle('active', other === button);
       other.setAttribute('aria-pressed', String(other === button));
@@ -371,7 +320,7 @@ $('#video-file').addEventListener('change',e=>{if(e.target.files[0])loadVideo(e.
 document.addEventListener('cutline-load-video',e=>{const file=e.detail?.file;if(!(file instanceof File)||state.analyzing||$('#video-file').disabled)return;loadVideo(file);$('[data-stage="timeline"]')?.click()});
 video.addEventListener('loadedmetadata',()=>{state.duration=video.duration;syncActiveReelUI();setStatus(`Ready: ${formatTime(state.duration)}. Video stays in this browser.`)});
 // The studio sample is a real bundled Reel: it is loaded like any upload and measured by the same analyzers.
-const SAMPLE_REEL={url:new URL('./judge-sample.mp4',import.meta.url),name:'cutline-sample-desk-makeover.mp4',notes:'Episode 1: the cluttered desk is the recurring “before”. Open thread: what goes in the one small tray? Recurring line: “one place for everything.”'};
+const SAMPLE_REEL={url:new URL('./sample-reel.mp4',import.meta.url),name:'cutline-sample-desk-makeover.mp4',notes:'Episode 1: the cluttered desk is the recurring “before”. Open thread: what goes in the one small tray? Recurring line: “one place for everything.”'};
 $('#load-sample').addEventListener('click',async()=>{const button=$('#load-sample');if(button.dataset.loading)return;button.dataset.loading='1';button.disabled=true;setStatus('Loading the sample Reel…');try{const response=await fetch(SAMPLE_REEL.url,{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('The sample Reel could not be downloaded.');const file=new File([await response.blob()],SAMPLE_REEL.name,{type:'video/mp4'});await loadVideo(file);activeSource.sourceType='sample';if(!$('#canon-input').value.trim()){$('#canon-input').value=SAMPLE_REEL.notes;renderCanon()}syncActiveReelUI();if(!(video.readyState>=1))await new Promise((resolve,reject)=>{video.addEventListener('loadedmetadata',resolve,{once:true});video.addEventListener('error',()=>reject(Error('The sample Reel could not be decoded.')),{once:true})});await analyzeCurrent()}catch(error){setStatus(error.message||'The sample Reel could not be loaded.')}finally{delete button.dataset.loading;button.disabled=false}});
 $('#analyze').addEventListener('click',analyzeCurrent);
 async function analyzeCurrent(){if(!state.file)return;const button=$('#analyze');$('#video-file').disabled=true;$('#load-sample').disabled=true;button.disabled=true;state.analyzing=true;state.audioStatus=null;state.audio=null;state.frames=null;state.findings=[];renderFindings();setStatus('Reading video locally…');try{if(!Number.isFinite(video.duration)||video.duration<=0)throw Error('Video duration is unavailable');state.duration=video.duration;Object.assign(state,await reviewAudio(state.file));video.pause();const position=video.currentTime;state.frames=await analyzeFrames(video,state.duration,p=>setStatus(`Sampling frames locally: ${p}%`));video.currentTime=position;state.findings=findingsFrom(state);renderFindings();saveSessionMeta({sourceType:'uploaded',fileName:state.file.name,analysis:{duration:state.duration,audioStatus:state.audioStatus,audio:state.audio,frames:state.frames,findings:state.findings}});setStatus(`Analysis complete: ${state.findings.length} review points. The video was not uploaded.`)}catch(error){setStatus(`Analysis stopped: ${error.message}`)}finally{state.analyzing=false;editor.refresh();button.disabled=false;$('#video-file').disabled=false;$('#load-sample').disabled=false}}

@@ -263,7 +263,7 @@ async function activate(session){
  accounts();render();
  if(session.connected||directAccounts.some(account=>account.connected)) refresh();
  else $('status').textContent=connectionFeedback || (directConfigured ?
-   'Connect Instagram to find your Reels and Insights.' : 'Direct Instagram connection is awaiting Meta app setup. Windsor is available as an option.');
+   'Connect Instagram to find your Reels and Insights.' : 'Not connected yet. Open “Add an account” for the steps.');
 }
 $('direct').onclick = async event => {
  const session=activeVault;
