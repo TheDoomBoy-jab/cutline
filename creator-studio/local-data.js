@@ -3,7 +3,7 @@
 // setting, so a new feature's data is cleared without having to be added here.
 const OURS = /^(cutline|nsweb|nsdeploy)|-tracked$/;
 const DEVICE_SETTINGS = new Set([
-  'cutline-theme', 'cutline-tour-seen', 'cutline-vault-config',
+  'cutline-theme', 'cutline-tour-seen', 'cutline-focus-mode', 'cutline-sprint-mode', 'cutline-vault-config',
   'cutline.merge.language', 'cutline.merge.asrProvider', 'cutline.merge.exportQuality', 'nsweb-dev', 'nsweb-railw',
 ]);
 // Keys and sign-in tokens go at every log out, even when the creator keeps their drafts.

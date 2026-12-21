@@ -259,7 +259,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 
 | Note | From | State |
 |---|---|---|
-| Make the interface less cluttered | Aditya | Changed. Library and Insights open as their own views, and the first screen went from 59 controls to 32 |
+| Make the interface less cluttered | Aditya | Open |
 | Make the sample Reel stronger | Aditya | Changed. The sample is now a 14-second animated desk makeover instead of three title cards |
 | The Instagram connection did not work | Rehaan | Partly fixed. Insights now says plainly that direct login is not available and lists the Windsor steps that work. Direct sign-in still needs a Meta app |
 

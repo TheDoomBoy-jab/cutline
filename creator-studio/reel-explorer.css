@@ -180,3 +180,9 @@ html[data-theme="dark"] :is(.ex-sub, .ex-empty, .ex-sep, .explorer-statusbar #ac
 html[data-theme="dark"] .explorer-statusbar { background: #1d1b28; color: var(--n-ink, #f6f1e3); }
 html[data-theme="dark"] .ex-reel-head { background: var(--n-card-2, #1d1b28); }
 html[data-theme="dark"] .ex-paper { fill: #f6f1e3; }
+
+/* How to connect Instagram, spelled out. */
+.ex-note { margin: 0; max-width: 640px; padding: .7rem .9rem; border: 2px solid currentColor; border-radius: 12px; font-weight: 600; }
+#studio .explorer-main > .ex-note, #studio .explorer-main > .ex-steps { margin-bottom: 1rem; }
+.ex-steps { max-width: 640px; }
+#studio .explorer-main > .ex-lead + .button { margin-top: 1rem; }

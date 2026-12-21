@@ -50,6 +50,38 @@
 /* Footer row: privacy note + view options */
 #studio .hero-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1rem; }
 #studio .hero-foot small { margin: 0; color: #32230c; opacity: .85; font-size: .85rem; }
+#studio .studio-options { position: relative; }
+#studio .studio-options summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem;
+  padding: .35rem .8rem; border-radius: 999px; font-size: .85rem; font-weight: 700; color: #32230c;
+  border: 1px solid rgba(50, 35, 12, .35);
+}
+#studio .studio-options summary::-webkit-details-marker { display: none; }
+#studio .studio-options summary::before { content: "⚙"; font-size: .95em; }
+#studio .studio-options summary::after { content: "▾"; font-size: .8em; transition: rotate .15s; }
+#studio .studio-options[open] summary::after { rotate: 180deg; }
+#studio .studio-options summary:focus-visible { outline: 3px solid #fff0b3; outline-offset: 2px; }
+#studio .studio-options-menu {
+  position: absolute; z-index: 20; left: 0; bottom: calc(100% + .45rem); width: max-content; max-width: min(21rem, 86vw);
+  display: grid; gap: .25rem; padding: .45rem; border-radius: 14px;
+  background: #fff9ec; color: #32230c; border: 1.5px solid #32230c; box-shadow: 0 10px 28px rgba(50, 35, 12, .22);
+}
+#studio .option-switch {
+  display: flex; align-items: center; gap: .9rem; width: 100%; text-align: left;
+  border: 0; background: transparent; color: inherit; padding: .6rem .7rem; border-radius: 10px; cursor: pointer;
+}
+#studio .option-switch:hover, #studio .option-switch:focus-visible { background: rgba(253, 112, 36, .12); }
+#studio .option-switch:focus-visible { outline: 2px solid #32230c; }
+#studio .option-text { display: grid; gap: .1rem; flex: 1; }
+#studio .option-text strong { font-size: .92rem; }
+#studio .option-text span { font-size: .8rem; opacity: .75; }
+#studio .option-switch::after {
+  content: ""; flex: none; width: 38px; height: 22px; border-radius: 999px; background: #d8ccb0;
+  background-image: radial-gradient(circle at 11px 50%, #fff 8px, transparent 8.5px);
+  transition: background-color .15s, background-position .15s;
+}
+#studio .option-switch[aria-pressed="true"]::after { background-color: #fd7024; background-position: 16px 0; }
+
 @media (min-width: 681px) { #studio .start-alt { white-space: nowrap; } }
 @media (max-width: 680px) {
   #studio .poster .hero-copy { max-width: 100%; }
@@ -59,3 +91,4 @@
   #studio .start-modes button { flex: 1; padding-inline: .6rem; font-size: .92rem; }
   #studio .poster .intro-actions > * { flex: 1 1 12rem; justify-content: center; text-align: center; }
 }
+@media (prefers-reduced-motion: reduce) { #studio .option-switch::after, #studio .studio-options summary::after { transition: none; } }
