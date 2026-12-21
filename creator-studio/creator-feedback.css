@@ -131,6 +131,20 @@
 .creator-feedback-results .creator-feedback-tag{grid-column:2;justify-self:start;margin-top:2px}
 .creator-feedback-source{display:inline-block;margin:22px 0 0;padding:6px 10px;background:var(--pop-paper);border:2px solid var(--pop-ink);max-width:72ch;font-size:.86rem;line-height:1.45;font-weight:600;color:var(--pop-ink)}
 
+/* Video comments, open requests and reach: quieter than the creator cards. */
+.creator-feedback-block{margin:38px 0 0}
+.creator-feedback-block ul{list-style:none;margin:0;padding:0;display:grid;gap:14px 18px}
+.creator-feedback-block-title{margin:0 0 16px;font-family:var(--pop-display);font-weight:400;font-size:clamp(1.4rem,3vw,1.9rem);line-height:1.1;color:var(--pop-ink)}
+.creator-feedback-comments-list{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.creator-feedback-comments-list .creator-feedback-quote{margin:0 0 14px;font-size:1.3rem;text-align:center}
+.creator-feedback-link{display:inline-block;margin:14px 0 0 14px;color:var(--pop-ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.creator-feedback-requests-list{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.creator-feedback-requests-list li{display:flex;flex-direction:column;gap:8px;padding:14px 16px;background:#fff;color:var(--pop-ink);border:3px dashed var(--pop-ink)}
+.creator-feedback-requests-list strong{font-size:1.15rem}
+.creator-feedback-reach-list{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.creator-feedback-reach-list li{display:flex;flex-direction:column;padding:10px 14px;background:#fff;color:var(--pop-ink);border:3px solid var(--pop-ink)}
+.creator-feedback-reach-list b{font-family:var(--pop-display);font-weight:400;font-size:2.2rem;line-height:1.1}
+
 /* Studio facts on an ink strip. */
 .creator-feedback-facts{
   list-style:none;margin:30px 0 0;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px 34px;

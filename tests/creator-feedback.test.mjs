@@ -70,3 +70,23 @@ test('a trial result without a consenting creator is dropped', () => {
   assert.deepEqual(m.trial.results.map((r) => r.value), ['3 s']);
   assert.equal(feedbackModel({ themes: [{ label: 'a', text: 'b' }], trial: { results: [{ value: '1 s', label: 'x', by: 'ghost' }] } }).trial, null);
 });
+
+test('visitor notes stay unnamed and carry a status', () => {
+  const m = feedbackModel(data);
+  assert.equal(m.requests.items.length, 3);
+  for (const r of m.requests.items) assert.ok(r.status);
+  assert.ok(!/@/.test(JSON.stringify([data.requests, data.comments, data.reach])), 'no handles without consent');
+  assert.match(m.reach.note, /reach, not people using/i);
+  assert.match(m.comments.note, /demo video/i, 'comments are labelled as being about the video');
+});
+
+test('incomplete visitor blocks are dropped and only https sources are linked', () => {
+  const m = feedbackModel({ themes: [{ label: 'a', text: 'b' }],
+    comments: { items: ['ok', ' ', 3], url: 'javascript:alert(1)' },
+    requests: { items: [{ label: 'x', text: 'y' }] },
+    reach: { items: [{ value: '1' }] } });
+  assert.deepEqual(m.comments.items, ['ok']);
+  assert.equal(m.comments.url, '');
+  assert.equal(m.requests, null);
+  assert.equal(m.reach, null);
+});

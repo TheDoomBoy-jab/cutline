@@ -1,5 +1,14 @@
 // Renders the "What creators said" section from creator-feedback.json.
-// Only creators with consent === true are named; nothing here is a quote.
+// Only creators with consent === true are named. Everything is paraphrased
+// except `comments`, which are public YouTube comments copied word for word.
+
+const clean = (v) => (typeof v === 'string' ? v.trim() : '');
+
+// An optional titled block: keeps only complete items, or null when none are left.
+function block(data, fallbackTitle, readItem) {
+  const items = (Array.isArray(data?.items) ? data.items : []).map(readItem).filter(Boolean);
+  return items.length ? { title: clean(data.title) || fallbackTitle, note: clean(data.note), items } : null;
+}
 
 export function feedbackModel(data) {
   const themes = (Array.isArray(data?.themes) ? data.themes : [])
@@ -20,6 +29,19 @@ export function feedbackModel(data) {
   const trial = results.length
     ? { title: String(trialData.title || 'What they cut'), note: String(trialData.note || ''), results }
     : null;
+  const comments = block(data?.comments, 'Comments', (c) => clean(c) || null);
+  if (comments) {
+    comments.url = /^https:\/\//.test(clean(data.comments.url)) ? clean(data.comments.url) : '';
+    comments.linkLabel = clean(data.comments.linkLabel) || 'See the source';
+  }
+  const requests = block(data?.requests, 'What visitors asked us to improve', (r) => {
+    const item = { label: clean(r?.label), text: clean(r?.text), status: clean(r?.status) };
+    return item.label && item.text && item.status ? item : null;
+  });
+  const reach = block(data?.reach, 'Who has seen it', (r) => {
+    const item = { value: clean(r?.value), label: clean(r?.label) };
+    return item.value && item.label ? item : null;
+  });
   return {
     title: String(data?.title || 'What creators said'),
     intro: String(data?.intro || ''),
@@ -27,6 +49,9 @@ export function feedbackModel(data) {
     named,
     themes,
     trial,
+    comments,
+    requests,
+    reach,
   };
 }
 
@@ -55,6 +80,19 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text != null) node.textContent = text;
   return node;
+}
+
+// A titled group with an optional note under it.
+function group(mount, headingId, name, { title, note }, list) {
+  const box = el('div', `creator-feedback-block creator-feedback-${name}`);
+  const h = el('h3', 'creator-feedback-block-title', title);
+  h.id = `${headingId}-${name}`;
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-labelledby', h.id);
+  box.append(h, list);
+  if (note) box.append(el('p', 'creator-feedback-source', note));
+  mount.append(box);
+  return box;
 }
 
 export function renderFeedback(mount, model) {
@@ -100,6 +138,40 @@ export function renderFeedback(mount, model) {
     box.append(results);
     if (model.trial.note) box.append(el('p', 'creator-feedback-source', model.trial.note));
     mount.append(box);
+  }
+  if (model.comments) {
+    const list = el('ul', 'creator-feedback-comments-list');
+    for (const text of model.comments.items) {
+      const li = el('li', '');
+      li.append(el('blockquote', 'creator-feedback-quote', `“${text}”`));
+      list.append(li);
+    }
+    const box = group(mount, heading.id, 'comments', model.comments, list);
+    if (model.comments.url) {
+      const link = el('a', 'creator-feedback-link', model.comments.linkLabel);
+      link.href = model.comments.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      box.append(link);
+    }
+  }
+  if (model.requests) {
+    const list = el('ul', 'creator-feedback-requests-list');
+    for (const r of model.requests.items) {
+      const li = el('li', '');
+      li.append(el('strong', '', r.label), el('span', '', r.text), el('span', 'creator-feedback-tag', r.status));
+      list.append(li);
+    }
+    group(mount, heading.id, 'requests', model.requests, list);
+  }
+  if (model.reach) {
+    const list = el('ul', 'creator-feedback-reach-list');
+    for (const r of model.reach.items) {
+      const li = el('li', '');
+      li.append(el('b', '', r.value), el('span', '', r.label));
+      list.append(li);
+    }
+    group(mount, heading.id, 'reach', model.reach, list);
   }
   if (model.facts?.length) {
     const facts = el('ul', 'creator-feedback-facts');
