@@ -4,10 +4,10 @@ import {
   writeVaultConfigCache,
   readVaultProfileCache,
   writeVaultProfileCache,
-  clearVaultProfileCache,
   readRecentSignins,
   rememberSignin,
 } from './account-cache.js';
+import {clearAndLeave, leaveWhenSignedOutElsewhere, takeSignedOutMessage} from './local-data.js';
 export let vault;
 let client;
 let pendingFactor;
@@ -196,6 +196,8 @@ function compactSnapshot(reel) {
 }
 
 export async function startVault() {
+  const signedOut = takeSignedOutMessage();
+  leaveWhenSignedOutElsewhere();
   wireGuestButtons();
   $('sign-in-retry').onclick = () => location.reload();
   $('instagram-sign-in').hidden = true;
@@ -285,23 +287,24 @@ export async function startVault() {
     for(const button of $('vault-login').querySelectorAll('[data-provider]'))button.textContent=(authMode==='signup'?'Sign up with ':'Sign in with ')+(button.dataset.provider==='github'?'GitHub':'Google');
   };
   $('auth-provider-note').textContent=config.providers.includes('google')?'':'Google sign-in is not available yet. GitHub is ready to use.';
+  const clearData=$('logout-clear-data');
   async function signOut() {
     const buttons=[$('vault-signout'),$('header-logout'),$('auth-cancel')];
     buttons.forEach(button=>button.disabled=true);
-    const owner=vault?.owner;
+    const owner=vault?.owner,everything=clearData.checked;
     try {
       const {error}=await client.auth.signOut({scope:'local'});
-      clearVaultProfileCache(owner);
-      history.replaceState(null,'',location.pathname+'#page1');
-      showStudio(false);
-      renderRecentSignins();
-      window.scrollTo(0,0);
-      message(error?'Signed out on this device. Server confirmation is unavailable.':'You are logged out. Choose an account to continue.');
+      if(error)console.warn('Server did not confirm the log out; the session is removed from this browser.');
+      message(everything?'Removing your data from this browser…':'Logging out…');
+      await clearAndLeave({everything,owner});
     }catch(error){message('Could not log out. Please retry.');}
     finally{buttons.forEach(button=>button.disabled=false);}
   }
   const logoutDialog=$('logout-confirm');
+  const describeLogout=()=>{$('logout-proceed').textContent=clearData.checked?'Log out and clear':'Log out';};
+  clearData.onchange=describeLogout;
   const confirmLogout=confirmLogoutRef=()=>{
+    clearData.checked=true;describeLogout();
     logoutDialog.showModal();
     $('logout-cancel').focus();
   };
@@ -359,7 +362,7 @@ export async function startVault() {
     };
   }
   const callback=callbackState(location.href);
-  callbackError=callback.error;
+  callbackError=callback.error||signedOut;
   if(callback.code&&!callback.error){
     message('Finishing your sign-in…');
     try{const {error}=await client.auth.exchangeCodeForSession(callback.code);if(error)throw error;}

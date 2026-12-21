@@ -15,6 +15,10 @@ are listed with what Cutline does for each.
 - **Server secrets** (Gemini, Supabase service role, vault encryption key, Instagram app
   secret) live only in Vercel environment variables. `.env*` is git-ignored. Windsor keys
   saved to the vault are encrypted with `CUTLINE_VAULT_KEY` per signed-in owner.
+- **Logging out clears the browser.** Session tokens and saved API keys are always removed.
+  Drafts, videos, saved Reels and the remembered email go too unless the creator unticks
+  that option. Only device settings such as the theme stay (`local-data.js`). Other open
+  Cutline tabs leave the studio at the same time.
 
 ## Cost: the free chat's daily allowance
 
