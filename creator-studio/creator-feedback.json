@@ -1,6 +1,6 @@
 {
   "title": "What creators said",
-  "intro": "Four creators tried Cutline and gave early, informal feedback. This is a small sample, not a controlled study. The cards are paraphrased from what they told us, not word-for-word quotes.",
+  "intro": "Four creators tried Cutline and gave early, informal feedback. The cards are paraphrased from what they told us. This is a small sample, not a controlled study.",
   "creatorCount": 4,
   "creators": [
     {
@@ -22,17 +22,22 @@
   ],
   "themes": [
     {
-      "label": "Useful for UGC work",
-      "text": "They found it very helpful for UGC content.",
+      "label": "Camera spans for dance",
+      "text": "Found the camera spans useful for a dance Reel.",
       "by": [
-        "vanshimakes",
-        "elishayew",
-        "aanchalgarii"
+        "soumya._.pathak"
+      ]
+    },
+    {
+      "label": "Pattern Atlas edits",
+      "text": "Edited with Pattern Atlas. It took only a few cuts, and the camera spans and song suggestions helped.",
+      "by": [
+        "vanshimakes"
       ]
     },
     {
       "label": "AI personas",
-      "text": "The simulated AI personas helped them judge an edit before posting.",
+      "text": "The simulated viewers helped them judge an edit before posting it.",
       "by": [
         "vanshimakes",
         "elishayew",
@@ -41,7 +46,7 @@
     },
     {
       "label": "Everything in one place",
-      "text": "Connecting an Instagram profile let them see their Reels and insights together in one place.",
+      "text": "With an Instagram profile connected, they could see their Reels and insights together.",
       "by": [
         "vanshimakes",
         "elishayew",
@@ -49,17 +54,12 @@
       ]
     },
     {
-      "label": "Camera spans for dance",
-      "text": "As a dance creator, she found the camera spans pretty useful.",
+      "label": "Useful for UGC work",
+      "text": "Found it very helpful for making UGC content.",
       "by": [
-        "soumya._.pathak"
-      ]
-    },
-    {
-      "label": "Pattern Atlas edits",
-      "text": "She used Pattern Atlas and made only a few cuts, but the camera spans and the song suggestions helped her edit.",
-      "by": [
-        "vanshimakes"
+        "vanshimakes",
+        "elishayew",
+        "aanchalgarii"
       ]
     }
   ],
@@ -76,6 +76,60 @@
         "value": "4 s",
         "label": "cut while clipping, about 18% of the original. The posted Reel runs about 18 seconds.",
         "by": "elishayew"
+      }
+    ]
+  },
+  "comments": {
+    "title": "Comments on the demo video",
+    "note": "Word for word from YouTube. They are about the demo video.",
+    "url": "https://www.youtube.com/watch?v=7L_5hzIjirI",
+    "linkLabel": "See the comments on YouTube",
+    "items": [
+      "smoothhh",
+      "big fan yaar",
+      "So peak"
+    ]
+  },
+  "requests": {
+    "title": "What visitors asked us to improve",
+    "note": "Four more people looked at the site. These are the notes we have from two of them, paraphrased and unnamed.",
+    "items": [
+      {
+        "label": "Calmer screens",
+        "text": "Make the interface less cluttered.",
+        "status": "Open"
+      },
+      {
+        "label": "Stronger sample",
+        "text": "Make the sample Reel stronger.",
+        "status": "Open"
+      },
+      {
+        "label": "Instagram",
+        "text": "The Instagram connection did not work.",
+        "status": "Open"
+      }
+    ]
+  },
+  "reach": {
+    "title": "Who has seen it",
+    "note": "LinkedIn numbers are for one launch post, reported by the maker. YouTube views are for the first demo video. Checked December 21, 2026. This is reach, not people using Cutline.",
+    "items": [
+      {
+        "value": "827",
+        "label": "LinkedIn impressions"
+      },
+      {
+        "value": "28",
+        "label": "LinkedIn likes"
+      },
+      {
+        "value": "9",
+        "label": "clicks on the post's link"
+      },
+      {
+        "value": "27",
+        "label": "demo video views"
       }
     ]
   }
