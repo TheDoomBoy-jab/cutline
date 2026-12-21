@@ -227,7 +227,7 @@ flowchart LR
 | `creator-studio/runtime/` | The agentic-web browser runtime, **kept byte-identical to upstream `agentic-web` `b33d11b`** (SHA-256 pinned in `scripts/runtime-upstream.json`). |
 | `creator-studio/api/` | Vercel functions: rate-limited AI proxy, Instagram & vault routes, and `/api/drive-file` Edge streaming relay (locked to Drive videos and Jamendo audio, zero storage). |
 | `supabase/`, `batch-service/`, `music-worker/` | Optional extras: sign-in and private Reel vault, Kafka batch service, legacy Lucida music worker (no longer needed for full songs after Openverse/Jamendo). |
-| `tests/` | **320** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
+| `tests/` | **323** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
 
 ## 🔒 What stays on your device
 
@@ -237,6 +237,7 @@ flowchart LR
 | Your private notes, saved drafts, and edit history | Public pattern fetch to Pattern Atlas sends nothing about you; assistant calls send a short text brief **only with your OK** |
 | Preview, captions, and MP4 export rendering | Smart merge Drive links: Cutline reads folder names and streams selected videos through `/api/drive-file` (Edge relay, never stored). Openverse / Jamendo full tracks stream through the same relay |
 | Optional Groq / Sarvam BYOK API keys (`localStorage`) | Audio chunks go directly from your browser to Groq or Sarvam only when you pick them |
+| | Page visits are counted with Vercel Web Analytics: page path only, no cookies ([details](docs/security.md#visit-counting)) |
 
 Prefer fully local AI? Use **AI model settings → Use Ollama on this device** (see [docs/SETUP.md](docs/SETUP.md#run-the-assistant-on-this-device)).
 
@@ -254,17 +255,17 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 
 *Self-reported and approximate, not a controlled study. Protocol for a larger, measured trial: [docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial). The four creators' notes are also on the live [What creators said](https://creator-studio-pi-three.vercel.app/creators.html) page.*
 
-**What visitors asked us to improve.** Four more people looked at the site. These are the notes we have from two of them, paraphrased and unnamed.
+**What visitors asked us to improve.** Aditya, Rehaan, Vedant and Shambhavi looked at the site. These notes are from Aditya and Rehaan, paraphrased.
 
-| Note | State |
-|---|---|
-| Make the interface less cluttered | Open |
-| Make the sample Reel stronger | Open |
-| The Instagram connection did not work | Open. Direct Instagram sign-in needs a Meta app, which is not set up on the live site |
+| Note | From | State |
+|---|---|---|
+| Make the interface less cluttered | Aditya | Open |
+| Make the sample Reel stronger | Aditya | Open |
+| The Instagram connection did not work | Rehaan | Open. Direct Instagram sign-in needs a Meta app, which is not set up on the live site |
 
 **Comments on the [first demo video](https://www.youtube.com/watch?v=7L_5hzIjirI)**, word for word from three viewers: "smoothhh", "big fan yaar", "So peak".
 
-**Who has seen it** (December 21, 2026): one LinkedIn launch post reached 827 impressions, 28 likes, 9 link clicks and 1 comment (reported by the entrant), and the first demo video had 27 views. This is reach, not people using Cutline. The site has no visitor analytics, so we have no visitor count.
+**Who has seen it** (December 21, 2026): one LinkedIn launch post reached 827 impressions, 28 likes, 9 link clicks and 1 comment (reported by the entrant), and the first demo video had 27 views. This is reach, not people using Cutline. Visitor analytics were only turned on in late December 2026, so there is no earlier visitor count.
 
 ## 📋 Status (honest)
 
@@ -280,7 +281,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 | Background music | **Live.** Openverse / Jamendo royalty-free full-length tracks (`CC BY`, `CC BY-SA`, `CC0`) with credit, instant 30s previews, Studio beds, own upload; restored tracks stay paused until enabled |
 | AI Cover Review (`04 / 05`) | **Live.** On-device crop/contrast checks + Gemini vision readiness score & clickable title ideas |
 | My Explorer & Drip Studio tour | **Live.** Account/Reel folder explorer, dark mode, 13-stop animated tour with **Show me** jumps |
-| Verification & tests | **320/320 passing** (`npm test`), `npm run verify` (`I1–I6`, 176 first-party files clean), CodeQL on every push |
+| Verification & tests | **323/323 passing** (`npm test`), `npm run verify` (`I1–I6`, 178 first-party files clean), CodeQL on every push |
 | Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled (`npm run bench`) |
 | Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)); shared Supabase counter optional |
 | Creator trial | 5 people, informal and self-reported; protocol written ([docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial)) |
@@ -292,7 +293,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 ## ✅ Built to the rules
 
 - `creator-studio/runtime/` and `pattern-atlas/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
-- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 176 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
+- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 178 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
 - Both networks pass the official check:
 
 ```sh
@@ -308,7 +309,7 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-at
 git clone https://github.com/cognizant-ai-labs/agentic-web.git
 git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
-npm test                 # 320 unit, invariant, FFmpeg & contract replay tests
+npm test                 # 323 unit, invariant, FFmpeg & contract replay tests
 npm run verify           # invariants I1–I6: upstream runtime pin, consent, CSP & receipts
 npm run bench            # cut planner + Pattern Atlas reorder on judge sample + 4 synthetic timelines
 npm run dev              # Cutline at http://127.0.0.1:8088/

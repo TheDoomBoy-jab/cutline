@@ -35,7 +35,7 @@ export function feedbackModel(data) {
     comments.linkLabel = clean(data.comments.linkLabel) || 'See the source';
   }
   const requests = block(data?.requests, 'What visitors asked us to improve', (r) => {
-    const item = { label: clean(r?.label), text: clean(r?.text), status: clean(r?.status) };
+    const item = { label: clean(r?.label), text: clean(r?.text), status: clean(r?.status), by: clean(r?.by) };
     return item.label && item.text && item.status ? item : null;
   });
   const reach = block(data?.reach, 'Who has seen it', (r) => {
@@ -159,7 +159,7 @@ export function renderFeedback(mount, model) {
     const list = el('ul', 'creator-feedback-requests-list');
     for (const r of model.requests.items) {
       const li = el('li', '');
-      li.append(el('strong', '', r.label), el('span', '', r.text), el('span', 'creator-feedback-tag', r.status));
+      li.append(el('strong', '', r.label), el('span', '', r.text), el('span', 'creator-feedback-tag', r.by ? `${r.status} · ${r.by}` : r.status));
       list.append(li);
     }
     group(mount, heading.id, 'requests', model.requests, list);

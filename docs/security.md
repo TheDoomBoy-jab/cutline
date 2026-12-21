@@ -54,3 +54,10 @@ Supabase so they hold across instances. Visitors are stored as salted hashes onl
 pinned CDNs, no plugins, no foreign `<base>`), `X-Frame-Options: SAMEORIGIN` (except the
 partner bridge, which Pattern Atlas must frame), `nosniff`, a strict referrer policy,
 HSTS and a Permissions-Policy that turns off camera, microphone and location.
+
+## Visit counting
+
+Both sites count page visits with Vercel Web Analytics, which sets no cookies.
+`visits.js` strips the query and `#hash` from the reported address, because sign-in links
+can carry tokens there. Automated browsers and local copies are not counted. Open any page
+with `?count-me-out` to stop counting that browser. No video, chat or edit data is sent.
