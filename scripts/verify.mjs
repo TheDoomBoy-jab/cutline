@@ -187,24 +187,26 @@ export function scanCodeForSecurityIssues(root = ROOT) {
     }
   }
 
-  const vercelPath = path.join(root, 'creator-studio/vercel.json');
-  if (fs.existsSync(vercelPath)) {
+  for (const site of ['creator-studio', 'pattern-atlas']) {
+    const vercelPath = path.join(root, site, 'vercel.json');
+    if (!fs.existsSync(vercelPath)) {
+      issues.push(`Missing ${site}/vercel.json`);
+      continue;
+    }
     const vercel = readJson(vercelPath);
     const headers = vercel.headers?.[0]?.headers || [];
     const csp = headers.find(h => h.key.toLowerCase() === 'content-security-policy')?.value || '';
     const nosniff = headers.find(h => h.key.toLowerCase() === 'x-content-type-options')?.value || '';
-    if (!csp.includes("default-src 'self'")) issues.push('vercel.json CSP missing default-src \'self\'');
-    if (!csp.includes("object-src 'none'")) issues.push('vercel.json CSP missing object-src \'none\'');
-    if (nosniff.toLowerCase() !== 'nosniff') issues.push('vercel.json missing X-Content-Type-Options: nosniff');
-  } else {
-    issues.push('Missing creator-studio/vercel.json');
+    if (!csp.includes("default-src 'self'")) issues.push(`${site}/vercel.json CSP missing default-src 'self'`);
+    if (!csp.includes("object-src 'none'")) issues.push(`${site}/vercel.json CSP missing object-src 'none'`);
+    if (nosniff.toLowerCase() !== 'nosniff') issues.push(`${site}/vercel.json missing X-Content-Type-Options: nosniff`);
   }
 
   return {
     id: 'I4',
     name: 'Security & CSP audit',
     ok: issues.length === 0,
-    detail: issues.length === 0 ? `${filesScanned} first-party files clean; strict CSP & nosniff verified` : issues.join('; '),
+    detail: issues.length === 0 ? `${filesScanned} first-party files clean; strict CSP & nosniff verified on both sites` : issues.join('; '),
     issues,
   };
 }

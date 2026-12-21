@@ -14,7 +14,8 @@ export const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'a
 const SOFT_FILLERS = new Set(['like', 'basically', 'actually', 'literally', 'so', 'मतलब', 'यानी', 'वैसे']);
 // A sentence ends at . ! ? or the Hindi danda (। ॥).
 const SENTENCE_END = /[.!?।॥]["')\]]*$/;
-const DEVANAGARI = /\p{Script=Devanagari}/u;
+// Words English speakers repeat only when they stumble; "that that" and "had had" can be right.
+const NEVER_DOUBLED = new Set(['i', 'im', 'the', 'a', 'an', 'we', 'he', 'she', 'they', 'to', 'of', 'and', 'but', 'my', 'your', 'if', 'for', 'with']);
 
 export const DEFAULTS = Object.freeze({
   phraseGap: 0.55,        // a pause longer than this ends a line
@@ -320,10 +321,12 @@ export function planSmartMerge(inputClips, options = {}) {
         let same = true;
         for (let j = 0; j < k && same; j++) same = Boolean(words[i + j].norm) && words[i + j].norm === words[i + k + j].norm;
         if (!same || words[i + k].start - words[i + k - 1].end > 1.2) continue;
-        if (k === 1 && words[i].norm.length > 6) continue; // "very very" style emphasis on long words is rare; skip
-        // Hindi doubles words on purpose ("धीरे धीरे", "बार बार", "अलग अलग"): a
-        // doubled Hindi word is only a stutter when a hesitation separates the two.
-        if (k === 1 && DEVANAGARI.test(words[i].text) && words[i + 1].start - words[i].end < 0.3) continue;
+        // One word said many times ("no no no no") is judged as a doubled word, not a restart.
+        if (k > 1 && words.slice(i, i + k).every(w => w.norm === words[i].norm)) continue;
+        if (k === 1 && words[i].norm.length > 6) continue;
+        // People double words on purpose ("very very good", "धीरे धीरे"): it is only a
+        // stutter when a hesitation separates the two, or the word is never doubled ("I I").
+        if (k === 1 && !NEVER_DOUBLED.has(words[i].norm) && words[i + 1].start - words[i].end < 0.3) continue;
         const said = words.slice(i, i + k).map(w => w.text).join(' ');
         cuts.get(line.clip).push({start: words[i].start, end: words[i + k].start,
           kind: k === 1 ? 'stutter' : 'false-start', reason: k === 1 ? `Stutter: "${said} ${words[i + 1].text}"` : `Restart: "${said}" is said again right after`});

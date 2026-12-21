@@ -17,6 +17,26 @@ const asrKeyStorage = provider => `cutline.merge.asrKey.${provider}`;
 let worker = null;
 const warmedLangs = new Set();
 const pending = new Map();
+// Ends the worker and every clip waiting on it; the next run starts a fresh one.
+function stopWorker(error) {
+  worker?.terminate();
+  worker = null;
+  warmedLangs.clear();
+  const waiting = [...pending.values()];
+  pending.clear();
+  for (const job of waiting) job.reject(error);
+}
+// fetch that ends when the run is cancelled or a request takes too long.
+export function timedFetch(signal, ms, fetchImpl = globalThis.fetch) {
+  return (url, options = {}) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(Error('The service took too long to answer.')), ms);
+    timer.unref?.();
+    const stop = () => controller.abort(signal.reason);
+    if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, {once: true});
+    return fetchImpl(url, {...options, signal: controller.signal});
+  };
+}
 function ensureWorker() {
   if (!worker) {
     worker = new Worker(new URL('./word-transcribe-worker.js', import.meta.url), {type: 'module'});
@@ -31,6 +51,7 @@ function ensureWorker() {
       pending.delete(data.id);
       data.error ? job.reject(Error(data.error)) : job.resolve(data);
     };
+    worker.onerror = () => stopWorker(Error('The speech model could not start on this device.'));
   }
   return worker;
 }
@@ -141,6 +162,7 @@ export function smartMergeMarkup({standalone = false} = {}) {
     <label class="sm-small sm-editor-opt" data-m="asr-key-wrap" hidden><span data-m="asr-key-label">API key</span> <input data-m="asr-key" type="password" autocomplete="off" placeholder="API key"> <button class="button small" data-m="asr-key-clear" type="button">Clear</button> <span data-m="asr-key-saved" class="sm-small" role="status"></span> <span class="sm-small">Saved only in this browser. Audio and key go straight to the provider you chose, never to Cutline.</span></label>
     <label class="sm-small sm-editor-opt"><input type="checkbox" data-m="editor-on" checked> Editor pass: an AI editor reads the script and removes only whole repeated, abandoned or off-script lines. Sends the words (never the audio or video) to Cutline's AI.</label>
     <button class="button primary" data-m="analyze" type="button" disabled>Find the best takes</button>
+    <button class="button" data-m="cancel-analyze" type="button" hidden>Cancel</button>
     <p data-m="analyze-status" role="status" class="sm-status"></p>
   </section>
   <section class="sm-panel" data-m="plan-panel" aria-labelledby="sm-plan-${n}" hidden>
@@ -185,6 +207,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   let editorCuts = null;
   let editorNote = '';
   let busy = false;
+  let activeRun = null;
   let nextId = 1;
 
   const fmt = s => `${Math.floor(Math.max(0, s) / 60)}:${(Math.max(0, s) % 60).toFixed(1).padStart(4, '0')}`;
@@ -508,6 +531,10 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
 
   $('analyze').addEventListener('click', async () => {
     if (busy) return;
+    const run = new AbortController();
+    run.signal.addEventListener('abort', () => { stopWorker(run.signal.reason); releaseDecoder(); }, {once: true});
+    activeRun = run;
+    $('cancel-analyze').hidden = false;
     busy = true; renderClips();
     try {
       const choice = $('language').value;
@@ -561,10 +588,12 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             clip.note = `${fmt(clip.duration)} · no audio track, kept whole`;
           }
         } catch (error) {
+          run.signal.throwIfAborted();
           clip.error = error.message;
           clip.status = 'failed';
         }
         renderClips();
+        run.signal.throwIfAborted();
         void idx;
       }
 
@@ -577,7 +606,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       };
 
       const runTranscribe = (id, samples, duration, onProgress, language) => useCloud
-        ? transcribeWithCloud({provider: cloudProvider, samples, apiKey: cloudApiKey, language, duration})
+        ? transcribeWithCloud({provider: cloudProvider, samples, apiKey: cloudApiKey, language, duration, fetchImpl: timedFetch(run.signal, 180000)})
         : transcribe(id, samples, duration, onProgress, language);
 
       // When language is 'auto' and multiple clips exist, run the first clip solo
@@ -592,6 +621,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
           const result = await runTranscribe(first.clip.id, first.samples, first.clip.duration, p => step(STAGES[p] || 'transcribing'), heardLanguage);
           finishClip(first, result.words, result.language);
         } catch (error) {
+          run.signal.throwIfAborted();
           first.clip.error = error.message;
           first.clip.status = 'failed';
         }
@@ -619,6 +649,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
           const mapped = unpackBatchWords(result.words, batch);
           for (const m of members) finishClip(m, mapped.get(m.clip.id) || [], result.language);
         } catch (error) {
+          run.signal.throwIfAborted();
           for (const m of members) {
             m.clip.error = error.message;
             m.clip.status = 'failed';
@@ -634,7 +665,8 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       buildPlan();
       if ($('editor-on').checked) {
         say('analyze-status', 'Editor pass: reading every line like an editor…');
-        const {decisions, reason} = await runEditorPass(plan);
+        const {decisions, reason} = await runEditorPass(plan, {fetchImpl: timedFetch(run.signal, 60000)});
+        run.signal.throwIfAborted();
         if (decisions) {
           const flat = editorLines(plan);
           const key = i => `${flat[i].clipId}@${flat[i].line.start.toFixed(3)}`;
@@ -649,11 +681,15 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       }
       say('analyze-status', (ready.length === clips.length ? 'Done. Review the cuts below.' : `Done with ${ready.length} of ${clips.length} clips. Failed clips are left out.`) + (editorNote ? ` ${editorNote}` : ''));
     } catch (error) {
+      if (run.signal.aborted) for (const c of clips) if (c.status !== 'done' && !c.error) c.note = 'stopped before this clip was read';
       say('analyze-status', error.message);
     } finally {
+      activeRun = null;
+      $('cancel-analyze').hidden = true;
       busy = false; renderClips();
     }
   });
+  $('cancel-analyze').addEventListener('click', () => activeRun?.abort(Error('Stopped. Clips already heard are kept, so you can start again from here.')));
 
   // ---------- 4. Plan + review ----------
   function buildPlan() {
