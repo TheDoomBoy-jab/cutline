@@ -92,22 +92,25 @@
   },
   "requests": {
     "title": "What visitors asked us to improve",
-    "note": "Four more people looked at the site. These are the notes we have from two of them, paraphrased and unnamed.",
+    "note": "Aditya, Rehaan, Vedant and Shambhavi looked at the site. These notes are from Aditya and Rehaan, paraphrased.",
     "items": [
       {
         "label": "Calmer screens",
         "text": "Make the interface less cluttered.",
-        "status": "Open"
+        "status": "Open",
+        "by": "Aditya"
       },
       {
         "label": "Stronger sample",
         "text": "Make the sample Reel stronger.",
-        "status": "Open"
+        "status": "Open",
+        "by": "Aditya"
       },
       {
         "label": "Instagram",
         "text": "The Instagram connection did not work.",
-        "status": "Open"
+        "status": "Open",
+        "by": "Rehaan"
       }
     ]
   },

@@ -71,11 +71,12 @@ test('a trial result without a consenting creator is dropped', () => {
   assert.equal(feedbackModel({ themes: [{ label: 'a', text: 'b' }], trial: { results: [{ value: '1 s', label: 'x', by: 'ghost' }] } }).trial, null);
 });
 
-test('visitor notes stay unnamed and carry a status', () => {
+test('visitor notes use first names only and carry a status', () => {
   const m = feedbackModel(data);
   assert.equal(m.requests.items.length, 3);
   for (const r of m.requests.items) assert.ok(r.status);
-  assert.ok(!/@/.test(JSON.stringify([data.requests, data.comments, data.reach])), 'no handles without consent');
+  assert.deepEqual(m.requests.items.map((r) => r.by), ['Aditya', 'Aditya', 'Rehaan']);
+  assert.ok(!/@/.test(JSON.stringify([data.requests, data.comments, data.reach])), 'first names only, no handles');
   assert.match(m.reach.note, /reach, not people using/i);
   assert.match(m.comments.note, /demo video/i, 'comments are labelled as being about the video');
 });
