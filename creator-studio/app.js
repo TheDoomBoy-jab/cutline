@@ -405,7 +405,7 @@ export async function makeBatchPack(file) {
   if (!(video.duration>0 && video.duration<=180)) throw Error('Choose a clip up to 3 minutes.');
   await analyzeCurrent();
   if (!state.frames) throw Error('Could not review the clip.');
-  editor.restoreDraft();
+  await editor.restoreDraft();
   const bytes=await editor.encodePack();
   if(!bytes)throw Error('Check the saved captions and cuts for this clip.');
   return bytes;

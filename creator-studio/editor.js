@@ -3,7 +3,7 @@ import {createPreviewVolume,volumeGain,volumePercent} from './preview-volume.js'
 import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
 import {editedCaptions,png,makePack,captionOverlayList} from './finish.js';
-import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, exportAudioFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
+import {suggestAllCuts, applyCutSuggestions, selectQuietCuts, retainedSegments, exportFilter, previewFraming, mergeFoundCuts, vertical916Target, exportAudioFilter, editedTimeFromSource, sourceTimeFromEdited, findProtectedOverlap} from './cut-plan.js';
 import {normalizePublishedEdit} from './published-edit.js';
 import {summarizeTelemetry} from './analyzer.js';
 import {generateHookVariants, applyOpeningVariant} from './hook-variants.js';
@@ -376,6 +376,9 @@ export function setupEditor(state, video) {
   const overlay=document.createElement('canvas');
   overlay.className='caption-preview';overlay.setAttribute('aria-hidden','true');
   video.parentElement.append(overlay);
+  // The frame the export produces (always 9:16). Captions and the logo are laid out on it,
+  // so a landscape source is not drawn wider than the picture that is left after the crop.
+  const reelFrame = () => vertical916Target({width: video.videoWidth, height: video.videoHeight}) || {width: 1080, height: 1920};
   let cameraFrame = null;
   let editingAngleIndex = -1;
   let previewEndStop = null;
@@ -384,14 +387,10 @@ export function setupEditor(state, video) {
     const anglesToSample = overrideAngle ? [overrideAngle] : cameraAngles;
     const {zoom, panX, panY} = sampleCameraTransformAt(overrideAngle ? (overrideAngle.start + overrideAngle.end) / 2 : t, anglesToSample);
     video.style.transition = smoothPlay ? 'none' : '';
-    if(zoom>1.005){
-      const tx=(-panX*40).toFixed(2);
-      const ty=(-panY*40).toFixed(2);
-      video.style.transformOrigin='center center';
-      video.style.transform=`scale(${zoom}) translate(${tx}%, ${ty}%)`;
-    } else {
-      video.style.transform='';
-    }
+    const framing = previewFraming({zoom, panX, panY});
+    video.style.transformOrigin='center center';
+    video.style.objectPosition=framing.objectPosition;
+    video.style.transform=framing.transform;
     const playhead = $('.camera-timeline-playhead');
     const dur = Number.isFinite(state.duration) && state.duration > 0 ? state.duration : (video.duration || 18);
     if (playhead && dur > 0) {
@@ -790,7 +789,7 @@ export function setupEditor(state, video) {
     captionBox = null;
     overlay.hidden=(!shown&&!logo&&!placing)||!video.videoWidth;
     if(overlay.hidden)return;
-    overlay.width=video.videoWidth;overlay.height=video.videoHeight;
+    ({width:overlay.width,height:overlay.height}=reelFrame());
     const ctx=overlay.getContext('2d');
     if(shown)captionBox=drawCaption(ctx,shown,placeDrawStyle(),overlay.width,overlay.height);
     if(placing){
@@ -822,7 +821,7 @@ export function setupEditor(state, video) {
       const face = new FontFace(font.family, `url(${new URL(font.file, import.meta.url).href})`);
       document.fonts.add(await face.load());
     })).then(() => drawCaptionOverlay()).catch(() => {});
-    const w = video.videoWidth || 1080, h = video.videoHeight || 1920;
+    const {width: w, height: h} = reelFrame();
     const font = FANCY_FONTS[captionStyle.font] || FANCY_FONTS.display;
     return {...captionStyle, fontFamily: `"${font.family}", Impact, sans-serif`, scaleDraw: font.em * Math.min(w * .085, h * .08) / Math.min(w * .055, h * .07)};
   }
@@ -833,7 +832,7 @@ export function setupEditor(state, video) {
   }
   function measureCaption(state){
     measureCanvas ??= document.createElement('canvas');
-    measureCanvas.width = video.videoWidth || 1080; measureCanvas.height = video.videoHeight || 1920;
+    ({width: measureCanvas.width, height: measureCanvas.height} = reelFrame());
     return drawCaption(measureCanvas.getContext('2d'), state, placeDrawStyle(), measureCanvas.width, measureCanvas.height);
   }
   function drawPlaceGuide(ctx, box){
@@ -846,16 +845,16 @@ export function setupEditor(state, video) {
     if (placeDrag?.snapped) { ctx.setLineDash([]); ctx.globalAlpha = .7; ctx.beginPath(); ctx.moveTo(overlay.width / 2, 0); ctx.lineTo(overlay.width / 2, overlay.height); ctx.stroke(); }
     ctx.restore();
   }
-  // Pointer position as a fraction of the video frame (the preview crops with object-fit: cover).
+  // Pointer position as a fraction of the 9:16 frame (the preview crops with object-fit: cover).
   function framePoint(event){
-    const rect = wrap.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+    const rect = wrap.getBoundingClientRect(), {width: vw, height: vh} = reelFrame();
     const scale = Math.max(rect.width / vw, rect.height / vh);
     return {x: (event.clientX - rect.left - (rect.width - vw * scale) / 2) / scale / vw, y: (event.clientY - rect.top - (rect.height - vh * scale) / 2) / scale / vh};
   }
   function boxFractions(){
     const box = captionBox || (video.videoWidth && cues.length && $('.burn').checked ? measureCaption(captionAt(cues, video.currentTime, captionStyle) || sampleCaption()) : null);
     if (!box) return null;
-    const w = video.videoWidth, h = video.videoHeight, pad = box.size * .35;
+    const {width: w, height: h} = reelFrame(), pad = box.size * .35;
     return {x0: (box.x - pad) / w, x1: (box.x + box.w + pad) / w, y0: (box.y - pad) / h, y1: (box.y + box.h + pad) / h, cx: (box.x + box.w / 2) / w, cy: (box.y + box.h / 2) / h};
   }
   const captionsVisible = () => $('.burn').checked && video.videoWidth && (moving || (cues.length && captionAt(cues, video.currentTime, captionStyle)));
@@ -956,7 +955,8 @@ export function setupEditor(state, video) {
   };
   video.addEventListener('play', () => { if (overlayLoop === null) overlayLoop = requestAnimationFrame(followPlayback); });
   video.addEventListener('timeupdate',previewOverlay);
-  root.addEventListener('input',previewOverlay);
+  // The camera sliders show their own unsaved framing, so redraw only the captions for them.
+  root.addEventListener('input',event=>event.target.closest?.('.cam-zoom, .cam-drift, .cam-ease, .cam-panx, .cam-pany')?drawCaptionOverlay():previewOverlay());
   async function loadLogo(url){const image=new Image();image.src=url;await image.decode();logo=image;previewOverlay();}
   try{const brand=JSON.parse(localStorage.getItem('cutline-brand'));if(brand){if(brand.style)setCaptionStyle(brand.style, brand.styleId);$('.caption-color').value=brand.color;captionStyle={...captionStyle,color:brand.color};if(brand.logo)loadLogo(brand.logo).catch(()=>{});}}catch{}
   $('.brand-logo').onchange=async e=>{
@@ -1197,7 +1197,7 @@ export function setupEditor(state, video) {
     const speed = playbackSpeed();
     const timed = editedCaptions(cues, retainedSegments(state.duration, cuts))
       .map(c => speed === 1 ? c : {...c, start: c.start / speed, end: c.end / speed, words: c.words?.map(w => ({...w, start: w.start / speed, end: w.end / speed}))});
-    const url = URL.createObjectURL(new Blob([(isFancy(captionStyle) ? fancyAssFile : assFile)(timed, captionStyle, video.videoWidth || 1080, video.videoHeight || 1920)], {type: 'text/plain'}));
+    const url = URL.createObjectURL(new Blob([(isFancy(captionStyle) ? fancyAssFile : assFile)(timed, captionStyle, reelFrame().width, reelFrame().height)], {type: 'text/plain'}));
     const link = document.createElement('a');
     link.href = url; link.download = 'cutline-captions.ass'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -1363,7 +1363,7 @@ export function setupEditor(state, video) {
         seg.title = `No sound: ${s.start.toFixed(1)}s to ${s.end.toFixed(1)}s`;
         bar.append(seg);
       }
-      const cutTimes = [0, ...(state.frames?.cuts || []), duration];
+      const cutTimes = [0, ...(state.frames?.cuts || []).map(c => c?.at ?? c), duration];
       for (let i = 1; i < cutTimes.length; i++) {
         const gap = cutTimes[i] - cutTimes[i - 1];
         if (gap >= 2.5) {
@@ -1604,6 +1604,8 @@ export function setupEditor(state, video) {
       message(`Applied preset “${preset.name}”.`);
     },
   });
+  const CUT_SETTINGS_HELP='Enter a minimum between 0.3 and 30 seconds and padding between 0 and 2 seconds.';
+  const validCutSettings=(minimum,padding)=>Number.isFinite(minimum)&&minimum>=.3&&minimum<=30&&Number.isFinite(padding)&&padding>=0&&padding<=2;
   function refresh() {
     versionLibrary.refresh();
     if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; dropMusic(); cues=[]; $('.post-copy').value=''; renderCaptions(); }
@@ -1612,14 +1614,25 @@ export function setupEditor(state, video) {
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}
     cuts=[];render();
     const minimum=Number($('.minimum').value),padding=Number($('.padding').value);
-    if(!Number.isFinite(minimum)||minimum<.3||minimum>30||!Number.isFinite(padding)||padding<0||padding>2){message('Enter a minimum between 0.3 and 30 seconds and padding between 0 and 2 seconds.');return}
+    if(!validCutSettings(minimum,padding)){message(CUT_SETTINGS_HELP);return}
     cuts=suggestAllCuts({silent:state.audio?.silent||[],frames:state.frames,duration:state.duration,minimum,padding});
     $('.scrub').max=String(state.duration||0);$('.scrub').disabled=!real();
     $('.measurement-note').textContent=state.sample?'Illustrative fixture data. Export requires your own analyzed video.':`Frame sampling interval: ${state.frames?.sampleInterval?.toFixed(2)??'—'}s. Visual changes include camera movement. Audio energy is not a speech detector.`;
     message(real()?'Tick the slow parts you want gone, play it, then download.':'Load a video to play and download it.');
     render();
   }
-  $('.suggest').onclick=refresh;
+  // Look again without losing work: cuts the creator made or switched on stay, and Undo brings the old list back.
+  $('.suggest').onclick=()=>{
+    if(exporting)return message('Wait for the export to finish, or cancel it, before looking again.');
+    const minimum=Number($('.minimum').value),padding=Number($('.padding').value);
+    if(!validCutSettings(minimum,padding))return message(CUT_SETTINGS_HELP);
+    recordHistory('Find slow parts again');
+    stop();
+    const found=suggestAllCuts({silent:state.audio?.silent||[],frames:state.frames,duration:state.duration,minimum,padding});
+    cuts=mergeFoundCuts(cuts,found);
+    render();
+    message(`Found ${found.length} slow part${found.length===1?'':'s'}. Your own cuts and the ones you switched on are still here.`);
+  };
   $('.reset').onclick=()=>{if(!cuts.some(c=>c.enabled))return;recordHistory('Undo all cuts');stop();cuts.forEach(c=>c.enabled=false);render()};
   $('.stop').onclick=stop;
   $('.watch-original').onclick=()=>{if(!real())return;stop();video.playbackRate=playbackSpeed();video.currentTime=0;video.play().catch(()=>message('Press play to watch original.'));message(`Watching original clip at ${playbackSpeed()}× from 0.00s.`);};
@@ -2503,7 +2516,7 @@ export function setupEditor(state, video) {
     }
     const exportVersionId = overrideSnapshot ? null : versionLibrary.matchSnapshot(exportSnapshot), exportSourceKey = draftKey();
     const exportAudio = Boolean(state.audio), exportLogo = logo;
-    const exportWidth = video.videoWidth, exportHeight = video.videoHeight;
+    const {width: exportWidth, height: exportHeight} = reelFrame();
     const soundtrack = overrideSnapshot ? (overrideSnapshot.musicFile ?? null) : musicFile;
     const exportMusicDuration = soundtrack === musicFile ? (musicDuration || (Number.isFinite(musicAudio?.duration) ? musicAudio.duration : 0)) : 0;
     const ordered=activeCues.sort((a,b)=>a.start-b.start);
@@ -2536,7 +2549,7 @@ export function setupEditor(state, video) {
       const audio=exportAudioFilter(segments,speed);
       const subtitles=editedCaptions(ordered,segments).map(c=>speed===1?c:{...c,start:c.start/speed,end:c.end/speed,words:c.words?.map(w=>({...w,start:w.start/speed,end:w.end/speed}))});
       const base=['-i','input'];
-      let filter=exportFilter(segments,speed,exportSnapshot.cameraAngles,{width:exportWidth,height:exportHeight}), output='outv';
+      let filter=exportFilter(segments,speed,exportSnapshot.cameraAngles,{width:video.videoWidth,height:video.videoHeight}), output='outv';
       let nextInputIndex = 1;
       if(burn&&subtitles.length&&isFancy(exportStyle)){
         // Animated looks: libass draws the same .ass file the preview used, with Cutline's bundled fonts.

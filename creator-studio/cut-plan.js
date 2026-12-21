@@ -195,6 +195,25 @@ export function vertical916Target(size) {
   return {width: evenW, height: evenH};
 }
 
+/** The camera framing the export crops to, as CSS for a 9:16 preview box that uses object-fit: cover. */
+export function previewFraming({zoom = 1, panX = 0, panY = 0} = {}) {
+  const z = zoom > 1.0005 ? zoom : 1;
+  const px = Math.min(0.45, Math.max(-0.45, panX)), py = Math.min(0.45, Math.max(-0.45, panY));
+  const percent = value => Number((value * 100).toFixed(2)) + 0;
+  return {
+    objectPosition: `${percent(0.5 + px)}% ${percent(0.5 + py)}%`,
+    transform: z > 1 ? `scale(${z}) translate(${percent(-(1 - 1 / z) * px)}%, ${percent(-(1 - 1 / z) * py)}%)` : '',
+  };
+}
+
+/** Fresh suggestions beside the cuts the creator made or switched on, which always stay. */
+export function mergeFoundCuts(existing, found) {
+  const kept = existing.filter(c => c.enabled || c.manual || c.storyFix || c.openingVariant);
+  const fresh = found.filter(cut => !kept.some(c =>
+    Math.min(c.end, cut.end) - Math.max(c.start, cut.start) > (cut.end - cut.start) / 2));
+  return [...kept, ...fresh].sort((a, b) => a.start - b.start);
+}
+
 export function exportFilter(segments, speed = 1, cameraAngles = [], size = null) {
   const safeSpeed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
   const target916 = vertical916Target(size);

@@ -393,7 +393,7 @@ export function validateLlmCameraMoves(
     const zoom = Number(clamp(Number(item.zoom) || 1.09, 1.05, 1.15).toFixed(2));
     const driftZoom = Number(clamp(Number(item.driftZoom) || (spanDur >= 6 ? 0.02 : 0.012), 0.008, 0.028).toFixed(3));
     const panX = Number(clamp(Number(item.panX) || 0, -0.03, 0.03).toFixed(3));
-    const panY = Number(clamp(Number(item.panY) ?? -0.035, -0.05, -0.01).toFixed(3));
+    const panY = Number(clamp(Number.isFinite(Number(item.panY)) ? Number(item.panY) : -0.035, -0.05, -0.01).toFixed(3));
     const defaultEase = spanDur >= 6 ? clamp(spanDur * 0.14, 0.95, 1.3) : 0.85;
     const easeSeconds = Number(clamp(Number(item.easeSeconds) || defaultEase, 0.65, 1.4).toFixed(2));
     const emotion = String(item.emotion || item.tone || 'Emphasis').trim().slice(0, 32);

@@ -71,6 +71,7 @@ async function handleChat(req, res, body) {
     }
     return payload;
   };
+  let streaming = false;
   try {
     let payload = buildBody(primaryModel);
     let upstream = await fetch(ai.chatCompletionsUrl, {
@@ -104,6 +105,7 @@ async function handleChat(req, res, body) {
       return respond(res, 502, {error: {message}});
     }
     const contentType = upstream.headers.get('content-type') || (payload.stream ? 'text/event-stream' : 'application/json');
+    streaming = true;
     res.writeHead(upstream.status, {'Content-Type': contentType, 'Cache-Control': 'no-store'});
     if (upstream.body) {
       for await (const chunk of upstream.body) res.write(chunk);
@@ -112,6 +114,9 @@ async function handleChat(req, res, body) {
     }
     return res.end();
   } catch {
+    // The answer already started, so a second set of headers would crash. Drop the
+    // connection instead: the browser then sees a failed answer, not a finished one.
+    if (streaming) return res.destroy ? res.destroy() : res.end();
     return respond(res, 502, {error: {message: 'Could not reach the AI chat provider. Try again shortly.'}});
   }
 }

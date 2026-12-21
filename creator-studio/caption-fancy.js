@@ -2,6 +2,7 @@
 // The same file is drawn by JASSUB (libass in WebAssembly) in the preview and
 // by FFmpeg's libass "subtitles" filter in the export, so both use one renderer.
 import {cuePages, assColor, assTime, assText, display, assPlacement} from './caption-styles.js';
+import {vertical916Target} from './cut-plan.js';
 import {hasDevanagari} from './speech-language.js';
 
 export const FANCY_LOOKS = {
@@ -113,13 +114,30 @@ export async function createFancyPreview(video, {baseUrl}) {
   const fonts = {};
   for (const font of Object.values(FANCY_FONTS)) fonts[font.family.toLowerCase()] = new URL(font.file, baseUrl).href;
   let instance = null, content = '';
+  const frame = () => vertical916Target({width: video.videoWidth, height: video.videoHeight}) || {width: 1080, height: 1920};
+  // JASSUB fits its canvas to the source picture. The preview shows (and the export keeps)
+  // only the 9:16 middle of a wider clip, so there the canvas covers the preview box instead.
+  function fitToReel(renderer) {
+    const fitToSource = renderer.resize.bind(renderer);
+    renderer.resize = async (force = video.paused, width, height) => {
+      const {width: w, height: h} = frame();
+      if (!video.videoWidth || Math.abs(video.videoWidth / video.videoHeight - w / h) < 0.02) return fitToSource(force, width, height);
+      const size = renderer._computeRenderSize(video.clientWidth, video.clientHeight);
+      Object.assign(renderer._canvas.style, {width: `${video.clientWidth}px`, height: `${video.clientHeight}px`,
+        left: `${video.offsetLeft}px`, top: `${video.offsetTop}px`});
+      await renderer.renderer._resizeCanvas(Math.round(size.width), Math.round(size.height), w, h);
+      if (renderer._lastDemandTime) await renderer._demandRender(force);
+    };
+  }
   return {
     async update(cues, style) {
-      const next = fancyAssFile(cues, style, video.videoWidth || 1080, video.videoHeight || 1920);
+      const {width, height} = frame();
+      const next = fancyAssFile(cues, style, width, height);
       if (next === content && instance) return;
       content = next;
       if (!instance) {
         instance = new JASSUB({video, subContent: content, availableFonts: fonts, defaultFont: 'anton', queryFonts: false});
+        fitToReel(instance);
         await instance.ready;
       } else {
         await instance.ready;
