@@ -97,19 +97,19 @@
       {
         "label": "Calmer screens",
         "text": "Make the interface less cluttered.",
-        "status": "Open",
+        "status": "Changed: the Library and Insights now open on their own, and the first screen shows about half the controls",
         "by": "Aditya"
       },
       {
         "label": "Stronger sample",
         "text": "Make the sample Reel stronger.",
-        "status": "Open",
+        "status": "Changed: a new 14-second animated desk makeover replaces the title cards",
         "by": "Aditya"
       },
       {
         "label": "Instagram",
         "text": "The Instagram connection did not work.",
-        "status": "Open",
+        "status": "Partly fixed: the steps are now clear and go through Windsor. Direct Instagram login is still not available",
         "by": "Rehaan"
       }
     ]

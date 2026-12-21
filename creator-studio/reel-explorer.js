@@ -190,7 +190,7 @@ function drawTree() {
     }
     tree.append(treeRow('Add an account', [ADD], 1));
   }
-  tree.append(treeRow('Connections', [SETTINGS], 1));
+  if (!document.documentElement.dataset.guest) tree.append(treeRow('Connections', [SETTINGS], 1));
 }
 
 // ---------- views ----------
@@ -205,7 +205,15 @@ function grid(items, empty) {
 
 function rootView() {
   if (!vaultOpen()) {
-    main.append(el('p', 'ex-lead', 'Sign in to open your accounts. Your Reel folders appear here once an Instagram account is connected.'));
+    main.append(...connectSteps());
+    // Guests only need the button; a half-finished sign-in still needs the vault card.
+    if (document.documentElement.dataset.guest) {
+      const signIn = el('button', 'button primary', 'Sign in to start');
+      signIn.type = 'button';
+      signIn.addEventListener('click', () => $('header-logout').click());
+      main.append(signIn);
+      return;
+    }
     main.append($('reel-vault'));
     return grid([tile({kind: 'gear', name: 'Connections', sub: 'Sign-in and accounts', onOpen: () => go([SETTINGS])})]);
   }
@@ -214,7 +222,7 @@ function rootView() {
     return tile({name: account.name, sub: n + (n === 1 ? ' Reel' : ' Reels') + (account.direct && !account.connected ? ' · reconnect' : ''),
       onOpen: () => go([account.id]), label: 'Open ' + account.name + ' folder'});
   });
-  items.push(tile({kind: 'add', name: 'Add an account', sub: 'Connect another Instagram', onOpen: () => go([ADD])}));
+  items.push(tile({kind: 'add', name: 'Add an account', sub: 'Steps to connect Instagram', onOpen: () => go([ADD])}));
   items.push(tile({kind: 'gear', name: 'Connections', sub: 'Windsor, publishing, Reel IDs', onOpen: () => go([SETTINGS])}));
   if (!state.accounts.length) {
     main.append(el('p', 'ex-lead', state.windsorConnected
@@ -341,26 +349,40 @@ function settingsFileView(fileId) {
   main.append(pane);
 }
 
-function addView() {
-  const pane = el('div', 'ex-file ex-add');
-  pane.append(el('h3', '', 'Add an Instagram account'));
-  pane.append(el('p', '', 'Cutline shows every Instagram account your Windsor key can see, each in its own folder, with all of its Reels (not only the ones posted through Cutline).'));
+// The one route to Instagram numbers that works today, said plainly. Direct
+// Instagram login is only offered when the server really has it set up.
+function connectSteps() {
+  const nodes = [];
+  if (!state.directConfigured) {
+    nodes.push(el('p', 'ex-note', 'You can’t log in with Instagram directly here yet. Cutline reads your numbers through Windsor, a separate service. Its free plan covers one account and the last 30 days.'));
+  }
   const steps = el('ol', 'ex-steps');
+  if (!vaultOpen()) steps.append(el('li', '', 'Sign in to Cutline, so your connection is saved to you.'));
   const step1 = el('li');
   const windsor = el('a', '', 'Open Windsor');
   windsor.href = 'https://onboard.windsor.ai/'; windsor.target = '_blank'; windsor.rel = 'noopener';
-  step1.append(windsor, document.createTextNode(' and connect the extra account under Instagram. You can connect as many as Windsor allows.'));
+  step1.append(windsor, document.createTextNode(' and connect your Instagram there. It has to be a Business or Creator account; personal accounts have no insights to read.'));
   steps.append(step1);
   if (!state.windsorConnected) {
     const step2 = el('li');
-    const key = el('button', 'ex-inline', 'Save your Windsor API key');
-    key.type = 'button';
-    key.addEventListener('click', () => go([SETTINGS, 'windsor']));
-    step2.append(key, document.createTextNode(' in Cutline (only once).'));
+    if (vaultOpen()) {
+      const key = el('button', 'ex-inline', 'Save your Windsor API key');
+      key.type = 'button';
+      key.addEventListener('click', () => go([SETTINGS, 'windsor']));
+      step2.append(key, document.createTextNode(' in Cutline (only once).'));
+    } else step2.textContent = 'Paste your Windsor API key into Cutline (only once).';
     steps.append(step2);
   }
-  steps.append(el('li', '', 'Come back and press Refresh. The new account shows up as a folder.'));
-  pane.append(steps);
+  steps.append(el('li', '', 'Press Refresh. Each account shows up as a folder with its Reels.'));
+  nodes.push(steps);
+  if (!vaultOpen()) nodes.push(el('p', 'ex-lead', 'You don’t need any of this to edit a Reel. Only Insights uses Instagram.'));
+  return nodes;
+}
+
+function addView() {
+  const pane = el('div', 'ex-file ex-add');
+  pane.append(el('h3', '', 'Add an Instagram account'));
+  pane.append(...connectSteps());
   const actions = el('div', 'instagram-actions');
   const refresh = el('button', 'button primary', 'Refresh now');
   refresh.type = 'button';

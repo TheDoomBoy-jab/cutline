@@ -37,7 +37,7 @@ export function enterGuestStudio() {
   logout.textContent = 'Sign in';
   logout.onclick = leaveGuestStudio;
   showStudio(true);
-  message('Guest studio: everything runs on this device. Sign in to save Reels and connect Instagram.');
+  message('Guest studio: everything runs on this device. Sign in to save Reels and see your Insights.');
   if (location.hash === '#guest') history.replaceState(null, '', location.pathname + '#studio');
 }
 function leaveGuestStudio() {
@@ -201,7 +201,7 @@ export async function startVault() {
   wireGuestButtons();
   $('sign-in-retry').onclick = () => location.reload();
   $('instagram-sign-in').hidden = true;
-  $('instagram-sign-in-note').textContent = 'Connect your Instagram Professional account after sign-in to see Reel Insights.';
+  $('instagram-sign-in-note').textContent = 'Insights connects through Windsor after sign-in. Logging in with Instagram directly is not available yet.';
   const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
   let config = {};
   try {

@@ -107,8 +107,8 @@ a { color: inherit; }
 .button:not(:disabled):hover, .rain-pill:hover { background: var(--k-pink); color: #000; }
 .button.primary:not(:disabled):hover { background: #ffe27a !important; }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.button, .rain-pill, .rain-chapter-link, .steps button, .flow-pill):not(:disabled):hover { translate: -1px -1px; box-shadow: 5px 5px 0 #000; }
-  :is(.button, .rain-pill, .rain-chapter-link, .steps button, .flow-pill):not(:disabled):active { translate: 3px 3px; box-shadow: 0 0 0 #000; }
+  :is(.button, .rain-pill, .rain-chapter-link, .steps button):not(:disabled):hover { translate: -1px -1px; box-shadow: 5px 5px 0 #000; }
+  :is(.button, .rain-pill, .rain-chapter-link, .steps button):not(:disabled):active { translate: 3px 3px; box-shadow: 0 0 0 #000; }
 }
 .button:disabled { opacity: 1; background: #e9e6da !important; color: #6b675c !important; box-shadow: none; border-style: dashed !important; }
 
@@ -325,10 +325,6 @@ details > summary { cursor: pointer; font-weight: 700; }
 #studio .start-alt, #studio .start-alt a, #studio .link-button, #studio .merge-hint { color: #000 !important; }
 #studio .start-alt a:hover, #studio .link-button:hover:enabled { color: var(--k-blue) !important; }
 #studio .hero-foot small { color: #fff !important; opacity: 1 !important; font-weight: 600; text-shadow: 1px 1px 0 #000; }
-#studio .studio-options summary { background: #fff; color: #000 !important; border: var(--k-line) solid #000 !important; box-shadow: var(--k-shadow-sm); }
-#studio .studio-options-menu { border: var(--k-line) solid #000 !important; box-shadow: var(--k-shadow) !important; background: #fff !important; }
-#studio .option-switch::after { border: 2px solid #000; }
-#studio .option-switch[aria-pressed="true"]::after { background-color: var(--k-green) !important; }
 
 /* The psychedelic art lives in a sticker window on the right */
 .stk-art-window {
@@ -383,15 +379,9 @@ details > summary { cursor: pointer; font-weight: 700; }
 }
 #studio .muted, #studio .small { color: #2a2a2a; }
 
-/* Active reel bar + flow pills */
+/* Active reel bar */
 #studio .active-reel-bar { background: var(--k-yellow) !important; }
 #studio .active-reel-badge { background: #000 !important; color: var(--k-yellow) !important; border-radius: 999px; font-family: var(--k-display); font-weight: 400; }
-#studio .studio-flow-bar { gap: .5rem; padding: .6rem 0; }
-#studio .flow-pill {
-  border: var(--k-line) solid #000 !important; border-radius: 999px !important; background: #fff !important; color: #000 !important;
-  font: 700 .92rem/1 var(--k-body) !important; padding: .6rem 1rem !important; box-shadow: var(--k-shadow-sm);
-}
-#studio .flow-pill.active { background: var(--k-blue) !important; color: #fff !important; }
 
 /* Stage tickets: five colour blocks */
 #studio .steps { border: var(--k-line) solid #000 !important; border-radius: 22px; overflow: hidden; box-shadow: 6px 6px 0 #000; gap: 0; background: #000; }
@@ -524,7 +514,7 @@ details > summary { cursor: pointer; font-weight: 700; }
 
 #studio .stk-burst span { font-family: var(--k-display); }
 .stk-poster-decor .stk-burst { bottom: 3.2rem; right: .6rem; }
-#studio > :is(#account-reels, .active-reel-bar, .studio-flow-bar, .steps, .status, #studio-smart-merge) { margin-inline: clamp(.8rem, 3vw, 2.75rem); }
+#studio > :is(#account-reels, .active-reel-bar, .steps, .status, #studio-smart-merge) { margin-inline: clamp(.8rem, 3vw, 2.75rem); }
 
 /* Merge hero: copy on the left, art window on the right, body type for the paragraph */
 .merge-page #studio .poster .hero-copy > p:not(.studio-label) {

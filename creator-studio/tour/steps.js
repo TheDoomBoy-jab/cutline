@@ -88,7 +88,7 @@ export const STEPS = [
   {
     id: 'explorer', kicker: '05 Learn', title: 'My Explorer', mark: 'Explorer',
     what: 'Your posted Reels as folders: one folder per account, one per Reel, and insight files inside with what to try next.',
-    how: ['Go to Insights in the top bar.', 'Connect your accounts (through Windsor).', 'Open an account, then a Reel, then its insights.'],
+    how: ['Go to Insights in the top bar.', 'Follow the steps there to connect through Windsor.', 'Open an account, then a Reel, then its insights.'],
     when: 'After you post, to learn what worked for your next video.',
     target: {hash: '#live-insights', sel: '#live-insights'},
     guide: {pose: 'point', x: 2, y: 188, s: 0.44}
