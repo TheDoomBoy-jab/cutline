@@ -27,7 +27,6 @@ export function setupBatchReview(openInEditor) {
       updateComparison(reviews);
       comparisonRecords = reviews;
     }
-    panel.classList.toggle('is-empty', !reviews.length);
     const query = $('#library-search').value.trim().toLowerCase();
     const matches = reviews.filter(review => [review.name, review.verdict.headline, review.pacing?.style]
       .some(value => value?.toLowerCase().includes(query)));

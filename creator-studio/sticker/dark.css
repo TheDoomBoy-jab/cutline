@@ -118,6 +118,8 @@ html[data-theme="dark"] #studio .link-button, html[data-theme="dark"] #studio .m
 html[data-theme="dark"] #studio .start-alt a:hover, html[data-theme="dark"] #studio .link-button:hover:enabled { color: var(--k-yellow) !important; }
 html[data-theme="dark"] #studio .poster .button:not(.primary),
 html[data-theme="dark"] #studio .poster .button.watch-run { background: var(--n-raise) !important; color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .studio-options summary { background: var(--n-raise); color: var(--n-ink) !important; }
+html[data-theme="dark"] #studio .studio-options-menu { background: var(--n-card) !important; color: var(--n-ink); }
 
 html[data-theme="dark"] :is(#studio .panel, #studio .assistant, #studio .instagram-connect, #studio .ig-card, #studio .metric,
   #studio .disclosure, .smart-merge .sm-panel, #studio .reel-dashboard) {
@@ -129,6 +131,7 @@ html[data-theme="dark"] :is(#studio h2, #studio h3, #studio h4, .smart-merge h3)
 html[data-theme="dark"] :is(#studio .assistant h2, #studio .live-insights h2, #studio-smart-merge h2, #studio #account-reels h2) { color: #000; }
 html[data-theme="dark"] :is(#studio .muted, #studio .small, #studio small, .smart-merge .muted) { color: var(--n-muted); }
 html[data-theme="dark"] #studio .steps .ticket-id { background: var(--n-card); color: var(--n-ink); }
+html[data-theme="dark"] #studio .flow-pill:not(.active) { background: var(--n-raise) !important; color: var(--n-ink) !important; }
 html[data-theme="dark"] #studio .active-reel-bar :is(select, .button:not(.primary)) { color: var(--n-ink) !important; }
 
 /* Cards and boxes from older theme layers that still paint white or cream */

@@ -4,8 +4,6 @@
 // Extra tools plug in the same way: add a button with data-start-mode="<name>"
 // and a section with data-start-panel="<name>", then register a mount function
 // in MOUNTS.
-import {showView} from './studio-views.js';
-
 const MOUNTS = {
   merge: async panel => {
     const {mountSmartMerge} = await import('./smart-merge.js');
@@ -24,7 +22,6 @@ function buttons() { return [...document.querySelectorAll('[data-start-mode]')];
 function panels() { return [...document.querySelectorAll('[data-start-panel]')]; }
 
 export async function select(mode) {
-  showView('studio');
   for (const button of buttons()) button.setAttribute('aria-pressed', String(button.dataset.startMode === mode));
   for (const panel of panels()) panel.hidden = panel.dataset.startPanel !== mode;
   const panel = panels().find(p => p.dataset.startPanel === mode);

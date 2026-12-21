@@ -17,7 +17,6 @@ import {getReceipts} from './receipts.js';
 import {buildLlmExportMarkdown} from './llm-export.js';
 import {readAccountPrefs, writeAccountPrefs} from './account-cache.js';
 import {setupAudienceSim, getAudienceSimReport} from './audience-sim-ui.js';
-import {showView} from './studio-views.js';
 import {saveSessionVideo, loadSessionVideo, clearSessionVideo, saveSessionMeta, loadSessionMeta, clearSessionMeta, describeActiveSource} from './session-store.js';
 const $=s=>document.querySelector(s);
 const state={file:null,objectURL:null,duration:0,audio:null,frames:null,findings:[],sample:false,cover:null,provenance:null};
@@ -146,6 +145,59 @@ $('#export-llm-md')?.addEventListener('click',()=>{
 function setStatus(message){status.textContent=message}
 function formatTime(seconds){const m=Math.floor(seconds/60),s=(seconds%60).toFixed(1).padStart(4,'0');return `${m}:${s}`}
 const stageButtons = document.querySelectorAll('[data-stage]');
+const sprintToggle = $('#sprint-mode-toggle');
+function setSprintMode(enabled) {
+  document.body.classList.toggle('sprint-mode', enabled);
+  if (sprintToggle) {
+    sprintToggle.setAttribute('aria-pressed', String(enabled));
+  }
+  try { localStorage.setItem('cutline-sprint-mode', enabled ? '1' : '0'); } catch {}
+}
+if (sprintToggle) {
+  try { if (localStorage.getItem('cutline-sprint-mode') === '1') setSprintMode(true); } catch {}
+  sprintToggle.addEventListener('click', () => {
+    setSprintMode(!document.body.classList.contains('sprint-mode'));
+    saveActiveAccountPrefs();
+  });
+}
+const focusToggle = $('#focus-mode-toggle');
+function setFocusMode(enabled) {
+  document.body.classList.toggle('focus-mode', enabled);
+  if (focusToggle) {
+    focusToggle.setAttribute('aria-pressed', String(enabled));
+  }
+  try { localStorage.setItem('cutline-focus-mode', enabled ? '1' : '0'); } catch {}
+}
+if (focusToggle) {
+  try { if (localStorage.getItem('cutline-focus-mode') === '1') setFocusMode(true); } catch {}
+  focusToggle.addEventListener('click', () => setFocusMode(!document.body.classList.contains('focus-mode')));
+}
+document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(p => p.classList.remove('active'));
+    pill.classList.add('active');
+    const step = pill.dataset.flow;
+    if (step === 'analyze') {
+      document.querySelector('[data-stage="timeline"]')?.click();
+      document.getElementById('timeline')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    } else if (step === 'cuts-music') {
+      document.querySelector('[data-stage="timeline"]')?.click();
+      const music = document.querySelector('.editor .music-panel');
+      if (music) music.open = true;
+      (document.querySelector('.editor') || document.getElementById('timeline'))?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    } else if (step === 'viewer-test') {
+      document.querySelector('[data-stage="timeline"]')?.click();
+      const versionsPanel = document.querySelector('.edit-versions > details');
+      const vtPanel = document.querySelector('.viewer-tests-panel');
+      if (versionsPanel) versionsPanel.open = true;
+      if (vtPanel) vtPanel.open = true;
+      (vtPanel || versionsPanel)?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    } else if (step === 'reconcile') {
+      setFocusMode(false);
+      document.getElementById('live-insights')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+  });
+});
 let activeAccountOwner;
 function saveActiveAccountPrefs() {
   if (!activeAccountOwner) return;
@@ -156,6 +208,7 @@ function saveActiveAccountPrefs() {
     formatId: $('#format-select')?.value ?? '',
     inset: $('#inset')?.value ?? '12',
     speed: document.querySelector('.editor .speed')?.value ?? '1',
+    sprintMode: document.body.classList.contains('sprint-mode'),
   });
 }
 for (const selector of ['#niche', '#goal', '#cover-title', '#format-select', '#inset']) {
@@ -174,6 +227,7 @@ document.addEventListener('cutline-vault-change', ({detail}) => {
   if (typeof prefs.inset === 'string' && $('#inset')) { $('#inset').value = prefs.inset; $('#inset').dispatchEvent(new Event('input')); }
   const speedEl = document.querySelector('.editor .speed');
   if (typeof prefs.speed === 'string' && speedEl) { speedEl.value = prefs.speed; speedEl.dispatchEvent(new Event('change')); }
+  if (typeof prefs.sprintMode === 'boolean') setSprintMode(prefs.sprintMode);
 });
 const activeSource = {
   sourceType: 'none',
@@ -187,8 +241,6 @@ function syncActiveReelUI() {
   const selectEl = $('#active-source-select');
   const clearBtn = $('#clear-session-btn');
   const simBanner = $('#sim-working-on');
-  $('#studio').classList.toggle('has-video', Boolean(state.file));
-  $('#studio').classList.toggle('has-source', Boolean(state.file) || activeSource.sourceType !== 'none' || Boolean(activeSource.cachedReels?.length));
   const info = describeActiveSource({
     sourceType: activeSource.sourceType,
     fileName: state.file?.name,
@@ -297,7 +349,6 @@ document.addEventListener('cutline-windsor-reel-selected', ({detail}) => {
 
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
-    showView('studio');
     for (const other of stageButtons) {
       other.classList.toggle('active', other === button);
       other.setAttribute('aria-pressed', String(other === button));
