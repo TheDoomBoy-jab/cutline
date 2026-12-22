@@ -93,6 +93,24 @@
       ]
     },
     {
+      "source": "/:file(word-transcribe-worker.js|omni-worker.js)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "credentialless"
+        }
+      ]
+    },
+    {
+      "source": "/vendor/ffmpeg/worker.js",
+      "headers": [
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "credentialless"
+        }
+      ]
+    },
+    {
       "source": "/vendor/:path*",
       "headers": [
         {
