@@ -1,0 +1,68 @@
+{
+  "name": "Cutline Studio",
+  "description": "Helps short-video creators find what slows a Reel down, open stronger and finish the edit. Cutline's agents run in the visitor's browser on the Cutline page. There is no hosted A2A or MCP server to call. Other agentic-web sites can reach the network at its address below, after their visitor agrees, and ask for trims from line timings. The other skills work best in the studio, with the creator's own video open.",
+  "version": "1.0.0",
+  "supportedInterfaces": [
+    {
+      "url": "https://creator-studio-pi-three.vercel.app/cutline_studio",
+      "protocolBinding": "https://github.com/cognizant-ai-labs/agentic-web/blob/main/skills/agentify-website/references/linking.md#nsdeploy-link/v1",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "provider": {
+    "organization": "Cutline",
+    "url": "https://creator-studio-pi-three.vercel.app/"
+  },
+  "documentationUrl": "https://github.com/TheDoomBoy-jab/cutline",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extendedAgentCard": false
+  },
+  "defaultInputModes": ["text/plain"],
+  "defaultOutputModes": ["text/plain"],
+  "skills": [
+    {
+      "id": "suggest_trims",
+      "name": "Suggest trims from line timings",
+      "description": "Suggests where to trim a short video from its length and the start and end time of each spoken or caption line. Needs times only, never the words or the video. Other sites can use this one.",
+      "tags": ["short-video", "video-editing", "trimming"],
+      "examples": ["My 20-second video has lines at 3-6, 7-11 and 15-18 seconds. Where should I trim it?"]
+    },
+    {
+      "id": "timeline_sync_critic",
+      "name": "Explain slow moments",
+      "description": "Explains pauses and slow stretches that Cutline measured in the video the creator has open, with timestamps and pacing advice. Does not predict views or retention.",
+      "tags": ["short-video", "pacing", "video-editing"],
+      "examples": ["Review my local video findings."]
+    },
+    {
+      "id": "format_architect",
+      "name": "Pick a story structure",
+      "description": "Suggests a story structure for a short video from its niche, goal and length. Asks the Pattern Atlas site for one when the visitor requests it and approves.",
+      "tags": ["short-video", "storytelling", "hooks"],
+      "examples": ["Ask Pattern Atlas for a structure."]
+    },
+    {
+      "id": "frame_psychologist",
+      "name": "Advise on a cover",
+      "description": "Explains crop and title choices for a cover image from the details the creator gives. Reads the cover's size and title text, not the picture itself.",
+      "tags": ["short-video", "cover-image"],
+      "examples": ["Is my cover title too long for a vertical crop?"]
+    },
+    {
+      "id": "lore_keeper",
+      "name": "Check series continuity",
+      "description": "Checks a new episode against series notes the creator shares in the chat. Those notes are never sent to a partner site.",
+      "tags": ["short-video", "continuity", "series"],
+      "examples": ["Does this episode contradict my series notes?"]
+    },
+    {
+      "id": "caption_localizer",
+      "name": "Adapt captions",
+      "description": "Adapts the creator's caption lines for another language or tone with Lingo Bridge, a separate site, after the visitor approves the exact lines.",
+      "tags": ["captions", "translation", "localization"],
+      "examples": ["Ask Lingo Bridge to adapt my captions into Spanish."]
+    }
+  ]
+}
