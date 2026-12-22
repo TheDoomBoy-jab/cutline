@@ -14,6 +14,13 @@ const ASR_PROVIDER_KEY = 'cutline.merge.asrProvider';
 const EXPORT_QUALITY_KEY = 'cutline.merge.exportQuality';
 const asrKeyStorage = provider => `cutline.merge.asrKey.${provider}`;
 
+// /merge.html is cross-origin isolated (vercel.json), so Chrome only starts
+// workers whose script also carries an embedder policy. The query gives these two
+// scripts their own cache entry: a copy cached before that header was added would
+// be revalidated with a 304, which does not carry the header, and stay blocked.
+export const SPEECH_WORKER_URL = './word-transcribe-worker.js?isolated';
+export const FFMPEG_WORKER_URL = './worker.js?isolated'; // relative to vendor/ffmpeg/
+
 let worker = null;
 const warmedLangs = new Set();
 const pending = new Map();
@@ -39,7 +46,7 @@ export function timedFetch(signal, ms, fetchImpl = globalThis.fetch) {
 }
 function ensureWorker() {
   if (!worker) {
-    worker = new Worker(new URL('./word-transcribe-worker.js', import.meta.url), {type: 'module'});
+    worker = new Worker(new URL(SPEECH_WORKER_URL, import.meta.url), {type: 'module'});
     worker.onmessage = ({data}) => {
       if (data.warmed !== undefined) {
         if (data.warmed) warmedLangs.add(isHindiCode(data.language) ? 'hi' : 'base');
@@ -81,7 +88,8 @@ async function getDecoder() {
     decoder = (async () => {
       const {FFmpeg} = await import('./vendor/ffmpeg/index.js');
       const ffmpeg = new FFmpeg();
-      await ffmpeg.load({coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
+      await ffmpeg.load({classWorkerURL: FFMPEG_WORKER_URL,
+        coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
         wasmURL: new URL('./vendor/core/ffmpeg-core.wasm', import.meta.url).href});
       return ffmpeg;
     })().catch(error => { decoder = null; throw error; });
