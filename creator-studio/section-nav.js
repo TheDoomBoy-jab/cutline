@@ -51,6 +51,22 @@ function markCurrent(hash) {
   }
 }
 
+// Phones: the links fold behind one Menu button (studio-guide.css).
+const menuButton = document.getElementById('topbar-menu');
+function setMenu(open) {
+  if (!menuButton) return;
+  menuButton.setAttribute('aria-expanded', String(open));
+  menuButton.closest('.topbar').classList.toggle('menu-open', open);
+}
+menuButton?.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));
+menuButton?.closest('.topbar').addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || menuButton.getAttribute('aria-expanded') !== 'true') return;
+  setMenu(false);
+  menuButton.focus();
+});
+// Runs before the links' own handlers so sections are measured with the menu closed.
+nav?.addEventListener('click', event => { if (event.target.closest('a, button')) setMenu(false); }, true);
+
 if (nav) {
   nav.addEventListener('click', event => {
     const link = event.target.closest('a[href^="#"]');

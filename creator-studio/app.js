@@ -87,6 +87,7 @@ function updateReviewLayout() {
   const measured = Boolean(state.frames || state.audio);
   timelineGrid.hidden = !state.file;
   editorPanel.hidden = !measured;
+  $('#review-shortcuts').hidden = !measured;
   evidence.hidden = !measured;
 }
 updateReviewLayout();
@@ -172,29 +173,19 @@ if (focusToggle) {
   try { if (localStorage.getItem('cutline-focus-mode') === '1') setFocusMode(true); } catch {}
   focusToggle.addEventListener('click', () => setFocusMode(!document.body.classList.contains('focus-mode')));
 }
-document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(pill => {
+// Shortcuts inside the Timeline step, shown once a video has been reviewed.
+document.querySelectorAll('#review-shortcuts .flow-pill').forEach(pill => {
   pill.addEventListener('click', () => {
-    document.querySelectorAll('#studio-flow-bar .flow-pill').forEach(p => p.classList.remove('active'));
-    pill.classList.add('active');
-    const step = pill.dataset.flow;
-    if (step === 'analyze') {
-      document.querySelector('[data-stage="timeline"]')?.click();
-      document.getElementById('timeline')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    } else if (step === 'cuts-music') {
-      document.querySelector('[data-stage="timeline"]')?.click();
+    if (pill.dataset.flow === 'cuts-music') {
       const music = document.querySelector('.editor .music-panel');
       if (music) music.open = true;
-      (document.querySelector('.editor') || document.getElementById('timeline'))?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    } else if (step === 'viewer-test') {
-      document.querySelector('[data-stage="timeline"]')?.click();
+      document.querySelector('.editor')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    } else {
       const versionsPanel = document.querySelector('.edit-versions > details');
       const vtPanel = document.querySelector('.viewer-tests-panel');
       if (versionsPanel) versionsPanel.open = true;
       if (vtPanel) vtPanel.open = true;
       (vtPanel || versionsPanel)?.scrollIntoView({behavior: 'smooth', block: 'center'});
-    } else if (step === 'reconcile') {
-      setFocusMode(false);
-      document.getElementById('live-insights')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     }
   });
 });
@@ -252,7 +243,11 @@ function syncActiveReelUI() {
     badge.dataset.source = activeSource.sourceType;
   }
   if (label) label.textContent = info.label;
-  if (clearBtn) clearBtn.hidden = activeSource.sourceType === 'none' && !state.file && !state.sample;
+  const nothingOpen = activeSource.sourceType === 'none' && !state.file && !state.sample;
+  if (clearBtn) clearBtn.hidden = nothingOpen;
+  // The source bar and Export only appear once there is a video, or a saved Reel to pick.
+  const nothingToUse = nothingOpen && !activeSource.cachedReels?.length;
+  for (const element of document.querySelectorAll('[data-needs-reel]')) element.hidden = nothingToUse;
   if (simBanner) simBanner.textContent = `Working on: ${info.badge} — ${info.label}`;
   if (selectEl) {
     selectEl.replaceChildren();
@@ -328,7 +323,11 @@ $('#clear-session-btn')?.addEventListener('click', async () => {
   activeSource.windsorReel = null;
   renderFindings();
   syncActiveReelUI();
-  setStatus('Session cleared. Load a video or select a saved Windsor Reel.');
+  $('#analyze').disabled = true;
+  $('#capture').disabled = true;
+  setStatus('Session cleared. Load a video to start again.');
+  // The button that was pressed is now hidden: put keyboard focus back at the start.
+  $('#video-file').focus();
 });
 
 document.addEventListener('cutline-reels-updated', ({detail}) => {
