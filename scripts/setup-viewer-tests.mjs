@@ -45,9 +45,11 @@ if (bucketRes.status === 404 || bucketRes.status === 400) {
 const tableRes = await fetch(`${url}/rest/v1/cutline_viewer_tests?select=id&limit=1`, {headers});
 if (tableRes.ok) {
   console.log('Verified cutline_viewer_tests & cutline_viewer_invites tables are active.');
+  console.log('If you have not yet, also run supabase/migrations/202612220001_viewer_tests_server_only.sql so only the server can write to them.');
 } else {
   console.log('Tables from supabase/migrations/002_viewer_tests.sql are not applied yet.');
-  const sql = await readFile(new URL('../supabase/migrations/002_viewer_tests.sql', import.meta.url), 'utf8');
+  const sql = (await Promise.all(['002_viewer_tests.sql', '202612220001_viewer_tests_server_only.sql']
+    .map(name => readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8')))).join('\n');
   console.log('Run this SQL in Supabase SQL Editor:\n\n' + sql);
   process.exit(2);
 }

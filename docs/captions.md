@@ -1,8 +1,9 @@
 # Checked captions
 
 Cutline writes captions on the creator's device and then checks every word against a second listen.
-Nothing about the audio leaves the device. Only the optional grammar and sense pass sends caption text
-(never audio) to Cutline's chat endpoint.
+With the default on-device engine, no audio leaves the device: only the optional grammar and sense pass
+sends caption text to Cutline's chat endpoint. If you pick Groq or Sarvam instead, the audio goes from your
+browser to that service.
 
 ## How a caption is made
 

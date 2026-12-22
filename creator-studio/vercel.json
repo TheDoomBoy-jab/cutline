@@ -23,7 +23,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https: wss: blob: data: http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self' https:"
+          "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/ort-wasm-simd-threaded.jsep.mjs https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.mjs https://cdn.jsdelivr.net/npm/eld@2.1.1/src/ 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https: wss: blob: data: http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self' https:"
         },
         {
           "key": "X-Content-Type-Options",

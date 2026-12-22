@@ -33,10 +33,19 @@ async function sbFetch(cfg, path, {method = 'GET', body, prefer, headers = {}} =
   return res;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// Storage paths are always rebuilt here from the owner and test ids. The paths
+// saved in the database are never used: these requests carry the service key, so
+// a tampered row could otherwise reach any file or endpoint in the project.
+export function clipPath(owner, testId, variant) {
+  if (!UUID.test(owner) || !UUID.test(testId) || !['A', 'B'].includes(variant)) return null;
+  return `${owner}/${testId}/${variant.toLowerCase()}.mp4`;
+}
+
 async function signClipUrl(cfg, path) {
   if (!path) return null;
-  const clean = String(path).replace(/^\/+/, '');
-  const res = await sbFetch(cfg, `/storage/v1/object/sign/${encodeURIComponent(cfg.bucket)}/${clean}`, {
+  const res = await sbFetch(cfg, `/storage/v1/object/sign/${encodeURIComponent(cfg.bucket)}/${path}`, {
     method: 'POST',
     body: {expiresIn: 600},
   });
@@ -60,14 +69,13 @@ export default async function handleViewerTests(req, res) {
       if (!invite) return respond(res, 404, {error: 'Invite link not found.'});
       if (invite.used) return respond(res, 409, {error: 'Feedback was already submitted for this invite link.'});
 
-      const testRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?select=id,title,question,variant_a_name,variant_b_name,clip_a_path,clip_b_path,revoked,expires_at&id=eq.${encodeURIComponent(invite.test_id)}&limit=1`);
+      const testRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?select=id,owner,title,question,revoked,expires_at&id=eq.${encodeURIComponent(invite.test_id)}&limit=1`);
       if (!testRes.ok) return respond(res, 502, {error: 'Could not load viewer test.'});
       const [test] = await testRes.json();
       if (!test || test.revoked) return respond(res, 410, {error: 'This private test was closed by the creator.'});
       if (new Date(test.expires_at).getTime() < Date.now()) return respond(res, 410, {error: 'This invite link has expired.'});
 
-      const clipPath = invite.variant === 'B' ? test.clip_b_path : test.clip_a_path;
-      const clipUrl = await signClipUrl(cfg, clipPath);
+      const clipUrl = await signClipUrl(cfg, clipPath(test.owner, test.id, invite.variant));
       if (!clipUrl) {
         return respond(res, 409, {error: 'Clip for this variant was not uploaded or has been deleted.'});
       }
@@ -163,10 +171,11 @@ export default async function handleViewerTests(req, res) {
       });
       if (!createRes.ok) return respond(res, 502, {error: 'Could not create viewer test record.'});
       const [created] = await createRes.json();
-      const clipAPath = `${vault.owner}/${created.id}/a.mp4`;
-      const clipBPath = `${vault.owner}/${created.id}/b.mp4`;
+      const clipAPath = clipPath(vault.owner, created.id, 'A');
+      const clipBPath = clipPath(vault.owner, created.id, 'B');
 
       const signUpload = async (path) => {
+        if (!path) return null;
         const upRes = await sbFetch(cfg, `/storage/v1/object/upload/sign/${encodeURIComponent(cfg.bucket)}/${path}`, {method: 'POST', body: {}});
         if (!upRes.ok) return null;
         const d = await upRes.json();
@@ -197,7 +206,7 @@ export default async function handleViewerTests(req, res) {
     if (subAction === 'mintInvites') {
       const testId = String(body.testId || '');
       const count = Math.max(1, Math.min(25, Number(body.count) || 4));
-      const checkRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?select=id,owner,revoked,expires_at,clip_a_path,clip_b_path&id=eq.${encodeURIComponent(testId)}&owner=eq.${encodeURIComponent(vault.owner)}&limit=1`);
+      const checkRes = await sbFetch(cfg, `/rest/v1/cutline_viewer_tests?select=id,owner,revoked,expires_at&id=eq.${encodeURIComponent(testId)}&owner=eq.${encodeURIComponent(vault.owner)}&limit=1`);
       const [owned] = checkRes.ok ? await checkRes.json() : [];
       if (!owned || owned.revoked) return respond(res, 404, {error: 'Active test not found for your account.'});
       if (new Date(owned.expires_at).getTime() <= Date.now()) return respond(res, 410, {error: 'This viewer test has expired.'});
@@ -205,11 +214,10 @@ export default async function handleViewerTests(req, res) {
       // Verify both clips actually exist in Supabase storage before issuing invite links
       const objectExists = async (path) => {
         if (!path) return false;
-        const clean = String(path).replace(/^\/+/, '');
-        const infoRes = await sbFetch(cfg, `/storage/v1/object/info/authenticated/${encodeURIComponent(cfg.bucket)}/${clean}`);
+        const infoRes = await sbFetch(cfg, `/storage/v1/object/info/authenticated/${encodeURIComponent(cfg.bucket)}/${path}`);
         return infoRes.ok;
       };
-      const [hasA, hasB] = await Promise.all([objectExists(owned.clip_a_path), objectExists(owned.clip_b_path)]);
+      const [hasA, hasB] = await Promise.all(['A', 'B'].map(v => objectExists(clipPath(vault.owner, owned.id, v))));
       if (!hasA || !hasB) {
         return respond(res, 409, {error: 'Both Opening A and Opening B clips must finish uploading before creating invite links.'});
       }
@@ -271,14 +279,13 @@ export default async function handleViewerTests(req, res) {
       if (!updated?.length) return respond(res, 404, {error: 'Viewer test not found.'});
       const [row] = updated;
       const deleteErrors = [];
-      for (const path of [row.clip_a_path, row.clip_b_path]) {
+      for (const path of ['A', 'B'].map(v => clipPath(vault.owner, row.id, v))) {
         if (!path) continue;
-        const clean = String(path).replace(/^\/+/, '');
         try {
-          const objDel = await sbFetch(cfg, `/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${clean}`, {method: 'DELETE'});
-          if (!objDel.ok && objDel.status !== 404) deleteErrors.push(clean);
+          const objDel = await sbFetch(cfg, `/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${path}`, {method: 'DELETE'});
+          if (!objDel.ok && objDel.status !== 404) deleteErrors.push(path);
         } catch {
-          deleteErrors.push(clean);
+          deleteErrors.push(path);
         }
       }
       if (deleteErrors.length) {

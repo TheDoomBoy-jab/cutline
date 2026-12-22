@@ -199,6 +199,14 @@ export function scanCodeForSecurityIssues(root = ROOT) {
     const nosniff = headers.find(h => h.key.toLowerCase() === 'x-content-type-options')?.value || '';
     if (!csp.includes("default-src 'self'")) issues.push(`${site}/vercel.json CSP missing default-src 'self'`);
     if (!csp.includes("object-src 'none'")) issues.push(`${site}/vercel.json CSP missing object-src 'none'`);
+    // A whole public CDN lets any package published there run on the site.
+    const scripts = /(?:^|;)\s*script-src([^;]*)/.exec(csp)?.[1].trim().split(/\s+/) || [];
+    for (const source of scripts) {
+      const host = /^(?:https?:\/\/)?[*\w.-]+\.[\w-]+(?::[\d*]+)?(\/.*)?$/i.exec(source);
+      if (/^(\*|https?:|data:)$/.test(source) || (host && !/@\d+\.\d+\.\d+\//.test(host[1] || ''))) {
+        issues.push(`${site}/vercel.json script-src allows ${source}; name an exact versioned path`);
+      }
+    }
     if (nosniff.toLowerCase() !== 'nosniff') issues.push(`${site}/vercel.json missing X-Content-Type-Options: nosniff`);
   }
 

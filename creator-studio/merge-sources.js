@@ -100,6 +100,10 @@ export async function downloadVideo(url, name, {onProgress = () => {}, signal, m
   const opts = {signal, credentials: 'omit', referrerPolicy: 'no-referrer'};
   let res = await fetchImpl(url, opts);
   if (!res.ok) {
+    if (res.status === 429) {
+      const body = await res.json().catch(() => ({}));
+      throw Object.assign(Error(body.error || 'Too many downloads. Wait a few minutes and try again.'), {limited: true});
+    }
     if (res.status === 404 || res.status === 403) throw Error(`not shared publicly (HTTP ${res.status})`);
     throw Error(`HTTP ${res.status}`);
   }

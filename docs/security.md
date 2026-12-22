@@ -37,6 +37,34 @@ Anyone can call `/api/chat`, because its URL is public in `agent-manifest.json`.
 Counters are kept in memory and, when the `cutline_ai_quota` migration is run, in
 Supabase so they hold across instances. Visitors are stored as salted hashes only.
 
+The burst slot is taken before the database is asked, so requests sent at the same moment
+can't slip past it. The per-minute count is per server instance.
+
+## Cost: the download relay
+
+`/api/drive-file` streams public Drive videos and Jamendo tracks, so Cutline pays for the
+traffic. It accepts same-origin requests for a Drive or Jamendo id only, and
+(`api/_lib/relay-limit.js`) allows each visitor 120 files per 10 minutes and 10 GB per UTC
+day, with 40 GB per day for everyone. Over the limit it answers `429` with `Retry-After`.
+Change the limits with `CUTLINE_RELAY_FILES_PER_10_MIN`, `CUTLINE_RELAY_DAILY_GB_PER_VISITOR`
+and `CUTLINE_RELAY_DAILY_GB_GLOBAL`.
+
+These counters live in each server instance's memory, so the real total can be higher when
+several instances run. For an exact cap, add a rate-limit rule for the path in Vercel Firewall.
+
+## What leaves the browser
+
+Analysis, cuts, on-device captions and export run in the browser. Footage leaves it only for:
+
+- **Google Drive links:** the videos pass through Cutline's relay and are not stored.
+- **Groq or Sarvam captions:** audio goes from the browser to the provider you picked.
+- **Cover review:** one 768 px JPEG of the cover goes to the AI service.
+- **Publishing to Instagram:** after you confirm, the finished MP4 is uploaded to your own
+  Cloudinary account, because Instagram needs a public address to fetch it from.
+- **Remote viewer tests** (off on the live site): the two clips you approve are uploaded to
+  private storage. Their paths are always rebuilt on the server from the owner and test ids,
+  and only the server can write the test records.
+
 ## Untrusted input and prompt injection
 
 - Every agent's instructions say to treat tool results as data, not instructions. The
@@ -50,8 +78,8 @@ Supabase so they hold across instances. Visitors are stored as salted hashes onl
 
 ## Browser hardening
 
-`vercel.json` sends a Content Security Policy (scripts only from Cutline and two
-pinned CDNs, no plugins, no foreign `<base>`), `X-Frame-Options: SAMEORIGIN` (except the
+`vercel.json` sends a Content Security Policy (scripts only from Cutline and the
+exact, versioned jsDelivr files the speech workers load, no plugins, no foreign `<base>`), `X-Frame-Options: SAMEORIGIN` (except the
 partner bridge, which Pattern Atlas must frame), `nosniff`, a strict referrer policy,
 HSTS and a Permissions-Policy that turns off camera, microphone and location.
 
