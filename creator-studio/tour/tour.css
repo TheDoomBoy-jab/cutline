@@ -71,7 +71,7 @@ html[data-theme="dark"] .tour-stage { background: var(--k-grid), #1d1b28; }
 .tour .tk-d { font-family: var(--k-display, "Arial Black", sans-serif); font-weight: 400; }
 .tour .tk-b { font-family: var(--k-body, system-ui, sans-serif); }
 .drip-rim { stroke: transparent; }
-html[data-theme="dark"] .tour .drip-rim, html[data-theme="dark"] .tour-nudge .drip-rim { stroke: #d9d3ec; }
+html[data-theme="dark"] .tour .drip-rim, html[data-theme="dark"] .drip-coach .drip-rim { stroke: #d9d3ec; }
 
 .tour-card {
   position: relative; padding: 18px 20px 20px; background: var(--tour-paper);
@@ -170,27 +170,45 @@ html[data-theme="dark"] .tour-swipe { color: #000; }
 }
 .topbar .topbar-tour:hover { background: var(--k-pink, #ff7eb6) !important; }
 
-.tour-nudge {
-  position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 10px;
-  max-width: min(330px, calc(100vw - 32px)); padding: 8px 10px 8px 6px; color: #000;
-  background: #fff; border: 3px solid #000; border-radius: 16px; box-shadow: 5px 5px 0 #000;
+
+
+/* Drip's first-visit tour (tour/firstrun.js): a corner card, not a modal. */
+.drip-coach {
+  position: fixed; left: 16px; bottom: 16px; z-index: 70; display: flex; align-items: flex-end; gap: 6px;
+  width: min(380px, calc(100vw - 32px)); padding: 12px 14px 12px 6px; color: #000;
+  background: #fff; border: 3px solid #000; border-radius: 18px; box-shadow: 6px 6px 0 #000;
+  font-family: var(--k-body, system-ui, sans-serif);
 }
-.tour-nudge[hidden] { display: none; }
-.tour-nudge svg { width: 58px; height: 66px; flex: none; }
-.tour-nudge div { display: grid; gap: 4px; }
-.tour-nudge strong { font: 400 1rem/1 var(--k-display, "Arial Black", sans-serif); }
-.tour-nudge .tour-nudge-go {
-  padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; cursor: pointer;
-  font: 700 .95rem/1.2 var(--k-body, system-ui) !important; color: var(--k-blue, #2d4bff) !important; text-decoration: underline; text-align: left;
+.drip-coach.is-right { left: auto; right: 16px; }
+.drip-coach[hidden] { display: none; }
+.drip-coach-guide { width: 86px; height: 90px; flex: none; align-self: center; }
+.drip-coach-body { min-width: 0; }
+.drip-coach-count {
+  display: inline-block; margin: 0 0 6px; padding: 2px 8px; transform: rotate(-2deg);
+  font: 400 .72rem/1.2 var(--k-display, "Arial Black", sans-serif); background: var(--k-pink, #ff7eb6); border: 2px solid #000;
 }
-.tour-nudge .tour-nudge-x {
-  align-self: start; width: 30px; height: 30px; min-height: 0; padding: 0; cursor: pointer; flex: none;
-  font: 700 .9rem/1 system-ui !important; color: #000 !important; background: #fff !important;
-  border: 2.5px solid #000 !important; border-radius: 50% !important; box-shadow: none !important;
+.drip-coach-title { margin: 0 0 4px !important; font: 400 1.15rem/1.15 var(--k-display, "Arial Black", sans-serif) !important; letter-spacing: 0 !important; color: inherit !important; }
+.drip-coach-text { margin: 0 0 10px; font-size: .92rem; line-height: 1.4; }
+.drip-coach-actions { display: flex; gap: 8px; }
+.drip-coach button {
+  min-height: 38px; padding: .4rem .9rem; cursor: pointer;
+  font: 700 .9rem/1 var(--k-body, system-ui) !important; color: #000 !important;
+  background: #fff !important; border: 2.5px solid #000 !important; border-radius: 999px !important; box-shadow: 3px 3px 0 #000 !important;
 }
-html[data-theme="dark"] .tour-nudge { background: #242131; color: #f6f1e3; box-shadow: 5px 5px 0 #000, 5px 5px 0 2px #3b3650; }
-html[data-theme="dark"] .tour-nudge .tour-nudge-go { color: var(--k-yellow, #ffd23f) !important; }
+.drip-coach .drip-coach-next { background: var(--k-yellow, #ffd23f) !important; font-family: var(--k-display, "Arial Black", sans-serif) !important; font-weight: 400 !important; }
+.drip-coach .drip-coach-back:disabled { opacity: .4; cursor: default; }
+.drip-coach .drip-coach-full { margin-top: 8px; background: var(--k-green, #3fbf6f) !important; }
+.drip-coach .drip-coach-full[hidden] { display: none; }
+html[data-theme="dark"] .drip-coach { background: #242131; color: #f6f1e3; box-shadow: 6px 6px 0 #000, 6px 6px 0 2px #3b3650; }
+.drip-spot { scroll-margin-top: 96px; outline: 4px solid var(--k-pink, #ff7eb6) !important; outline-offset: 6px; border-radius: 12px; }
 @media (prefers-reduced-motion: no-preference) {
-  .tour-nudge:not([hidden]) { animation: tour-slap .42s steps(5, end); }
+  .drip-coach.is-in { animation: tour-slap .42s steps(5, end); }
+  .drip-spot { animation: tour-spot .8s steps(4, end) infinite; }
 }
-@media print { .tour-nudge { display: none; } }
+@media (max-width: 600px) {
+  .drip-coach { left: 8px; right: 8px; bottom: 8px; width: auto; padding: 8px 10px 10px 2px; }
+  .drip-coach.is-right { left: 8px; right: 8px; }
+  .drip-coach-guide { width: 58px; height: 62px; }
+  .drip-coach-text { font-size: .85rem; }
+}
+@media print { .drip-coach { display: none; } }

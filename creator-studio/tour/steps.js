@@ -123,3 +123,17 @@ export const STOP_NAMES = Object.fromEntries([
   ...STEPS.map(step => [step.id, step.title.replace(' with AI review', '')]),
   ['download', 'Download']
 ]);
+
+// The short tour Drip gives by itself on the first sign-in or guest visit.
+// It points at the real page, so each stop names the element to light up
+// (the first one that shows wins; a stop with none showing is left out, for
+// example when Focus view hides Insights). Kept to six stops because every
+// new visitor, judges included, goes through it once.
+export const FIRST_RUN = [
+  {id: 'hello', pose: 'hello', title: 'Hi, I\u2019m Drip', text: 'Cutline finds the slow parts of your Reel so you can fix them before you post. Six quick stops, about 30 seconds.', sel: []},
+  {id: 'start', pose: 'point', title: 'Start here', text: 'Load one finished video, or switch to "Many raw clips" and Smart merge keeps the best take of each line.', sel: ['.start-card', '.poster']},
+  {id: 'review', pose: 'snip', title: 'Find the slow parts', text: 'Press Review video and Cutline marks silent starts and long same shots. Then trim them in Review your cuts, with captions and music.', sel: ['#timeline']},
+  {id: 'stages', pose: 'think', title: 'Shape it, then check it', text: 'These tabs take you on: story structure, series notes, your cover with an AI review, and a practice audience of AI viewers.', sel: ['nav.steps', '#studio-flow-bar']},
+  {id: 'assistant', pose: 'point', title: 'Ask about your edit', text: 'Stuck? Ask the assistant in plain words. Its agents can check your cuts and ask Pattern Atlas for story ideas.', sel: ['#assistant-heading']},
+  {id: 'learn', pose: 'tada', title: 'Learn after you post', text: 'Insights shows every Reel you posted, by account, with what to try next. Replay this tour or see every tool from the \u2733 Tour button.', sel: ['#live-insights', '.topbar-tour']}
+];
