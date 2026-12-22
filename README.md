@@ -94,7 +94,7 @@ Instead of a cluttered dashboard, you get sentences like *"One quiet moment dese
 ### 🧩 Smart merge (raw clips → one take)
 Drop a folder of takes (`.mp4`, `.mov`/HEVC, `.mkv`, `.webm`, `.m4v`) or paste a public Google Drive link. Whisper transcribes locally — or via optional BYOK **Groq** / **Sarvam AI** (with `<=28s` quiet-frame chunking for Sarvam) — removes only whole repeated, abandoned or off-script lines (never cuts mid-sentence), and exports one MP4 with **Fast 720p** single-decode FFmpeg.wasm.
 
-**Real example:** 14 raw phone takes (1:54) for a Maysar launch Reel → one in-sync 81 s draft, every line kept in order (−33 s, 29%). [See it below](#-the-numbers).
+**Real example:** 14 raw phone takes (1:54) for a launch Reel from the brand I intern for → one in-sync 81 s draft, every line kept in order (−33 s, 29%). [See it below](#-the-numbers).
 
 </td>
 </tr>
@@ -150,19 +150,19 @@ The same Reel three ways: untouched, after Cutline's cut planner, and after the 
 
 - **Four synthetic timelines** (coding, dance, cooking, fitness) in the same benchmark trim 1.7–4.3 s each (8.5–18.8%). They are labelled synthetic in the output.
 - **Real Reels:** three people who posted an edit reported trimming 2.8–6 s (≈14–23%). Self-reported, see [Early feedback](#-early-feedback).
-- **Smart merge on a real brand Reel:** a Hinglish launch Reel for Maysar (our own brand). Measured from the files:
+- **Smart merge on a real brand Reel:** a Hinglish launch Reel for the brand I intern for. Measured from the files:
 
   | Step | Length | What happened |
   |---|---|---|
   | 14 raw phone takes | 114.4 s (1:54) | one line per take |
   | Smart merge | **81.2 s** (−33.2 s, 29%) | all 14 lines kept, in script order, in sync |
-  | Final post | 66.3 s | captions from Cutline's editor, restyled by hand; brand cards added by hand |
+  | Final edit | 66.3 s | captions from Cutline's editor, restyled by hand; brand cards added by hand |
 
-  Smart merge did **≈69%** of the 48 s trimmed between the raw takes and the post. One Reel, no audience numbers.
+  Smart merge did **≈69%** of the 48 s trimmed between the raw takes and the final edit. One Reel, no audience numbers.
 
-  <img src="docs/images/maysar-merge-3step.gif" alt="Three steps: 14 raw takes in a grid, the 81 second smart merge draft, and the 66 second final post. Faces blurred." width="640">
+  <img src="docs/images/brand-merge-3step.gif" alt="Three steps: 14 raw takes in a grid, the 81 second smart merge draft, and the 66 second final edit. Faces blurred." width="640">
 
-  *Face blurred and audio removed for the creator's privacy.*
+  *Faces blurred and audio removed for the creator's privacy.*
 - **What we don't claim:** no retention or reach numbers for Reels edited with Cutline. Nothing here has been tested on real audiences yet.
 
 ## 🌐 The agentic web part
