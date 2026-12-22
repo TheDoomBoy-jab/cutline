@@ -9,6 +9,6 @@ test('declining consent prevents runtime from resolving or fetching the peer',as
  const result=await dispatchToolCall(ctx,{kind:'remote',url:target.href,label:'Pattern Atlas'},{request:JSON.stringify(payload)},null,[]);
  assert.equal(asked,true);assert.equal(contacted,false);assert.match(result,/declined/);
 });
-test('published director can reach each specialist and only format specialist names peer',async()=>{
- const config=JSON.parse(await readFile(new URL('../creator-studio/cutline_studio.network.json',import.meta.url)));const agents=config.tools;const director=agents.find(x=>x.name==='studio_director');for(const name of ['format_architect','lore_keeper','timeline_sync_critic','frame_psychologist'])assert.ok(director.tools.includes(name));const owners=agents.filter(x=>(x.tools||[]).some(t=>typeof t==='string'&&t.startsWith('http')));assert.equal(owners.length,1);assert.equal(owners[0].name,'format_architect');
+test('published director can reach each specialist and each partner site has one owner',async()=>{
+ const config=JSON.parse(await readFile(new URL('../creator-studio/cutline_studio.network.json',import.meta.url)));const agents=config.tools;const director=agents.find(x=>x.name==='studio_director');for(const name of ['format_architect','lore_keeper','timeline_sync_critic','frame_psychologist'])assert.ok(director.tools.includes(name));const owners=agents.filter(x=>(x.tools||[]).some(t=>typeof t==='string'&&t.startsWith('http')));assert.deepEqual(owners.map(o=>o.name),['format_architect','caption_localizer']);assert.ok(director.tools.includes('caption_localizer'));
 });

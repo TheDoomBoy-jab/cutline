@@ -13,6 +13,7 @@
       "sample_queries": [
         "Review my local video findings.",
         "Ask Pattern Atlas for a structure.",
+        "Ask Lingo Bridge to adapt my captions into Spanish.",
         "Can you guarantee views?"
       ]
     }
@@ -24,12 +25,13 @@
     "mock": false
   },
   "allowed_peers": [
-    "https://pattern-atlas-omega.vercel.app"
+    "https://pattern-atlas-omega.vercel.app",
+    "https://lingo-bridge-271272218381.us-central1.run.app"
   ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Only the local Pattern Atlas peer, after visitor consent."
+    "note": "Only Pattern Atlas (story patterns) and Lingo Bridge (caption lines), after visitor consent."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -76,6 +78,7 @@
       "get_recent_reel_performance",
       "get_music_brief",
       "get_smart_merge_results",
+      "get_caption_request",
       "get_editorial_state"
     ]
   }

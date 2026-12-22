@@ -15,3 +15,6 @@
 .caption-look { border: 1px solid rgba(127,127,127,.35); border-radius: .6rem; padding: .6rem .8rem; margin: .8rem 0; display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: end; }
 .caption-look .caption-style-prompt { min-width: min(26rem, 100%); }
 .caption-look .caption-style-note { flex-basis: 100%; margin: 0; }
+.caption-adapt > p { flex-basis: 100%; margin: 0; }
+.adapt-result { flex-basis: 100%; }
+.adapt-lines { max-height: 22rem; overflow: auto; padding-left: 2.2rem; line-height: 1.6; }

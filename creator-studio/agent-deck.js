@@ -242,7 +242,7 @@ export async function mountAgentDeck({engine, host, networkUrl, manifestUrl, inp
       const peer = map.peers.find(p => samePeer(p, ev.peerOrigin));
       if (peer) setState(peer.id, 'done');
       // Let the Story structure step pick up the partner's suggested pattern.
-      if (ev.kind === 'remote_call' && ev.status !== 'error' && typeof ev.responsePreview === 'string') {
+      if (ev.kind === 'remote_call' && /\/pattern_atlas$/.test(peer?.id || '') && ev.status !== 'error' && typeof ev.responsePreview === 'string') {
         document.dispatchEvent(new CustomEvent('cutline-atlas-answer', {detail: {text: ev.responsePreview}}));
       }
     }
