@@ -192,7 +192,7 @@ sequenceDiagram
 - **Cutline's 5 agents**: `studio_director` (front man) plus four specialists (`format_architect`, `lore_keeper`, `timeline_sync_critic`, `frame_psychologist`).
 - **5 read-only site tools** (declared in `creator-studio/agent-manifest.json`): `get_timeline_findings`, `get_recent_reel_performance`, `get_music_brief`, `get_smart_merge_results`, and `get_editorial_state`.
 - **1 allowed peer (`closed` policy)**: [pattern-atlas-omega.vercel.app](https://pattern-atlas-omega.vercel.app) — its own agents, manifest, and action bridge. **Story structure (`02 / 05`)** fetches public pattern definitions live with nothing about you sent; assistant requests go through the consent card and record a SHA-256 hash-chained receipt (`creator-studio/receipts.js`).
-- **Never your footage.** Neither the partner site nor the assistant is sent your video, audio or private notes. Cutline edits in your browser. Footage leaves it only if you choose a feature that needs it: a Google Drive link, Groq or Sarvam captions, a cover review, or publishing to Instagram ([full list](#-what-stays-on-your-device)).
+- **Never your footage.** Pattern Atlas is never sent your video, audio or private notes, and the assistant sees your notes only if you tick the box to share them. Cutline edits in your browser. Footage leaves it only if you choose a feature that needs it: a Google Drive link, Groq or Sarvam captions, a cover review, or publishing to Instagram ([full list](#-what-stays-on-your-device)).
 
 <div align="center">
 
@@ -234,7 +234,7 @@ flowchart LR
 | Stays in your browser | Sent out |
 |---|---|
 | Your video and audio, unless you pick one of the options on the right | Chat messages and Cover Review image (`768px` JPEG) go to your chosen AI service (Gemini via Cutline's proxy, your own key, or local Ollama) |
-| Your private notes, saved drafts, and edit history | Public pattern fetch to Pattern Atlas sends nothing about you; assistant calls send a short text brief **only with your OK** |
+| Your private notes (unless you share them with the assistant), saved drafts, and edit history | Public pattern fetch to Pattern Atlas sends nothing about you; assistant calls send a short text brief **only with your OK** |
 | Preview, captions, and MP4 export rendering | Smart merge Drive links: Cutline reads folder names and streams the folder's videos through `/api/drive-file` (Edge relay, never stored). Openverse / Jamendo full tracks stream through the same relay |
 | Optional Groq / Sarvam BYOK API keys (`localStorage`) | Audio chunks go directly from your browser to Groq or Sarvam only when you pick them |
 | | Publishing to Instagram from Cutline uploads the finished MP4 to your own Cloudinary account, after you confirm |
