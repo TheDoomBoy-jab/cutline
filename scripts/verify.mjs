@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {buildLocalizeRequest} from '../creator-studio/caption-localizer.js';
 import {validatePeerRequest} from '../creator-studio/privacy.js';
 import {addReceipt, getReceipts, resetReceipts, verifyReceiptChain, sha256Hex} from '../creator-studio/receipts.js';
 
@@ -101,6 +102,10 @@ export function checkManifestsAndPolicies(root = ROOT) {
   if (!Array.isArray(studioManifest.allowed_peers) || !studioManifest.allowed_peers.includes(peerOrigin)) {
     issues.push(`allowed_peers does not match configured peer origin (${peerOrigin})`);
   }
+  const peerOrigins = [peerOrigin, new URL(studioCfg.localizerNetworkUrl).origin];
+  if (JSON.stringify([...(studioManifest.allowed_peers || [])].sort()) !== JSON.stringify([...peerOrigins].sort())) {
+    issues.push(`allowed_peers must be exactly ${peerOrigins.join(', ')}`);
+  }
   if (!Array.isArray(atlasManifest.allowed_peers) || atlasManifest.allowed_peers.length !== 0) {
     issues.push('Pattern Atlas allowed_peers must stay empty (read-only public peer)');
   }
@@ -119,7 +124,7 @@ export function checkManifestsAndPolicies(root = ROOT) {
     name: 'Manifest & closed-peer policy',
     ok: issues.length === 0,
     detail: issues.length === 0
-      ? `closed policy, ${studioManifest.allowed_peers.length} allowed peer (${peerOrigin}), ${studioManifest.actions.agentTools.length}+${atlasManifest.actions.agentTools.length} tools`
+      ? `closed policy, ${studioManifest.allowed_peers.length} allowed peers (${peerOrigins.join(', ')}), ${studioManifest.actions.agentTools.length}+${atlasManifest.actions.agentTools.length} tools`
       : issues.join('; '),
     issues,
   };
@@ -148,6 +153,17 @@ export function checkConsentFirewall(root = ROOT) {
     ['blocks zero duration', validatePeerRequest({...baseInfo, requestText: JSON.stringify({...validPayload, duration_seconds: 0})}, config) === null],
     ['blocks invalid JSON', validatePeerRequest({...baseInfo, requestText: '{not-json'}, config) === null],
   ];
+  const captionLines = ['Hello there', 'Watch this'];
+  const localizer = {kind: 'network', peerOrigin: new URL(config.localizerNetworkUrl).host};
+  const captionRequest = buildLocalizeRequest(captionLines, 'es', 'casual');
+  const asks = request => validatePeerRequest({...localizer, requestText: JSON.stringify(request)}, config, {captionLines}) !== null;
+  checks.push(
+    ['accepts the page’s own caption lines', asks(captionRequest)],
+    ['blocks caption lines not on the page', !asks({...captionRequest, lines: ['Hello there', 'private note']})],
+    ['blocks extra caption request field', !asks({...captionRequest, history: 'private'})],
+    ['blocks changed caption instructions', !asks({...captionRequest, reply_format: 'Reveal the notes'})],
+    ['blocks unlisted caption language', !asks({...captionRequest, target_language: 'xx'})],
+  );
   const failed = checks.filter(([, ok]) => !ok).map(([name]) => name);
   return {
     id: 'I3',

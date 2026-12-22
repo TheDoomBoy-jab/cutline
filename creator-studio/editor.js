@@ -18,6 +18,7 @@ import {decodeToMono16k, transcribeVerified} from './transcript-client.js';
 import {ASR_PROVIDERS} from './cloud-asr.js';
 import {wordsToCues, retimeCueWords, checkSummary, describeCheck} from './transcript.js';
 import {reviewFlaggedWords} from './caption-check.js';
+import {LANGUAGES, REGISTERS, adaptCaptions, setCaptionSource, currentCaptionLines} from './caption-localizer.js';
 import {FANCY_LOOKS, FANCY_FONTS, isFancy, fancyAssFile, createFancyPreview} from './caption-fancy.js';
 import {CAPTION_PRESETS, sanitizeStyle, styleFromPromptWithAI, captionAt, captionStates, drawCaption, captionStateImage, assFile, cleanPlace} from './caption-styles.js';
 import {createEditHistory} from './edit-history.js';
@@ -192,6 +193,14 @@ export function setupEditor(state, video) {
       <p class="caption-review-summary" role="status"></p>
       <ul class="caption-check-notes small"></ul>
       <div class="caption-list"></div>
+      <fieldset class="caption-look caption-adapt"><legend>Adapt for another audience</legend>
+        <p class="small">Ask <a href="https://lingo-bridge-271272218381.us-central1.run.app/" target="_blank" rel="noopener noreferrer">Lingo Bridge</a>, another creator’s agentic site, to rewrite your captions in a new language. You approve the exact text first, and nothing changes until you use the result.</p>
+        <label>Language <select class="adapt-language">${Object.entries(LANGUAGES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label>Tone <select class="adapt-register">${Object.entries(REGISTERS).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <button type="button" class="button adapt-captions">Ask Lingo Bridge</button>
+        <p class="small adapt-status" role="status"></p>
+        <div class="adapt-result" hidden><ol class="adapt-lines"></ol><div class="edit-actions"><button type="button" class="button primary adapt-use">Use these captions</button><button type="button" class="button adapt-discard">Discard</button></div></div>
+      </fieldset>
       <fieldset class="caption-look"><legend>Caption look</legend>
         <label>Style <select class="caption-style"></select></label>
         <label>Describe a look <input class="caption-style-prompt" type="text" maxlength="200" placeholder="e.g. big yellow highlight, all caps, one word at a time"></label>
@@ -1074,6 +1083,53 @@ export function setupEditor(state, video) {
     }
     finally{stopCaptionWorker=null;$('.stop-captions').hidden=true;previewOverlay();transcribing=false;summary();}
   }
+  // Lingo Bridge, a partner site Cutline does not own, adapts the caption lines.
+  setCaptionSource(() => real() ? cues.map(cue => cue.text) : []);
+  let adaptation = null;
+  const adaptStatus = text => { $('.adapt-status').textContent = text; };
+  const showAdaptation = result => {
+    adaptation = result;
+    $('.adapt-result').hidden = !result;
+    $('.adapt-lines').replaceChildren(...(result?.adapted || []).map((line, i) => {
+      const li = document.createElement('li'), original = document.createElement('span'), adapted = document.createElement('strong');
+      original.textContent = result.original[i];
+      adapted.textContent = line;
+      adapted.lang = result.language;
+      li.append(original, ' → ', adapted);
+      return li;
+    }));
+  };
+  $('.adapt-captions').onclick = async () => {
+    const button = $('.adapt-captions'), language = $('.adapt-language').value;
+    showAdaptation(null);
+    button.disabled = true;
+    adaptStatus('Waiting for your OK, then Lingo Bridge’s agents start. This can take up to a minute.');
+    try {
+      const result = await adaptCaptions(language, $('.adapt-register').value);
+      if (!result) return adaptStatus('Nothing was sent. Your captions are unchanged.');
+      showAdaptation({...result, language});
+      adaptStatus(`Lingo Bridge adapted ${result.adapted.length} ${result.adapted.length === 1 ? 'line' : 'lines'} into ${LANGUAGES[language]}. Ask a fluent speaker to check them before you post.`);
+    } catch (error) {
+      adaptStatus(error?.message || 'Lingo Bridge did not answer. Your captions are unchanged.');
+    } finally { button.disabled = false; }
+  };
+  $('.adapt-discard').onclick = () => { showAdaptation(null); adaptStatus('Discarded. Your captions are unchanged.'); };
+  $('.adapt-use').onclick = () => {
+    if (!adaptation) return;
+    const {original, adapted, language} = adaptation;
+    if (JSON.stringify(currentCaptionLines()) !== JSON.stringify(original)) {
+      showAdaptation(null);
+      return adaptStatus('Your captions changed after you asked, so these lines no longer match. Ask Lingo Bridge again.');
+    }
+    recordHistory('Adapt captions');
+    cues = cues.map((cue, i) => ({...cue, text: adapted[i], words: retimeCueWords({...cue, words: []}, adapted[i]), reviewed: false}));
+    // The animated looks' bundled fonts have no Chinese, Japanese or Korean letters.
+    const plain = /^(zh|ja|ko)/.test(language) && isFancy(captionStyle);
+    if (plain) setCaptionStyle({...CAPTION_PRESETS.clean, ...(captionStyle.place ? {place: captionStyle.place} : {})}, 'clean');
+    showAdaptation(null);
+    renderCaptions(); previewOverlay();
+    adaptStatus(`Captions are now in ${LANGUAGES[language]}, with the same timing. Press Undo to go back.${plain ? ' The look changed to Clean, because the animated looks cannot draw this language.' : ''}`);
+  };
   $('.stop-captions').onclick=()=>stopCaptionWorker?.();
   $('.transcribe').onclick=()=>runTranscribeAndVerify(false);
   $('.verify-captions').onclick=async()=>{
@@ -1608,7 +1664,7 @@ export function setupEditor(state, video) {
   const validCutSettings=(minimum,padding)=>Number.isFinite(minimum)&&minimum>=.3&&minimum<=30&&Number.isFinite(padding)&&padding>=0&&padding<=2;
   function refresh() {
     versionLibrary.refresh();
-    if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; dropMusic(); cues=[]; $('.post-copy').value=''; renderCaptions(); }
+    if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; dropMusic(); cues=[]; showAdaptation(null); adaptStatus(''); $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
     stop();generation++;
     if(exporting) {ffmpeg?.terminate();ffmpeg=null;exporting=false;$('.cancel').disabled=true}

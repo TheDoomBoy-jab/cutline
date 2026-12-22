@@ -1,5 +1,6 @@
 import {validatePeerRequest,askPeerConsent} from './privacy.js';
 import {addReceipt} from './receipts.js';
+import {connectLocalizer,currentCaptionLines} from './caption-localizer.js';
 const status=document.querySelector('#assistant-status');
 const ledger=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Sharing history';const entries=document.createElement('div');const emptyReceipts=document.createElement('p');emptyReceipts.className='small muted';emptyReceipts.textContent='No requests to share information this session.';entries.append(emptyReceipts);ledger.append(summary,entries);document.querySelector('.assistant-tools').append(ledger);
 function record(info,payload,decision){if(emptyReceipts.parentNode===entries)emptyReceipts.remove();const receipt=addReceipt(info,payload,decision);const line=document.createElement('pre');line.textContent=JSON.stringify(receipt,null,2);entries.append(line)}
@@ -8,7 +9,8 @@ try{
  const {boot}=await import('./runtime/index.js');const {engine}=await boot('#agent-app',{originUrl:new URL('./',import.meta.url).href,sandboxWorkerUrl:new URL('./runtime/sandbox-worker.js',import.meta.url).href});
  import('./chat-polish.js').then(({polishChat})=>polishChat(document.querySelector('#agent-app'),config)).catch(error=>console.warn('Chat polish unavailable',error));
  import('./agent-deck.js').then(({mountAgentDeck})=>mountAgentDeck({engine,host:document.querySelector('#agent-app'),networkUrl:new URL('./cutline_studio.network.json',import.meta.url).href,manifestUrl:new URL('./agent-manifest.json',import.meta.url).href,input:document.querySelector('#ns-input'),send:()=>document.querySelector('#ns-send')?.click()})).catch(error=>console.warn('Agent deck unavailable',error));
- engine.onConsent=async info=>{const payload=validatePeerRequest(info,config);if(!payload){record(info,null,'blocked-invalid-payload');return 'decline'}const decision=await askPeerConsent(info,payload);record(info,payload,decision);return decision};
+ engine.onConsent=async info=>{const payload=validatePeerRequest(info,config,{captionLines:currentCaptionLines()});if(!payload){record(info,null,'blocked-invalid-payload');return 'decline'}const decision=await askPeerConsent(info,payload);record(info,payload,decision);return decision};
+ if(config.localizerNetworkUrl)connectLocalizer(engine,config.localizerNetworkUrl);
  status.textContent='Your chosen AI service receives your messages and any review details you share. Your video stays here.';
  try{
   const chatCfg=await fetch('/api/vault?action=chat',{cache:'no-store'});

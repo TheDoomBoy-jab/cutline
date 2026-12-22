@@ -46,9 +46,9 @@ test('facts are derived from the network, manifest and simulator options', async
   const facts = buildFacts({ network, manifest, populations: ['100', '200', '500', '1000'] });
   const byLabel = Object.fromEntries(facts.map((f) => [f.label, f.value]));
   assert.equal(byLabel['simulated viewers per test'], '100 to 1,000');
-  assert.equal(byLabel['AI agents in the assistant'], '5');
-  assert.equal(byLabel['site tools they can call'], '5');
-  assert.equal(byLabel['partner agentic site'], '1');
+  assert.equal(byLabel['AI agents in the assistant'], '6');
+  assert.equal(byLabel['site tools they can call'], '6');
+  assert.equal(byLabel['partner agentic sites'], '2');
   assert.deepEqual(buildFacts({}), []);
 });
 
