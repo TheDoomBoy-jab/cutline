@@ -323,6 +323,7 @@ npm run dev:atlas        # Pattern Atlas at http://127.0.0.1:8089/ (second termi
 - [Setup and operations guide](docs/SETUP.md) — Instagram connection, publishing, batch review, vault, and Ollama
 - [Smart merge](docs/smart-merge.md) — turning raw phone takes into one MP4
 - [Captions](docs/captions.md) — verified English and Hindi/Hinglish captions
+- [Cut accuracy test](docs/cut-accuracy.md) — how to compare Cutline's cuts with a person's (no score yet)
 - [Security](docs/security.md) — rate limits, CSP, relay restrictions, and BYOK handling
 - [Creator AI](docs/creator-ai.md) · [Instagram native audio](docs/instagram-native-audio.md)
 - [Build friction log](docs/friction-log.md) — what went wrong while building Cutline and how it was fixed
