@@ -15,5 +15,5 @@ This is a delivery ledger, not a promise of reach or a competition result.
 
 ## External infra & longitudinal validation still required
 
-- Run `supabase/migrations/002_viewer_tests.sql` and set `CUTLINE_SUPABASE_SERVICE_ROLE_KEY` (plus private `cutline-viewer-tests` storage bucket) in Vercel for multi-device remote viewer links.
+- Run `supabase/migrations/002_viewer_tests.sql`, then `202612220001_viewer_tests_server_only.sql`, and set `CUTLINE_SUPABASE_SERVICE_ROLE_KEY` (plus private `cutline-viewer-tests` storage bucket) in Vercel for multi-device remote viewer links.
 - Longitudinal reach validation (`>= 12` real Cutline vs usual workflow posts over elapsed 7-day posting periods) requires real creator postings over time and cannot be synthesized.

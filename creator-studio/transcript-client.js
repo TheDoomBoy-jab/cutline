@@ -1,6 +1,7 @@
 // Browser entry points for the shared transcript (captions + smart merge).
-// Audio never leaves the device: both speech models run in persistent workers
-// so compiled WASM/WebGPU sessions stay warm across runs.
+// By default audio stays on the device: both speech models run in persistent workers
+// so compiled WASM/WebGPU sessions stay warm across runs. Only the opt-in Groq and
+// Sarvam engines (cloud-asr.js) send audio out.
 import {rematchWords, wordsFromCues, checkSummary} from './transcript.js';
 import {transcribeWithCloud} from './cloud-asr.js';
 

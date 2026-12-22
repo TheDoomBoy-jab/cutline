@@ -394,6 +394,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       const failed = [];
       const active = new Map();
       let completed = 0;
+      let limitMessage = '';
       const updateStatus = () => {
         const current = [...active.values()].slice(0, 2).join(', ');
         say('source-status', `Downloading ${completed}/${remote.length} via Cutline relay${current ? ` (${current})` : ''}…`);
@@ -428,6 +429,8 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             : error instanceof TypeError
               ? `download blocked (${error.message})`
               : error.message;
+          // Once Cutline's download limit is reached, the rest would be refused too.
+          if (error.limited) { limitMessage = error.message; queue.length = 0; return; }
           failed.push({name: item.name, reason});
         } finally {
           clearTimeout(timer);
@@ -448,9 +451,12 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       if (files.length) {
         addFiles(files);
         const notes = [];
+        if (limitMessage) notes.push(`${remote.length - files.length - failed.length} not downloaded: ${limitMessage.replace(/\.$/, '')}`);
         if (failed.length) notes.push(`Skipped ${failed.length}: ${failed.slice(0, 3).map(f => `${f.name} (${f.reason})`).join('; ')}${failed.length > 3 ? ` +${failed.length - 3} more` : ''}`);
         if (unsupported.length) notes.push(`${unsupported.length} unsupported link(s) skipped`);
         if (notes.length) say('source-status', `${files.length} clip(s) added. ${notes.join(' · ')}.`);
+      } else if (limitMessage) {
+        throw Error(limitMessage);
       } else {
         const detail = failed.length
           ? failed.slice(0, 3).map(f => `${f.name}: ${f.reason}`).join(' | ')
