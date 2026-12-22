@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {registerActions as registerSharedActions} from '../creator-studio/bridge/bridge-actions.js';
 import {buildLocalizeRequest} from '../creator-studio/caption-localizer.js';
 import {validatePeerRequest} from '../creator-studio/privacy.js';
 import {addReceipt, getReceipts, resetReceipts, verifyReceiptChain, sha256Hex} from '../creator-studio/receipts.js';
@@ -85,7 +86,11 @@ export function checkRuntimeParity(dirA, dirB, pin = loadRuntimePin()) {
   };
 }
 
-// The public A2A card (/.well-known/agent-card.json) must describe the agents Cutline really has,
+const sharedActions = [];
+registerSharedActions({register: action => sharedActions.push(action.name)});
+
+// The public A2A card (/.well-known/agent-card.json) must list the specialist agents Cutline really
+// has and the actions it shares with other sites (bridge/bridge-actions.js),
 // and must not offer a hosted endpoint while the manifest says there is none.
 export function agentCardIssues(card, manifest, network) {
   const issues = [];
@@ -113,10 +118,10 @@ export function agentCardIssues(card, manifest, network) {
       issues.push(`agent card skill ${skill.id} is incomplete`);
     }
   }
-  const specialists = network.tools.map(tool => tool.name)
-    .filter(tool => tool !== frontMan && !tool.startsWith('website_')).sort();
-  if (JSON.stringify(skills.map(skill => skill.id).sort()) !== JSON.stringify(specialists)) {
-    issues.push(`agent card skills must be exactly ${specialists.join(', ')}`);
+  const offered = [...network.tools.map(tool => tool.name)
+    .filter(tool => tool !== frontMan && !tool.startsWith('website_')), ...sharedActions].sort();
+  if (JSON.stringify(skills.map(skill => skill.id).sort()) !== JSON.stringify(offered)) {
+    issues.push(`agent card skills must be exactly ${offered.join(', ')}`);
   }
   return issues;
 }

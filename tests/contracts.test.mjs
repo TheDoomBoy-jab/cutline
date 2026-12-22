@@ -20,6 +20,7 @@ test('Cutline manifest agentTools match registered read-only tool definitions', 
   const siteActions = read('creator-studio/site-actions.js');
   const editorialActions = read('creator-studio/editorial-actions.js');
   const combined = `${siteActions}\n${editorialActions}`;
+  const lineTrims = read('creator-studio/line-trims.js');
 
   const expectedTools = [
     'get_timeline_findings',
@@ -27,19 +28,23 @@ test('Cutline manifest agentTools match registered read-only tool definitions', 
     'get_music_brief',
     'get_smart_merge_results',
     'get_caption_request',
+    'suggest_trims',
     'get_editorial_state',
   ];
   assert.deepEqual(manifest.actions.agentTools, expectedTools);
 
   for (const toolName of expectedTools) {
-    assert.match(combined, new RegExp(`name:'${toolName}'`), `Missing registration for ${toolName}`);
+    assert.match(`${combined}\n${lineTrims}`, new RegExp(`name: ?'${toolName}'`), `Missing registration for ${toolName}`);
   }
+  // suggest_trims is shared with other sites; line-trims.test.mjs checks its effect and schema.
+  assert.match(siteActions, /register\(suggestTrimsAction\(\)\)/);
+  const inline = expectedTools.filter(name => name !== 'suggest_trims');
   const effects = [...combined.matchAll(/effect:'([^']+)'/g)].map(m => m[1]);
-  assert.ok(effects.length >= expectedTools.length);
+  assert.ok(effects.length >= inline.length);
   assert.ok(effects.every(e => e === 'read'), `All site tools must stay read-only, found: ${effects.join(', ')}`);
 
   const closedSchemas = [...combined.matchAll(/additionalProperties:false/g)];
-  assert.equal(closedSchemas.length, expectedTools.length, 'Every site tool must forbid unexpected input properties');
+  assert.equal(closedSchemas.length, inline.length, 'Every site tool must forbid unexpected input properties');
 });
 
 test('editorial action registry replays exact closed schema and read-only contract', () => {
