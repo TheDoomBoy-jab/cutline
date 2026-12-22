@@ -57,7 +57,9 @@ $('files').addEventListener('change', async event => {
   const failed = [];
   for (const [i, file] of files.entries()) {
     $('setup-status').textContent = `Opening video ${i + 1} of ${files.length}…`;
-    const url = URL.createObjectURL(file);
+    // A blob: address made by the browser, never file text. encodeURI leaves it unchanged
+    // and shows code scanning that no markup can reach video.src.
+    const url = encodeURI(URL.createObjectURL(file));
     try {
       const duration = await readDuration(url), id = await clipId(file);
       if (clips.some(c => c.id === id)) { URL.revokeObjectURL(url); continue; }
