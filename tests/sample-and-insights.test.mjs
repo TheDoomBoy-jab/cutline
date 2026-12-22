@@ -6,7 +6,7 @@ const read = path => readFile(new URL('../creator-studio/' + path, import.meta.u
 
 test('every page-section link still points at something', async () => {
   const html = await read('index.html');
-  const nav = html.match(/<nav aria-label="Page sections">.*?<\/nav>/s)[0];
+  const nav = html.match(/<nav id="page-sections" aria-label="Page sections">.*?<\/nav>/s)[0];
   for (const [, id] of nav.matchAll(/href="#([\w-]+)"/g)) {
     if (id !== 'merge') assert.ok(html.includes(`id="${id}"`), id);
   }

@@ -1,0 +1,59 @@
+/* Makes the studio easier to follow for a first visit: a product clip in the hero,
+   controls that appear when they have something to work on, and a one-row phone menu.
+   Loaded last. */
+
+#studio-workspace [data-needs-reel][hidden], #studio #clear-session-btn[hidden], #studio #review-shortcuts[hidden] { display: none !important; }
+
+/* Hero: before and after in the pink sticker window */
+#studio .opening-demo {
+  width: min(38%, 440px); aspect-ratio: auto; margin: 0; padding-top: 2.2rem; color: #000; z-index: 2;
+}
+.opening-labels { display: grid; grid-template-columns: 1fr 1fr; border-bottom: var(--k-line) solid #000; }
+.opening-labels span { padding: .5rem .4rem; text-align: center; font: 400 .95rem/1.1 var(--k-display); }
+.opening-labels span + span { background: var(--k-green); border-left: var(--k-line) solid #000; }
+.opening-clip { position: relative; }
+.opening-clip video { display: block; width: 100%; height: auto; aspect-ratio: 800 / 712; object-fit: cover; }
+.opening-clip::after {
+  content: ""; position: absolute; inset: 0 auto 0 50%; width: var(--k-line); background: #000; pointer-events: none;
+}
+.opening-toggle {
+  position: absolute; left: .6rem; bottom: .6rem; z-index: 1; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; font-size: .8rem; line-height: 1;
+  background: #fff; color: #000; border: var(--k-line) solid #000; box-shadow: var(--k-shadow-sm);
+}
+.opening-toggle:hover { background: var(--k-yellow); }
+.opening-demo figcaption { padding: .6rem .8rem; border-top: var(--k-line) solid #000; font: 700 .92rem/1.35 var(--k-body); }
+
+/* Stickers sit in the gap beside the clip, never on top of it */
+#studio .stk-poster-decor .stk-burst { right: calc(min(38%, 440px) + 5.5rem); bottom: auto; top: 38%; }
+#studio .stk-poster-decor .drip { right: calc(min(38%, 440px) + 4rem); top: 62%; }
+#studio .stk-poster-decor .spark1 { right: calc(min(38%, 440px) + 6rem); bottom: 4.2rem; }
+@media (max-width: 1240px) { #studio .stk-poster-decor :is(.stk-burst, .drip) { display: none; } }
+@media (max-width: 900px) { #studio .opening-demo { width: min(100%, 420px); margin: 1.6rem 0 1rem; } }
+#studio .steps { margin-top: 1.4rem; }
+
+/* Timeline shortcuts: a quiet row, not a second set of steps */
+#studio .stage .studio-flow-bar { align-items: center; margin: 1rem 0 0; }
+#studio .flow-label { font-weight: 700; }
+
+/* Phone: brand, menu, tour and theme on one row; the links open below */
+.topbar-menu { display: none; }
+@media (max-width: 759px) {
+  #studio-workspace > .topbar { flex-wrap: wrap; gap: .5rem; padding: 10px 14px; min-height: 0; }
+  #studio-workspace .topbar .brand { order: 0; font-size: 1.1rem !important; margin-right: auto; }
+  #studio-workspace .topbar nav { order: 1; padding: 0; background: none; border: 0; box-shadow: none; }
+  #studio-workspace .topbar .theme-toggle { order: 2; margin: 0 !important; min-height: 44px; min-width: 44px; justify-content: center; }
+  .topbar-menu {
+    order: 3; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; cursor: pointer;
+    font: 700 1.2rem/1 var(--k-body); color: #000; background: #fff; border: var(--k-line) solid #000; border-radius: 50%; box-shadow: var(--k-shadow-sm);
+  }
+  .topbar-menu[aria-expanded="true"] { background: var(--k-pink); }
+  #studio-workspace .topbar:not(.menu-open) nav > :not(.topbar-tour) { display: none; }
+  #studio-workspace .topbar.menu-open nav {
+    order: 4; flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; padding: .5rem;
+    background: var(--k-blue); border: var(--k-line) solid #000; border-radius: 18px; box-shadow: var(--k-shadow-sm);
+  }
+  #studio-workspace .topbar.menu-open nav > :not([hidden]) { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+}
+@media (max-width: 350px) { #studio-workspace .topbar .brand .reel { display: none; } }
+@media (min-width: 760px) { #studio .editor { scroll-margin-top: 96px; } }
