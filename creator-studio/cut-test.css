@@ -1,0 +1,30 @@
+.cut-test-page .ct-intro { max-width: 60ch; margin: 1.6rem 0 1rem; }
+.cut-test-page .ct-intro h1 { margin: 0 0 .5rem; }
+.cut-test-page .sm-panel h2 { margin: 0 0 .7rem; font-size: 1.4rem; }
+.cut-test-page .sm-panel p { max-width: 65ch; }
+.ct-choice { border: 0; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.ct-choice legend { font-weight: 700; margin-bottom: .4rem; }
+.ct-choice label, .ct-check { display: flex; gap: .6rem; align-items: flex-start; }
+.ct-choice input, .ct-check input { margin-top: .3rem; flex: none; width: auto; }
+.ct-choice strong { display: block; }
+.ct-check { max-width: 60ch; margin: 1rem 0; }
+.ct-check small { display: block; color: var(--sm-muted); }
+.ct-field { display: grid; gap: .3rem; max-width: 18rem; font-weight: 700; }
+.ct-files { position: relative; overflow: hidden; }
+.ct-files input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ct-files:focus-within { outline: 3px solid var(--sm-accent); outline-offset: 3px; }
+.ct-clip-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.ct-clip-head h3 { overflow-wrap: anywhere; }
+.cut-test-page #video { display: block; width: 100%; max-height: min(52vh, 460px); background: #111; border-radius: .8rem; }
+.ct-timeline { position: relative; height: 2.6rem; margin: .7rem 0; background: var(--sm-card); border: 2px solid var(--sm-line); border-radius: .5rem; overflow: hidden; cursor: pointer; touch-action: none; }
+.ct-mark { position: absolute; top: 0; bottom: 0; background: #e0475f; min-width: 2px; }
+.ct-mark.open { opacity: .5; }
+.ct-playhead { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: currentColor; pointer-events: none; }
+.ct-marks { list-style: none; padding: 0; margin: .6rem 0 1rem; display: grid; gap: .5rem; }
+.ct-marks li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; max-width: none; }
+.ct-marks input { width: 6rem; font-variant-numeric: tabular-nums; }
+.ct-nav { justify-content: space-between; }
+.ct-mistakes { padding-left: 1.1rem; display: grid; gap: .35rem; font-variant-numeric: tabular-nums; }
+@media (hover: none) { .ct-keys { display: none; } }
+@media (max-width: 560px) { .cut-test-page .sm-row .button { flex: 1 1 45%; } }
+.cut-test-page .ct-choice span, .cut-test-page .ct-check span, .cut-test-page .ct-check small { font-weight: 400; }
