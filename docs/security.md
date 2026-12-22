@@ -93,3 +93,25 @@ Both sites count page visits with Vercel Web Analytics, which sets no cookies.
 `visits.js` strips the query and `#hash` from the reported address, because sign-in links
 can carry tokens there. Automated browsers and local copies are not counted. Open any page
 with `?count-me-out` to stop counting that browser. No video, chat or edit data is sent.
+
+## Finished video counting
+
+When a visitor saves an edited MP4 or builds a merged video, `work-counter.js` tells
+`/api/finished` three things: which of the two it was, how many seconds were trimmed, and
+whether it is that browser's first. The bundled sample is counted separately. The server
+adds them to daily totals in Supabase, and no address, account, file name or visitor id is
+stored. `?count-me-out`, automated browsers and local copies are skipped here too.
+
+To set it up, run `supabase/migrations/202612230001_cutline_finished_work.sql` once. To see
+the totals, run `select * from cutline_finished_totals;` in the Supabase SQL editor.
+
+How to read them:
+
+- `finished` counts videos, not people. Saving the same source again without reloading the
+  page is not counted twice, but reloading and saving it again is.
+- `browsers` is close to a number of people, but one person with two browsers, or with
+  cleared site data, counts twice.
+- A video merged and then exported from the studio adds one merge and one export.
+- Batch exports count as finished, without their trimmed seconds.
+- The database function accepts the site's public key, so a determined person could add
+  false counts. It adds one at a time and stops at 2,000 a day per kind.

@@ -2,6 +2,7 @@
 // Mounted inside the studio ("Many raw clips") and on the standalone /merge.html.
 import {runEditorPass, editorLines} from './merge-editor.js';
 import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, joinArgs, concatList, outputSize} from './take-plan.js';
+import {countFinished} from './work-counter.js';
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo, parseProbeLog} from './merge-sources.js';
 import {analyzeLevels} from './analyzer.js';
 import {isFallbackContainer} from './merge-convert.js';
@@ -858,7 +859,11 @@ export function mountSmartMerge(root, {onUse = null, onPlan = null} = {}) {
       await encoder.writeFile('parts.txt', new TextEncoder().encode(concatList(parts)));
       const code = await encoder.exec(joinArgs({list: 'parts.txt', output: 'merged.mp4'}));
       if (code !== 0) throw Error('Could not join the parts.');
-      return new File([await encoder.readFile('merged.mp4')], 'cutline-merged.mp4', {type: 'video/mp4'});
+      const merged = new File([await encoder.readFile('merged.mp4')], 'cutline-merged.mp4', {type: 'video/mp4'});
+      const total = plan.clips.reduce((sum, c) => sum + c.duration, 0);
+      const kept = used.reduce((sum, x) => sum + x.keep.reduce((s, r) => s + r.end - r.start, 0), 0);
+      countFinished('merge', {files: used.map(x => x.clip.file), secondsTrimmed: total - kept > 0.05 ? total - kept : 0});
+      return merged;
     } finally {
       if (encoder) {
         encoder.off?.('progress', onProgress);

@@ -231,7 +231,7 @@ flowchart LR
 | `creator-studio/runtime/` | The agentic-web browser runtime, **kept byte-identical to upstream `agentic-web` `1dea725`** (SHA-256 pinned in `scripts/runtime-upstream.json`). |
 | `creator-studio/api/` | Vercel functions: rate-limited AI proxy, Instagram & vault routes, and `/api/drive-file` Edge streaming relay (locked to Drive videos and Jamendo audio, zero storage). |
 | `supabase/`, `batch-service/`, `music-worker/` | Optional extras: sign-in and private Reel vault, Kafka batch service, legacy Lucida music worker (no longer needed for full songs after Openverse/Jamendo). |
-| `tests/` | **363** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
+| `tests/` | **370** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
 
 ## 🔒 What stays on your device
 
@@ -244,6 +244,7 @@ flowchart LR
 | Optional Groq / Sarvam BYOK API keys (`localStorage`) | Audio chunks go directly from your browser to Groq or Sarvam only when you pick them |
 | | Publishing to Instagram from Cutline uploads the finished MP4 to your own Cloudinary account, after you confirm |
 | | Page visits are counted with Vercel Web Analytics: page path only, no cookies ([details](docs/security.md#visit-counting)) |
+| | Finished videos are counted: export or merge, seconds trimmed, and whether it is this browser's first. No video, file name or visitor id ([details](docs/security.md#finished-video-counting)) |
 
 Prefer fully local AI? Use **AI model settings → Use Ollama on this device** (see [docs/SETUP.md](docs/SETUP.md#run-the-assistant-on-this-device)).
 
@@ -288,7 +289,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 | Background music | **Live.** Openverse / Jamendo royalty-free full-length tracks (`CC BY`, `CC BY-SA`, `CC0`) with credit, instant 30s previews, Studio beds, own upload; restored tracks stay paused until enabled |
 | AI Cover Review (`04 / 05`) | **Live.** On-device crop/contrast checks + Gemini vision readiness score & clickable title ideas |
 | My Explorer & Drip Studio tour | **Live.** Account/Reel folder explorer, dark mode, 13-stop animated tour with **Show me** jumps |
-| Verification & tests | **363/363 passing** (`npm test`), `npm run verify` (`I1–I6`, 188 first-party files clean), CodeQL on every push |
+| Verification & tests | **370/370 passing** (`npm test`), `npm run verify` (`I1–I6`, 190 first-party files clean), CodeQL on every push |
 | Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled (`npm run bench`) |
 | Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)); shared Supabase counter optional |
 | Creator trial | 5 people, informal and self-reported; protocol written ([docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial)) |
@@ -300,7 +301,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 ## ✅ Built to the rules
 
 - `creator-studio/runtime/` and `pattern-atlas/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
-- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 188 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
+- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 190 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
 - Both networks pass the official check:
 
 ```sh
@@ -316,7 +317,7 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-at
 git clone https://github.com/cognizant-ai-labs/agentic-web.git
 git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
-npm test                 # 363 unit, invariant, FFmpeg & contract replay tests
+npm test                 # 370 unit, invariant, FFmpeg & contract replay tests
 npm run verify           # invariants I1–I6: upstream runtime pin, consent, CSP & receipts
 npm run bench            # cut planner + Pattern Atlas reorder on judge sample + 4 synthetic timelines
 npm run dev              # Cutline at http://127.0.0.1:8088/

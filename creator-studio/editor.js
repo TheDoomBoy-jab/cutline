@@ -1,4 +1,5 @@
 import {savedAiCompletion} from './saved-ai.js';
+import {countFinished} from './work-counter.js';
 import {createPreviewVolume,volumeGain,volumePercent} from './preview-volume.js';
 import {setupEditVersions} from './edit-versions.js';
 import {motionScript} from './ae-motion.js';
@@ -2699,6 +2700,8 @@ export function setupEditor(state, video) {
         detail: {file:new File([data], 'cutline-edited.mp4', {type:'video/mp4'}), caption:copy, outputHash},
       }));
       const url=URL.createObjectURL(new Blob([payload],{type:pack?'application/zip':'video/mp4'}));const link=document.createElement('a');link.href=url;link.download=pack?'cutline-posting-pack.zip':'cutline-edited.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      const trimmed=originalDuration-segments.reduce((sum,s)=>sum+s.end-s.start,0);
+      countFinished('export',{files:[file],secondsTrimmed:trimmed>.05?trimmed:0});
       message(soundtrack?'Edited MP4 with background music exported. Review it before publishing.':state.audio?'Edited MP4 exported. Review it before publishing.':state.audioStatus==='no-track'?'Video-only MP4 exported.':'Edited MP4 exported without audio because audio decoding was unavailable.');
       if (outputHash) {
         if (version === generation && state.file === file) {
