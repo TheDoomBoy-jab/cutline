@@ -2,8 +2,8 @@
 // What each tool is, how to use it in three steps, and when to reach for it,
 // with Drip (the drop sticker) as the guide. Open it with any
 // [data-tour-open] button, or the #tour link (./?guest#tour from the welcome
-// page). It never opens by itself: first-time visitors get a small "New here?"
-// sticker instead, so nothing covers the studio or the assistant.
+// page). It never opens by itself: first-time visitors get Drip's short
+// first-visit tour instead (firstrun.js), which leaves the page working.
 // Skip with the ✕, Esc or "Skip tour"; replay from the Tour button any time.
 import {STEPS, ROUTES, STOP_NAMES} from './steps.js';
 import {SCENES, SCENE_LENGTH} from './scenes.js';
@@ -11,7 +11,6 @@ import {drip} from './drip.js';
 import {setStill, isStill, onTwos, jitter, smooth, lerp} from './kit.js';
 import {goToSection} from '../section-nav.js';
 
-const SEEN_KEY = 'cutline-tour-seen';
 const NS = 'http://www.w3.org/2000/svg';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -19,8 +18,6 @@ const state = {index: 0, route: ROUTES[0], open: false};
 let dialog, sceneLayer, guideLayer, frame = 0, sceneStart = 0, draw = null;
 let guideFrom = null, guideTo = STEPS[0].guide, guideStart = 0, guideKey = '';
 
-function seen() { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch { return false; } }
-function markSeen() { try { localStorage.setItem(SEEN_KEY, '1'); } catch {} }
 function esc(text) { return String(text).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch])); }
 
 function build() {
@@ -81,8 +78,7 @@ function build() {
   dialog.addEventListener('close', () => {
     state.open = false;
     cancelAnimationFrame(frame);
-    markSeen();
-    hideNudge();
+    document.dispatchEvent(new CustomEvent('cutline-tour-close'));
   });
 }
 
@@ -175,7 +171,7 @@ function tick(now) {
 export function open(index = 0) {
   if (!dialog) build();
   setStill(reducedMotion.matches);
-  hideNudge();
+  document.dispatchEvent(new CustomEvent('cutline-tour-open'));
   if (!dialog.open) dialog.showModal();
   state.open = true;
   guideFrom = null;
@@ -231,26 +227,6 @@ async function showMe(step) {
   spotlight(element);
 }
 
-// ---------------------------------------------------------------- nudge
-
-let nudge;
-function hideNudge() { if (nudge) nudge.hidden = true; }
-function maybeNudge() {
-  const workspace = document.getElementById('studio-workspace');
-  if (seen() || state.open || !workspace || workspace.hidden) return;
-  if (!nudge) {
-    nudge = document.createElement('aside');
-    nudge.className = 'tour-nudge';
-    nudge.setAttribute('aria-label', 'Studio tour');
-    nudge.innerHTML = `<svg viewBox="40 20 130 150" aria-hidden="true"><g>${drip('hello', {arms: false, props: []})}</g></svg>` +
-      `<div><strong>New here?</strong><button type="button" class="tour-nudge-go" data-tour-open>Take the 1-minute tour</button></div>` +
-      `<button type="button" class="tour-nudge-x" aria-label="No thanks, hide the tour prompt">✕</button>`;
-    nudge.querySelector('.tour-nudge-x').addEventListener('click', () => { markSeen(); hideNudge(); });
-    document.body.appendChild(nudge);
-  }
-  nudge.hidden = false;
-}
-
 // ---------------------------------------------------------------- wiring
 
 document.addEventListener('click', event => {
@@ -268,7 +244,4 @@ function fromHash() {
 window.addEventListener('hashchange', fromHash);
 reducedMotion.addEventListener?.('change', () => { if (state.open) open(state.index); });
 
-const workspace = document.getElementById('studio-workspace');
-if (workspace) new MutationObserver(maybeNudge).observe(workspace, {attributes: true, attributeFilter: ['hidden']});
-maybeNudge();
 fromHash();

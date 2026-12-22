@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {STEPS, ROUTES, STOP_NAMES} from '../creator-studio/tour/steps.js';
+import {STEPS, ROUTES, STOP_NAMES, FIRST_RUN} from '../creator-studio/tour/steps.js';
 import {drip, POSES} from '../creator-studio/tour/drip.js';
 import {jitter, setStill, pop, POP, keys, onTwos, countUp} from '../creator-studio/tour/kit.js';
 
@@ -77,15 +77,35 @@ test('Drip draws in every pose, with a dark-mode rim on its limbs', () => {
   assert.match(drip('hello', {blink: true}), /M68 132q14 8 28 0/);
 });
 
-test('the tour never opens on its own and can be launched and skipped', async () => {
+test('the tour is offered once on the studio page', async () => {
   const html = await read('index.html');
-  const js = await read('tour/tour.js');
   assert.ok(html.includes('src="tour/tour.js"') && html.includes('href="tour/tour.css"'));
-  assert.ok((html.match(/data-tour-open/g) || []).length >= 2, 'Tour button + hero link');
-  assert.ok(html.includes('href="./?guest#tour"'), 'welcome page link');
+  assert.equal((html.match(/data-tour-open/g) || []).length, 1, 'only the top bar Tour button');
+  assert.ok(!html.includes('#tour"'), 'no extra tour links');
+  const js = await read('tour/tour.js');
   assert.match(js, /showModal\(\)/);
-  assert.match(js, /data-tour-close/);
-  // Only a click, the #tour link or reduced-motion changes call open().
-  const calls = js.match(/\bopen\((0|state\.index)\)/g) || [];
-  assert.equal(calls.length, 3);
+  assert.doesNotMatch(js, /tour-nudge/);
+  // The full tour opens only from a click, the #tour link or a reduced-motion change.
+  assert.equal((js.match(/\bopen\((0|state\.index)\)/g) || []).length, 3);
+});
+
+test('Drip gives a short first-visit tour that never blocks the page', async () => {
+  assert.ok(FIRST_RUN.length <= 6);
+  const html = await read('index.html');
+  for (const stop of FIRST_RUN) {
+    assert.ok(stop.title && stop.text.length > 20, stop.id);
+    assert.ok(POSES[stop.pose], `${stop.id}: pose`);
+    if (!stop.sel.length) continue;
+    const found = stop.sel.some(sel => {
+      if (sel.startsWith('#')) return html.includes(`id="${sel.slice(1)}"`);
+      const [tag, cls] = sel.includes('.') ? sel.split('.') : ['', sel];
+      return html.includes(`class="${cls}`) || html.includes(` ${cls}"`) || html.includes(`<${tag} class="${cls}`);
+    });
+    assert.ok(found, `${stop.id}: one of ${stop.sel.join(', ')} is in the page`);
+  }
+  const js = await read('tour/firstrun.js');
+  assert.ok(html.includes('src="tour/firstrun.js"'));
+  assert.doesNotMatch(js, /showModal|role="dialog"|aria-modal|inert/, 'not a modal: the page keeps working');
+  assert.doesNotMatch(js, />Skip|data-tour-close/, 'a step everyone takes once');
+  assert.match(js, /localStorage\.setItem\(DONE_KEY, '1'\)/);
 });
