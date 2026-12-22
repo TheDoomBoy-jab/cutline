@@ -1,3 +1,4 @@
+import {countFinished} from './work-counter.js';
 const button=document.querySelector('#batch-packs');
 const links=document.querySelector('#pack-links');
 const urls=[];
@@ -18,6 +19,7 @@ button.onclick=async()=>{
       const row=document.createElement('p');links.append(row);row.textContent='Preparing '+file.name+'…';
       try{
         const bytes=await render(file);
+        countFinished('export',{files:[file]});
         const url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));urls.push(url);
         const a=document.createElement('a');a.href=url;a.download=file.name+'.zip';a.textContent='Download '+file.name+' pack';row.replaceChildren(a);
       }catch(error){row.textContent=file.name+' — '+error.message;}

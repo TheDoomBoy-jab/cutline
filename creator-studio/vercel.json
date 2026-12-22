@@ -15,6 +15,10 @@
     {
       "source": "/api/viewer-tests",
       "destination": "/api/vault?action=viewer-test"
+    },
+    {
+      "source": "/api/finished",
+      "destination": "/api/vault?action=finished"
     }
   ],
   "headers": [
