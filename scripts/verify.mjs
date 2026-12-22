@@ -85,6 +85,42 @@ export function checkRuntimeParity(dirA, dirB, pin = loadRuntimePin()) {
   };
 }
 
+// The public A2A card (/.well-known/agent-card.json) must describe the agents Cutline really has,
+// and must not offer a hosted endpoint while the manifest says there is none.
+export function agentCardIssues(card, manifest, network) {
+  const issues = [];
+  const filled = value => typeof value === 'string' && value.trim() !== '';
+  for (const field of ['name', 'description', 'version']) {
+    if (!filled(card[field])) issues.push(`agent card ${field} is missing`);
+  }
+  const {name, front_man: frontMan} = manifest.networks[0];
+  const interfaces = Array.isArray(card.supportedInterfaces) ? card.supportedInterfaces : [];
+  if (!interfaces.length) issues.push('agent card supportedInterfaces is empty');
+  for (const {url, protocolBinding, protocolVersion} of interfaces) {
+    if (!filled(protocolBinding) || !filled(protocolVersion)) issues.push('agent card interface is incomplete');
+    if (!manifest.deployment.public_mcp_facade && ['JSONRPC', 'GRPC', 'HTTP+JSON', 'MCP'].includes(protocolBinding)) {
+      issues.push(`agent card claims a hosted ${protocolBinding} endpoint`);
+    }
+    if (!URL.canParse(url) || new URL(url).pathname !== `/${name}`) issues.push(`agent card url must end in /${name}`);
+  }
+  if (!card.capabilities || typeof card.capabilities !== 'object') issues.push('agent card capabilities is missing');
+  for (const field of ['defaultInputModes', 'defaultOutputModes']) {
+    if (!Array.isArray(card[field]) || !card[field].length || !card[field].every(filled)) issues.push(`agent card ${field} is empty`);
+  }
+  const skills = Array.isArray(card.skills) ? card.skills : [];
+  for (const skill of skills) {
+    if (![skill.id, skill.name, skill.description].every(filled) || !Array.isArray(skill.tags)) {
+      issues.push(`agent card skill ${skill.id} is incomplete`);
+    }
+  }
+  const specialists = network.tools.map(tool => tool.name)
+    .filter(tool => tool !== frontMan && !tool.startsWith('website_')).sort();
+  if (JSON.stringify(skills.map(skill => skill.id).sort()) !== JSON.stringify(specialists)) {
+    issues.push(`agent card skills must be exactly ${specialists.join(', ')}`);
+  }
+  return issues;
+}
+
 export function checkManifestsAndPolicies(root = ROOT) {
   const issues = [];
   const studioManifest = readJson(path.join(root, 'creator-studio/agent-manifest.json'));
@@ -118,6 +154,12 @@ export function checkManifestsAndPolicies(root = ROOT) {
     if (manifest.actions?.bridge !== './bridge/action-bridge.html') issues.push(`${label} bridge path unexpected`);
     if (!mcp || typeof mcp !== 'object') issues.push(`${label} agent-mcp.json invalid`);
   }
+
+  issues.push(...agentCardIssues(
+    readJson(path.join(root, 'creator-studio/.well-known/agent-card.json')),
+    studioManifest,
+    readJson(path.join(root, 'creator-studio/cutline_studio.network.json')),
+  ));
 
   return {
     id: 'I2',

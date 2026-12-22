@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  agentCardIssues,
   checkRuntimeParity,
   checkManifestsAndPolicies,
   checkConsentFirewall,
@@ -161,4 +162,23 @@ test('benchmark is deterministic and improves opening timing across fixture clip
   for (const row of b1.rows.filter(r => r.id !== 'judge-sample')) {
     assert.equal(row.measured, false);
   }
+});
+
+test('I2 rejects an agent card that claims a hosted endpoint or misses an agent', () => {
+  const readJson = rel => JSON.parse(fs.readFileSync(new URL(`../creator-studio/${rel}`, import.meta.url), 'utf8'));
+  const card = readJson('.well-known/agent-card.json');
+  const manifest = readJson('agent-manifest.json');
+  const network = readJson('cutline_studio.network.json');
+  assert.deepEqual(agentCardIssues(card, manifest, network), []);
+
+  const hosted = structuredClone(card);
+  hosted.supportedInterfaces[0].protocolBinding = 'JSONRPC';
+  assert.deepEqual(agentCardIssues(hosted, manifest, network), ['agent card claims a hosted JSONRPC endpoint']);
+
+  const incomplete = structuredClone(card);
+  delete incomplete.version;
+  incomplete.skills.pop();
+  const issues = agentCardIssues(incomplete, manifest, network);
+  assert.equal(issues[0], 'agent card version is missing');
+  assert.match(issues[1], /skills must be exactly/);
 });
