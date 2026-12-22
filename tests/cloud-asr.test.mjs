@@ -25,15 +25,26 @@ test('canUseWebGPU rejects missing, crashing, and software fallback adapters', a
   assert.equal(await canUseWebGPU({gpu: {requestAdapter: async () => ({isFallbackAdapter: false})}}), true);
 });
 
-test('vercel.json enables COOP/COEP credentialless only on /merge.html', () => {
-  const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'creator-studio/vercel.json'), 'utf8'));
-  const isolatedRules = vercel.headers.filter(rule =>
-    rule.headers.some(h => h.key.toLowerCase() === 'cross-origin-embedder-policy' || h.key.toLowerCase() === 'cross-origin-opener-policy')
-  );
-  assert.equal(isolatedRules.length, 1);
-  assert.equal(isolatedRules[0].source, '/merge.html');
-  assert.ok(isolatedRules[0].headers.some(h => h.key === 'Cross-Origin-Opener-Policy' && h.value === 'same-origin'));
-  assert.ok(isolatedRules[0].headers.some(h => h.key === 'Cross-Origin-Embedder-Policy' && h.value === 'credentialless'));
+test('vercel.json isolates only /merge.html, and the workers it starts carry the same embedder policy', async () => {
+  const {headers} = JSON.parse(fs.readFileSync(path.join(ROOT, 'creator-studio/vercel.json'), 'utf8'));
+  const has = (rule, key, value) => rule.headers.some(h => h.key === key && h.value === value);
+  const COEP = 'Cross-Origin-Embedder-Policy', COOP = 'Cross-Origin-Opener-Policy';
+  const opener = headers.filter(rule => rule.headers.some(h => h.key === COOP));
+  assert.deepEqual(opener.map(rule => rule.source), ['/merge.html']);
+  assert.ok(has(opener[0], COOP, 'same-origin') && has(opener[0], COEP, 'credentialless'));
+
+  // Chrome blocks a worker on an isolated page (ERR_BLOCKED_BY_RESPONSE) when its
+  // script has no embedder policy: that broke every clip and every export.
+  const covered = headers.filter(rule => has(rule, COEP, 'credentialless')).map(rule => rule.source);
+  assert.deepEqual(covered, ['/merge.html', '/:file(word-transcribe-worker.js|omni-worker.js)', '/vendor/ffmpeg/worker.js']);
+
+  // Own cache entries, so a copy cached before the header existed is not reused.
+  const {SPEECH_WORKER_URL, FFMPEG_WORKER_URL} = await import('../creator-studio/smart-merge.js');
+  const site = 'https://cutline.test/';
+  const speech = new URL(SPEECH_WORKER_URL, site), ffmpeg = new URL(FFMPEG_WORKER_URL, site + 'vendor/ffmpeg/classes.js');
+  assert.equal(speech.pathname, '/word-transcribe-worker.js');
+  assert.equal(ffmpeg.pathname, '/vendor/ffmpeg/worker.js');
+  assert.ok(speech.search && ffmpeg.search);
 });
 
 test('ASR_PROVIDERS defaults to private on-device transcription', () => {
