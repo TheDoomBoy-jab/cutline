@@ -1,7 +1,6 @@
 // Lists the videos in a public ("Anyone with the link") Google Drive folder.
-// Only names and file ids pass through Cutline's server. The browser then
-// downloads each video straight from Google (drive.usercontent.google.com
-// allows cross-origin reads), so footage never touches Cutline's server.
+// Only names and file ids are read here. The videos themselves then stream to the
+// browser through Cutline's /api/drive-file relay, which doesn't store them.
 import {respond} from './instagram.js';
 import {clientAddress} from './ai-quota.js';
 

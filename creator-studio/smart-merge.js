@@ -196,7 +196,8 @@ export function getSmartMergeSnapshot() {
   return latest ? structuredClone(latest) : {active: false, note: 'No raw clips have been merged in this session. The visitor can choose "Many raw clips" at the top of the studio.'};
 }
 
-export function mountSmartMerge(root, {onUse = null} = {}) {
+// onPlan receives the finished edit list each time clips are analysed (used by cut-test.html).
+export function mountSmartMerge(root, {onUse = null, onPlan = null} = {}) {
   root.innerHTML = smartMergeMarkup({standalone: !onUse});
   const $ = name => root.querySelector(`[data-m="${name}"]`);
   const clips = [];
@@ -394,6 +395,7 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       const failed = [];
       const active = new Map();
       let completed = 0;
+      let limitMessage = '';
       const updateStatus = () => {
         const current = [...active.values()].slice(0, 2).join(', ');
         say('source-status', `Downloading ${completed}/${remote.length} via Cutline relay${current ? ` (${current})` : ''}…`);
@@ -428,6 +430,8 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             : error instanceof TypeError
               ? `download blocked (${error.message})`
               : error.message;
+          // Once Cutline's download limit is reached, the rest would be refused too.
+          if (error.limited) { limitMessage = error.message; queue.length = 0; return; }
           failed.push({name: item.name, reason});
         } finally {
           clearTimeout(timer);
@@ -448,9 +452,12 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
       if (files.length) {
         addFiles(files);
         const notes = [];
+        if (limitMessage) notes.push(`${remote.length - files.length - failed.length} not downloaded: ${limitMessage.replace(/\.$/, '')}`);
         if (failed.length) notes.push(`Skipped ${failed.length}: ${failed.slice(0, 3).map(f => `${f.name} (${f.reason})`).join('; ')}${failed.length > 3 ? ` +${failed.length - 3} more` : ''}`);
         if (unsupported.length) notes.push(`${unsupported.length} unsupported link(s) skipped`);
         if (notes.length) say('source-status', `${files.length} clip(s) added. ${notes.join(' · ')}.`);
+      } else if (limitMessage) {
+        throw Error(limitMessage);
       } else {
         const detail = failed.length
           ? failed.slice(0, 3).map(f => `${f.name}: ${f.reason}`).join(' | ')
@@ -679,6 +686,8 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
             || 'Editor pass unavailable just now. Used the built-in rules.';
         }
       }
+      onPlan?.({engine: cloudProvider, language: heardLanguage, decidedBy: plan.summary.decidedBy,
+        clips: plan.clips.map(c => ({file: clips.find(x => x.id === c.id).file, duration: c.duration, keep: finalKeep(c), cuts: c.cuts}))});
       say('analyze-status', (ready.length === clips.length ? 'Done. Review the cuts below.' : `Done with ${ready.length} of ${clips.length} clips. Failed clips are left out.`) + (editorNote ? ` ${editorNote}` : ''));
     } catch (error) {
       if (run.signal.aborted) for (const c of clips) if (c.status !== 'done' && !c.error) c.note = 'stopped before this clip was read';
@@ -883,4 +892,5 @@ export function mountSmartMerge(root, {onUse = null} = {}) {
   }));
 
   renderClips();
+  return {addFiles};
 }

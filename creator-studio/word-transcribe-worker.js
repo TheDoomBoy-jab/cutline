@@ -1,5 +1,5 @@
 // Shared on-device word-level transcription (Whisper via transformers.js).
-// Audio never leaves the browser; only the model files are downloaded.
+// This worker sends no audio anywhere; it only downloads the model files.
 //
 // Message in:  {id, samples: Float32Array (16 kHz mono), duration, language?: 'auto'|'hi'|'en'|code}
 // Message out: {id, words: [{text,start,end}], text, provider, language} or {id, error}

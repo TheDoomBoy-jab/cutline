@@ -97,18 +97,25 @@ export function createQuota({env = process.env, now = Date.now, request = (...a)
     }
     if (time - slot.minute >= MINUTE) { slot.minute = time; slot.inMinute = 0; }
     if (slot.inMinute + cost > cfg.perMinute) return {ok: false, reason: 'burst', retryAfter: 60};
+    // Reserve the burst slot before waiting on the database, so requests sent at
+    // the same moment can't all pass the check above. A refused call gives it back.
+    slot.inMinute += cost;
+    const minute = slot.minute;
+    const refuse = reason => {
+      if (slot.minute === minute) slot.inMinute -= cost;
+      return {ok: false, reason, retryAfter: untilMidnight};
+    };
 
     const untilMidnight = secondsToMidnight(time);
     const verdict = await takeInDb(cfg, id, day, cost, limit);
-    if (verdict === 'client') return {ok: false, reason: 'visitor', retryAfter: untilMidnight};
-    if (verdict === 'global') return {ok: false, reason: 'global', retryAfter: untilMidnight};
+    if (verdict === 'client') return refuse('visitor');
+    if (verdict === 'global') return refuse('global');
     if (verdict !== 'ok') {
-      if (global.used + cost > cfg.global) return {ok: false, reason: 'global', retryAfter: untilMidnight};
-      if (slot.used + cost > limit) return {ok: false, reason: 'visitor', retryAfter: untilMidnight};
+      if (global.used + cost > cfg.global) return refuse('global');
+      if (slot.used + cost > limit) return refuse('visitor');
     }
     global.used += cost;
     slot.used += cost;
-    slot.inMinute += cost;
     return {ok: true};
   }
 

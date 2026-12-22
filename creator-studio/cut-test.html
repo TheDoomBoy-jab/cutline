@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <script src="sticker/theme-toggle.js"></script>
+  <title>Cut test · Cutline</title>
+  <meta name="description" content="Mark the cuts you would make, then see how closely Cutline agrees.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="gallery.css">
+  <link rel="stylesheet" href="poster.css">
+  <link rel="stylesheet" href="garden.css">
+  <link rel="stylesheet" href="smart-merge.css">
+  <link rel="stylesheet" href="gentle-rain/theme.css">
+  <link rel="stylesheet" href="merge.css">
+  <link rel="stylesheet" href="sticker/sticker.css">
+  <link rel="stylesheet" href="sticker/dark.css">
+  <link rel="stylesheet" href="cut-test.css">
+</head>
+<body class="merge-page cut-test-page">
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Cutline home"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
+  </header>
+  <main id="studio">
+    <div class="ct-intro">
+      <h1>Cut test</h1>
+      <p>You mark the parts you would cut. Then Cutline cuts the same videos, and you see how closely it agrees with you. The videos stay in this browser.</p>
+    </div>
+    <div class="smart-merge">
+      <section class="sm-panel" id="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">1. Add the videos</h2>
+        <fieldset class="ct-choice">
+          <legend>What are they?</legend>
+          <label><input type="radio" name="tool" value="trim" checked> <span><strong>Separate videos</strong> Each one is a whole video, before any cuts.</span></label>
+          <label><input type="radio" name="tool" value="merge"> <span><strong>Raw takes of one Reel</strong> Several clips that become one video.</span></label>
+        </fieldset>
+        <label class="ct-field">Your initials or a nickname
+          <input id="marker" maxlength="24" autocomplete="off">
+        </label>
+        <label class="ct-check"><input id="independent" type="checkbox"> <span>I did not help build Cutline, and I have not seen its cuts for these videos. <small>Without this tick, the result is saved as practice and does not count.</small></span></label>
+        <label class="button primary ct-files">Choose videos<input id="files" type="file" accept="video/*,.mov,.mp4,.m4v,.webm" multiple></label>
+        <p id="setup-status" class="sm-status" role="status"></p>
+      </section>
+
+      <section class="sm-panel" id="mark" aria-labelledby="mark-title" hidden>
+        <h2 id="mark-title">2. Mark what you would cut</h2>
+        <p>Mark long pauses, mistakes, repeated takes and slow starts or endings. Leave in anything you would keep. If nothing should go, just move on.</p>
+        <div class="ct-clip-head"><h3 id="clip-title"></h3><span id="clip-count"></span></div>
+        <video id="video" playsinline controls preload="auto"></video>
+        <div id="timeline" class="ct-timeline" aria-hidden="true"><div id="timeline-marks"></div><div id="playhead" class="ct-playhead"></div></div>
+        <div class="sm-row">
+          <button class="button primary" id="mark-start" type="button">Cut starts here</button>
+          <button class="button primary" id="mark-end" type="button" disabled>Cut ends here</button>
+          <button class="button" id="mark-all" type="button">Cut this whole clip</button>
+          <button class="button" id="play-marked" type="button">Play with my cuts</button>
+        </div>
+        <p class="sm-small ct-keys">Keys: Space plays, I starts a cut, O ends it, ← and → move a tenth of a second.</p>
+        <p id="mark-status" class="sm-status" role="status"></p>
+        <ol id="marks" class="ct-marks"></ol>
+        <div class="sm-row ct-nav">
+          <button class="button" id="previous" type="button">Previous video</button>
+          <button class="button primary" id="next" type="button">Next video</button>
+        </div>
+      </section>
+
+      <section class="sm-panel" id="run" aria-labelledby="run-title" hidden>
+        <h2 id="run-title">3. Let Cutline cut them</h2>
+        <p id="run-note">Your cuts are now locked, so seeing Cutline's cuts can't change them.</p>
+        <p id="run-status" class="sm-status" role="status"></p>
+        <button class="button" id="run-again" type="button" hidden>Try again</button>
+      </section>
+    </div>
+    <div id="merger" class="smart-merge" hidden></div>
+    <div class="smart-merge">
+      <section class="sm-panel" id="result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">4. How close was it?</h2>
+        <div id="scores" class="sm-summary"></div>
+        <p id="result-note"></p>
+        <button class="button primary" id="download" type="button">Download the result</button>
+        <p class="sm-small">The file holds cut times, your nickname and scores. It has no video, sound, words or file names.</p>
+        <h3>Where you disagreed</h3>
+        <ul id="mistakes" class="ct-mistakes"></ul>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="./cut-test.js"></script>
+</body>
+</html>

@@ -1,7 +1,10 @@
-// Same-origin streaming fallback for public Google Drive video files when a
-// visitor's browser gets blocked by CORS on drive.usercontent.google.com.
+// Same-origin streaming relay for public Google Drive video files, because
+// visitors' browsers get blocked by CORS on drive.usercontent.google.com.
 // Streams straight through Vercel Edge with zero storage and zero logging.
-// Strictly locked to Drive file IDs (no arbitrary URLs / SSRF).
+// Strictly locked to Drive file IDs (no arbitrary URLs / SSRF), and limited per
+// visitor and per day (_lib/relay-limit.js).
+
+import {relayLimit, RELAY_MESSAGES} from './_lib/relay-limit.js';
 
 export const config = {runtime: 'edge'};
 
@@ -36,14 +39,51 @@ function confirmUrlFromHtml(html, fallbackId) {
   return driveUrl(id, uuid);
 }
 
-function jsonError(status, error) {
+function jsonError(status, error, extra = {}) {
   return new Response(JSON.stringify({error}), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
+      ...extra,
     },
   });
+}
+
+const limited = verdict => jsonError(429, RELAY_MESSAGES[verdict.reason], {'retry-after': String(verdict.retryAfter)});
+
+// Files whose size Google or Jamendo doesn't announce are counted as they stream,
+// and cut off at the size cap or when the day's allowance runs out.
+function countedBody(body, req, limit, maxBytes) {
+  let total = 0;
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      total += chunk.byteLength;
+      if (total > maxBytes || !limit.addBytes(req, chunk.byteLength).ok) {
+        controller.error(Error('Download limit reached.'));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  }));
+}
+
+/** The response to stream, with its bytes counted, or a 429 when over the limit. */
+function relayBody(req, upstream, headers, length, limit, maxBytes) {
+  if (req.method === 'HEAD') {
+    upstream.body?.cancel?.().catch?.(() => {});
+    return new Response(null, {status: 200, headers});
+  }
+  const bytes = Number(length);
+  if (length && Number.isFinite(bytes)) {
+    const verdict = limit.addBytes(req, bytes);
+    if (!verdict.ok) {
+      upstream.body?.cancel?.().catch?.(() => {});
+      return limited(verdict);
+    }
+    return new Response(upstream.body, {status: 200, headers});
+  }
+  return new Response(upstream.body && countedBody(upstream.body, req, limit, maxBytes), {status: 200, headers});
 }
 
 // Royalty-free music (music-library.js): Jamendo's file host sends no CORS
@@ -52,9 +92,11 @@ function jsonError(status, error) {
 const JAMENDO_ID = /^\d{1,12}$/;
 const MAX_AUDIO_BYTES = 25e6;
 
-async function relayJamendo(req, rawId, fetchImpl) {
+async function relayJamendo(req, rawId, fetchImpl, limit) {
   const id = String(rawId || '').trim();
   if (!JAMENDO_ID.test(id)) return jsonError(400, 'Invalid Jamendo track id.');
+  const verdict = limit.start(req);
+  if (!verdict.ok) return limited(verdict);
   let upstream;
   try {
     upstream = await fetchImpl(`https://prod-1.storage.jamendo.com/?trackid=${id}&format=mp32`, {redirect: 'follow', credentials: 'omit'});
@@ -79,10 +121,10 @@ async function relayJamendo(req, rawId, fetchImpl) {
     'x-content-type-options': 'nosniff',
   });
   if (length) headers.set('content-length', length);
-  return new Response(req.method === 'HEAD' ? null : upstream.body, {status: 200, headers});
+  return relayBody(req, upstream, headers, length, limit, MAX_AUDIO_BYTES);
 }
 
-export async function handleDriveFileRequest(req, fetchImpl = fetch) {
+export async function handleDriveFileRequest(req, fetchImpl = fetch, limit = relayLimit) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return jsonError(405, 'Use GET.');
   // Only Cutline's own page may use the relay: browsers always send Sec-Fetch-Site
   // on fetch(), so a missing header means a script or another tool, not Smart Merge.
@@ -90,9 +132,11 @@ export async function handleDriveFileRequest(req, fetchImpl = fetch) {
   if (site !== 'same-origin') return jsonError(403, 'Only Cutline can use this download relay.');
   if (req.headers.get('sec-fetch-mode') === 'navigate') return jsonError(403, 'Open Smart Merge to load Drive videos.');
   const url = new URL(req.url);
-  if (url.searchParams.has('jamendo')) return relayJamendo(req, url.searchParams.get('jamendo'), fetchImpl);
+  if (url.searchParams.has('jamendo')) return relayJamendo(req, url.searchParams.get('jamendo'), fetchImpl, limit);
   const id = (url.searchParams.get('id') || '').trim();
   if (!DRIVE_ID.test(id)) return jsonError(400, 'Invalid Google Drive file id.');
+  const verdict = limit.start(req);
+  if (!verdict.ok) return limited(verdict);
 
   let upstream;
   try {
@@ -138,7 +182,7 @@ export async function handleDriveFileRequest(req, fetchImpl = fetch) {
   headers.set('content-disposition', attachmentDisposition(upstream.headers.get('content-disposition')));
   headers.set('cache-control', 'no-store');
   headers.set('x-content-type-options', 'nosniff');
-  return new Response(req.method === 'HEAD' ? null : upstream.body, {status: 200, headers});
+  return relayBody(req, upstream, headers, length, limit, MAX_BYTES);
 }
 
 export default function handler(req) {

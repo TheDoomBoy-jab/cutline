@@ -258,8 +258,8 @@ test('viewer-tests API enforces upload existence, cross-account isolation, dupli
   });
 
   const makeJwt = sub => `hdr.${Buffer.from(JSON.stringify({sub, role: 'authenticated'})).toString('base64url')}.sig`;
-  const owner1Token = makeJwt('owner-1');
-  const owner2Token = makeJwt('owner-2');
+  const owner1Token = makeJwt('11111111-1111-4111-8111-111111111111');
+  const owner2Token = makeJwt('22222222-2222-4222-8222-222222222222');
 
   const testsDb = new Map();
   const invitesDb = new Map();
@@ -298,7 +298,7 @@ test('viewer-tests API enforces upload existence, cross-account isolation, dupli
       const ownerFilter = parsed.searchParams.get('owner')?.replace('eq.', '');
       if (method === 'POST') {
         const body = JSON.parse(options.body);
-        const rec = {id: 'test-uuid-1', revoked: false, ...body};
+        const rec = {id: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001', revoked: false, ...body};
         testsDb.set(rec.id, rec);
         return Response.json([rec]);
       }
@@ -371,26 +371,26 @@ test('viewer-tests API enforces upload existence, cross-account isolation, dupli
   // 2. Reject mintInvites before clips are uploaded to storage
   const noUploads = await callApi({
     auth: owner1Token,
-    body: {subAction: 'mintInvites', testId: 'test-uuid-1', count: 2},
+    body: {subAction: 'mintInvites', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001', count: 2},
   });
   assert.equal(noUploads.statusCode, 409);
 
   // Simulate both clips uploaded
-  storageObjects.add('cutline-viewer-tests/owner-1/test-uuid-1/a.mp4');
-  storageObjects.add('cutline-viewer-tests/owner-1/test-uuid-1/b.mp4');
+  storageObjects.add('cutline-viewer-tests/11111111-1111-4111-8111-111111111111/7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001/a.mp4');
+  storageObjects.add('cutline-viewer-tests/11111111-1111-4111-8111-111111111111/7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001/b.mp4');
 
   // 3. Cross-account access denial on mintInvites, results, revoke
-  const crossMint = await callApi({auth: owner2Token, body: {subAction: 'mintInvites', testId: 'test-uuid-1', count: 2}});
+  const crossMint = await callApi({auth: owner2Token, body: {subAction: 'mintInvites', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001', count: 2}});
   assert.equal(crossMint.statusCode, 404);
-  const crossResults = await callApi({auth: owner2Token, body: {subAction: 'results', testId: 'test-uuid-1'}});
+  const crossResults = await callApi({auth: owner2Token, body: {subAction: 'results', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001'}});
   assert.equal(crossResults.statusCode, 404);
-  const crossRevoke = await callApi({auth: owner2Token, body: {subAction: 'revoke', testId: 'test-uuid-1'}});
+  const crossRevoke = await callApi({auth: owner2Token, body: {subAction: 'revoke', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001'}});
   assert.equal(crossRevoke.statusCode, 404);
 
   // 4. Mint invites succeeds cleanly once uploads exist
   const minted = await callApi({
     auth: owner1Token,
-    body: {subAction: 'mintInvites', testId: 'test-uuid-1', count: 2},
+    body: {subAction: 'mintInvites', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001', count: 2},
   });
   assert.equal(minted.statusCode, 200);
   const inviteToken = minted.payload.invites[0].token;
@@ -407,19 +407,19 @@ test('viewer-tests API enforces upload existence, cross-account isolation, dupli
 
   // 6. Expired invite is rejected with 410
   const secondToken = minted.payload.invites[1].token;
-  testsDb.get('test-uuid-1').expires_at = new Date(Date.now() - 60_000).toISOString();
+  testsDb.get('7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001').expires_at = new Date(Date.now() - 60_000).toISOString();
   const expiredGet = await callApi({method: 'GET', url: `/api/viewer-tests?token=${encodeURIComponent(secondToken)}`});
   assert.equal(expiredGet.statusCode, 410);
 
   // 7. Failed storage deletion surfaces 502 retryDelete instead of silent success
   failStorageDelete = true;
-  const failedDel = await callApi({auth: owner1Token, body: {subAction: 'revoke', testId: 'test-uuid-1'}});
+  const failedDel = await callApi({auth: owner1Token, body: {subAction: 'revoke', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001'}});
   assert.equal(failedDel.statusCode, 502);
   assert.equal(failedDel.payload.retryDelete, true);
 
   // 8. Retrying deletion cleanly removes clips and returns 200
   failStorageDelete = false;
-  const cleanDel = await callApi({auth: owner1Token, body: {subAction: 'revoke', testId: 'test-uuid-1'}});
+  const cleanDel = await callApi({auth: owner1Token, body: {subAction: 'revoke', testId: '7c0e1a52-3b1d-4c55-9a51-0f6f2f1f0001'}});
   assert.equal(cleanDel.statusCode, 200);
   assert.equal(cleanDel.payload.clipsDeleted, true);
 });

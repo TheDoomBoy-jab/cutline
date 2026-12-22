@@ -40,7 +40,8 @@ The score (0–100, labelled steady / some hesitation / hesitant) counts filler 
 
 - The folder must be shared as **Anyone with the link**.
 - `GET /api/drive-folder?folder=<id or link>` (a `vault` action) reads Drive's embedded folder view and returns only file names and ids: videos only, one level of subfolders, at most 60 files. It refuses cross-site requests and allows 30 lookups per address per 10 minutes.
-- The browser downloads each video straight from `drive.usercontent.google.com`, which sends `Access-Control-Allow-Origin: *`. Footage never passes through Cutline's server.
+- The videos then stream to the browser through Cutline's `/api/drive-file` relay, which stores and logs nothing. To keep footage off Cutline's server entirely, download the folder and choose it from your device.
+- The relay allows 120 files per visitor per 10 minutes and 10 GB per visitor per day, with a 40 GB daily cap per server instance ([details](security.md#cost-the-download-relay)).
 - The embedded folder view is not an official Drive API and could change. If it does, people can still download the folder and pick it from their device.
 
 ## Known limits
