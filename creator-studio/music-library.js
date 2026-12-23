@@ -15,9 +15,22 @@ const LICENSE_NAMES = {
   pdm: 'Public Domain Mark',
 };
 
-export function openverseSearchUrl(query) {
+// Openverse's artist and title filters match any word unless the words are
+// joined with "+", so "Square a Saw" would otherwise return every "a".
+// Everything but letters, numbers and apostrophes is dropped because the filters
+// read characters such as quotes, "-" and "|" as search operators.
+function allWords(value) {
+  return (String(value || '').normalize('NFC').slice(0, 100).match(/[\p{L}\p{M}\p{N}'’]+/gu) || []).join(' + ');
+}
+
+// The general search (q) reads titles, descriptions and tags but never the
+// artist, and Openverse ignores the artist filter when q is set. So a search
+// with an artist uses the artist and title filters instead.
+export function openverseSearchUrl(query, artist = '') {
+  const creator = allWords(artist);
+  const title = creator ? allWords(query) : '';
   const params = new URLSearchParams({
-    q: String(query || '').trim().slice(0, 100),
+    ...(creator ? {creator, ...(title ? {title} : {})} : {q: String(query || '').trim().slice(0, 100)}),
     source: 'jamendo',
     license_type: 'commercial,modification',
     mature: 'false',
@@ -75,10 +88,10 @@ export function parseOpenverseResults(data) {
   return out;
 }
 
-export async function searchRoyaltyFree(query, {fetchImpl = globalThis.fetch, signal} = {}) {
+export async function searchRoyaltyFree(query, {artist = '', fetchImpl = globalThis.fetch, signal} = {}) {
   const q = String(query || '').trim();
-  if (!q) return [];
-  const res = await fetchImpl(openverseSearchUrl(q), {
+  if (!q && !allWords(artist)) return [];
+  const res = await fetchImpl(openverseSearchUrl(q, artist), {
     headers: {Accept: 'application/json'},
     credentials: 'omit',
     referrerPolicy: 'no-referrer',

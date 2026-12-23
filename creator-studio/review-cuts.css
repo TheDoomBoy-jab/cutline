@@ -160,6 +160,8 @@ html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }
   grid-template-columns: minmax(190px, 2fr) minmax(220px, 1.2fr) auto;
   gap: .7rem; align-items: end;
 }
+#studio .editor .music-search-grid.with-artist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#studio .editor .music-field[hidden] { display: none; }
 #studio .editor .music-search-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #studio .editor .music-search-actions .button { min-height: 42px; margin: 0; white-space: nowrap; }
 #studio .editor .lucida-status { margin: 0; font-weight: 600; min-height: 1.2em; }
@@ -200,13 +202,14 @@ html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }
 
 @media (max-width: 960px) {
   #studio .editor .music-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #studio .editor .music-field-query { grid-column: 1 / -1; }
+  #studio .editor .music-search-grid:not(.with-artist) .music-field-query { grid-column: 1 / -1; }
   #studio .editor .music-search-actions { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
   #studio .editor .lucida-reference { padding: .95rem; }
   #studio .editor .music-mood-row,
   #studio .editor .music-search-grid,
+  #studio .editor .music-search-grid.with-artist,
   #studio .editor .spotify-lookup-row { grid-template-columns: minmax(0, 1fr); }
   #studio .editor .music-mood-row .button,
   #studio .editor .music-search-actions .button,

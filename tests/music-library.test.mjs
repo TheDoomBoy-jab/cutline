@@ -12,6 +12,29 @@ test('royalty-free search asks Openverse for Jamendo tracks that allow commercia
   assert.equal(url.searchParams.get('mature'), 'false');
 });
 
+test('searching by artist uses the artist and title filters, never q, and needs every word to match', () => {
+  const artistOnly = new URL(openverseSearchUrl('', ' Square a  Saw ')).searchParams;
+  assert.equal(artistOnly.get('creator'), 'Square + a + Saw');
+  assert.equal(artistOnly.has('title'), false);
+  assert.equal(artistOnly.has('q'), false);
+  assert.equal(artistOnly.get('license_type'), 'commercial,modification');
+
+  const both = new URL(openverseSearchUrl('Think About -"You"', 'Björk | O’Neil')).searchParams;
+  assert.equal(both.get('title'), 'Think + About + You');
+  assert.equal(both.get('creator'), 'Björk + O’Neil');
+  assert.equal(both.has('q'), false);
+  assert.equal(new URL(openverseSearchUrl('', 'हिंदी गाना')).searchParams.get('creator'), 'हिंदी + गाना');
+  assert.equal(new URL(openverseSearchUrl('lofi', ' -- ')).searchParams.get('q'), 'lofi');
+});
+
+test('an artist alone is enough to search', async () => {
+  let asked;
+  const fetchImpl = async url => { asked = new URL(url); return {ok: true, status: 200, json: async () => ({results: []})}; };
+  await searchRoyaltyFree('', {artist: 'Kellee Maize', fetchImpl});
+  assert.equal(asked.searchParams.get('creator'), 'Kellee + Maize');
+  assert.deepEqual(await searchRoyaltyFree('', {artist: ' - ', fetchImpl: () => { throw Error('should not fetch'); }}), []);
+});
+
 test('only Jamendo storage URLs with a numeric track id are accepted', () => {
   assert.equal(jamendoTrackId('https://prod-1.storage.jamendo.com/?trackid=1761753&format=mp32'), '1761753');
   assert.equal(jamendoTrackId('http://prod-1.storage.jamendo.com/?trackid=1'), null);

@@ -105,7 +105,8 @@ export function setupEditor(state, video) {
         </div>
         <div class="music-finder-section">
           <div class="music-search-grid">
-            <label class="music-field music-field-query"><span>Song or artist</span><input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
+            <label class="music-field music-field-query"><span class="music-query-label">Song or artist</span><input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
+            <label class="music-field music-field-artist" hidden><span>Artist (optional)</span><input class="music-artist" type="search" maxlength="100" placeholder="Artist name"></label>
             <label class="music-field"><span>Music</span><select class="music-length"><option value="preview">Popular songs · 30-second previews</option><option value="library">Full songs · royalty-free</option></select></label>
             <div class="music-search-actions">
               <button class="button primary lucida-search" type="button">Find tracks</button>
@@ -2090,7 +2091,7 @@ export function setupEditor(state, video) {
 
   // Royalty-free full songs (Openverse → Jamendo, licences that allow commercial
   // use). Called from runMusicSearch after it has cancelled any earlier search.
-  async function runLibrarySearch(query) {
+  async function runLibrarySearch(query, artist = '') {
     const status = $('.lucida-status');
     const results = $('.lucida-results');
     const cancelBtn = $('.lucida-cancel');
@@ -2098,13 +2099,16 @@ export function setupEditor(state, video) {
     const controller = new AbortController();
     searchController = controller;
     if (cancelBtn) cancelBtn.hidden = false;
-    status.textContent = `Searching royalty-free full songs for “${query}”…`;
+    const wanted = artist ? (query ? `“${query}” by ${artist}` : `songs by ${artist}`) : `“${query}”`;
+    status.textContent = `Searching royalty-free full songs for ${wanted}…`;
     try {
-      const tracks = await searchRoyaltyFree(query, {signal: AbortSignal.any ? AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) : controller.signal});
+      const tracks = await searchRoyaltyFree(query, {artist, signal: AbortSignal.any ? AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) : controller.signal});
       if (mySeq !== searchSeq || controller.signal.aborted) return;
       status.textContent = tracks.length
-        ? `${tracks.length} royalty-free songs found. They're free to use in Reels with the credit shown.`
-        : 'No royalty-free songs found. Try a mood or genre such as “upbeat”, “lofi” or “cinematic”, or upload your own MP3/WAV.';
+        ? `${tracks.length} royalty-free ${tracks.length === 1 ? 'song' : 'songs'} found. Free to use in Reels with the credit shown.`
+        : artist
+          ? `No royalty-free match for ${wanted}. Check the spelling${query ? ', or clear the song box to see everything by this artist' : ''}. Chart artists usually aren't in this library.`
+          : 'No royalty-free songs found. Looking for an artist? Use the Artist box. Or try a mood or genre such as “upbeat”, “lofi” or “cinematic”, or upload your own MP3/WAV.';
       for (const track of tracks) {
         const row = document.createElement('div'); row.className = 'lucida-track';
         const name = document.createElement('span');
@@ -2147,7 +2151,17 @@ export function setupEditor(state, video) {
     }
   }
 
-  async function runMusicSearch(explicitQuery = null) {
+  // The royalty-free library can search by artist; previews take one combined query.
+  function syncMusicSearchFields() {
+    const library = $('.music-length').value === 'library';
+    $('.music-search-grid').classList.toggle('with-artist', library);
+    $('.music-field-artist').hidden = !library;
+    $('.music-query-label').textContent = library ? 'Song, mood or genre' : 'Song or artist';
+    $('.lucida-query').placeholder = library ? 'Song name, or “upbeat”, “lofi”…' : 'Search a song or artist';
+    return library;
+  }
+
+  async function runMusicSearch(explicitQuery = null, explicitArtist = '') {
     const status = $('.lucida-status');
     const results = $('.lucida-results');
     const cancelBtn = $('.lucida-cancel');
@@ -2168,13 +2182,16 @@ export function setupEditor(state, video) {
     // Full songs come from the royalty-free library; popular songs are 30-second
     // previews from Deezer/iTunes. The old Lucida full-song route is retired.
     const fullTrack = false;
-    const useLibrary = $('.music-length').value === 'library';
+    const useLibrary = syncMusicSearchFields();
     if (typeof explicitQuery === 'string' && explicitQuery.trim()) {
-      $('.lucida-query').value = explicitQuery.trim().slice(0, 100);
+      const combined = useLibrary ? explicitQuery : `${explicitQuery} ${explicitArtist}`;
+      $('.lucida-query').value = combined.trim().slice(0, 100);
+      $('.music-artist').value = useLibrary ? explicitArtist.trim().slice(0, 100) : '';
     }
-    const query = $('.lucida-query').value.trim() || brief.searchTopic;
+    const artist = useLibrary ? $('.music-artist').value.trim() : '';
+    const query = $('.lucida-query').value.trim() || (artist ? '' : brief.searchTopic);
     $('.lucida-query').value = query;
-    if (useLibrary) return runLibrarySearch(query);
+    if (useLibrary) return runLibrarySearch(query, artist);
 
     const mySeq = searchSeq;
     const controller = new AbortController();
@@ -2379,7 +2396,7 @@ export function setupEditor(state, video) {
         const row = document.createElement('div'); row.className = 'lucida-track';
         const text = document.createElement('p'); text.textContent = `${song.title} — ${song.artist}. ${song.reason}`;
         const search = document.createElement('button'); search.type = 'button'; search.className = 'button'; search.textContent = 'Find this song';
-        search.onclick = () => runMusicSearch(`${song.title} ${song.artist}`.slice(0, 100));
+        search.onclick = () => runMusicSearch(song.title, song.artist);
         row.append(text, search); host.append(row);
       }
     } catch (error) { host.textContent = error.message || 'Could not suggest songs. Try again.'; } finally { button.disabled = false; }
@@ -2387,16 +2404,19 @@ export function setupEditor(state, video) {
 
   $('.lucida-search')?.addEventListener('click', () => runMusicSearch());
   $('.lucida-cancel')?.addEventListener('click', () => cancelActiveMusicSearch(true));
-  $('.lucida-query')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runMusicSearch(); } });
+  for (const input of [$('.lucida-query'), $('.music-artist')]) {
+    input?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runMusicSearch(); } });
+  }
   const handleMusicFilterChange = () => {
     const results = $('.lucida-results');
     const status = $('.lucida-status');
     if (results) results.replaceChildren();
-    if ($('.lucida-query')?.value.trim()) {
+    const library = syncMusicSearchFields();
+    if ($('.lucida-query')?.value.trim() || (library && $('.music-artist').value.trim())) {
       runMusicSearch();
     } else if (status) {
-      status.textContent = $('.music-length')?.value === 'library'
-        ? 'Search a mood or genre (e.g. “upbeat summer”, “lofi”) for royalty-free full songs.'
+      status.textContent = library
+        ? 'Search royalty-free full songs by song name, artist, or a mood such as “upbeat summer”.'
         : 'Search a song for instant short previews.';
     }
   };
