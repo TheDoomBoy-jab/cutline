@@ -222,22 +222,9 @@ export default async function handler(req, res) {
   if (action === 'chat') return handleChat(req, res, body);
   if (action === 'transcribe') return handleTranscribe(req, res, body);
   try {
-    const vault = await openVault(req);
-    if (body?.action === 'status') return respond(res, 200, {connected:Boolean(await vault.getKey())});
-    if (body?.action === 'disconnect') {
-      await vault.clearKey();
-      return respond(res, 200, {connected:false});
-    }
-    if (body?.action !== 'connect' || typeof body.key !== 'string' || !/^[\x21-\x7e]{8,256}$/.test(body.key)) {
-      return respond(res, 400, {error:'Enter a Windsor API key.'});
-    }
-    const url = new URL('https://connectors.windsor.ai/instagram');
-    url.search = new URLSearchParams({api_key:body.key, fields:'account_name', date_preset:'last_1dT'}).toString();
-    const check = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(12000)});
-    if ([401,403].includes(check.status)) return respond(res, 403, {error:'Windsor denied access. Check your API key and Instagram connection.'});
-    if (!check.ok || !Array.isArray((await check.json()).data)) return respond(res, 502, {error:'Could not verify your Windsor connection.'});
-    await vault.setKey(body.key);
-    return respond(res, 200, {connected:true});
+    await openVault(req);
+    if (body?.action !== 'status') return respond(res, 400, {error:'Choose a vault action.'});
+    return respond(res, 200, {unlocked:true});
   } catch (error) {
     return respond(res, error instanceof VaultError ? error.status : 502, {
       error:error instanceof VaultError ? error.message : 'Vault temporarily unavailable.',

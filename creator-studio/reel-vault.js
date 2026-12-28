@@ -7,7 +7,8 @@ import {
   readRecentSignins,
   rememberSignin,
 } from './account-cache.js';
-import {clearAndLeave, leaveWhenSignedOutElsewhere, takeSignedOutMessage} from './local-data.js';
+import {instagramSignIn, instagramSignOut, instagramResultText} from './instagram-client.js';
+import {clearAndLeave, forgetWindsor, leaveWhenSignedOutElsewhere, takeSignedOutMessage} from './local-data.js';
 export let vault;
 let client;
 let pendingFactor;
@@ -16,6 +17,9 @@ let callbackError;
 let confirmLogoutRef = () => {};
 let authMode = 'signin';
 let allowSignup=false;
+// The Instagram sign-in this browser holds, if any. Used when no Cutline account is signed in.
+let instagram = {configured:false, owner:null, accounts:[]};
+const INSTAGRAM_KEY = 'cutline-instagram-signed-in';
 const $ = id => document.getElementById(id);
 const message = text => {
   $('vault-status').textContent = text;
@@ -28,7 +32,7 @@ function guestRequested() {
   try { return sessionStorage.getItem(GUEST_KEY) === '1'; } catch { return false; }
 }
 // Guest studio: the full local editor, assistant and agent network with no account.
-// Vault, Windsor and Instagram features stay behind sign-in.
+// Saved Reels and Instagram features stay behind sign-in.
 export function enterGuestStudio() {
   try { sessionStorage.setItem(GUEST_KEY, '1'); } catch {}
   document.documentElement.dataset.guest = 'true';
@@ -81,19 +85,51 @@ async function loadSupabase() {
   return window.supabase;
 }
 
-async function call(session, action, key) {
+async function checkVault(session) {
   const response = await fetch('/api/vault', {
     method:'POST', headers:{'Content-Type':'application/json', Authorization:'Vault ' + session.access_token},
-    body:JSON.stringify({action, key}),
+    body:JSON.stringify({action:'status'}),
   });
   const data = await response.json();
   if (!response.ok) throw Error(data.error);
-  return data;
 }
 
 function notify(value) {
   vault = value;
   document.dispatchEvent(new CustomEvent('cutline-vault-change', {detail:value}));
+}
+
+function compactSnapshot(reel) {
+  const snap = {...reel};
+  if (typeof snap.caption === 'string' && snap.caption.length > 1000) snap.caption = snap.caption.slice(0, 1000);
+  if (Array.isArray(snap.history) && snap.history.length > 20) snap.history = snap.history.slice(-20);
+  while (JSON.stringify(snap).length > 7600 && Array.isArray(snap.history) && snap.history.length > 1) {
+    snap.history = snap.history.slice(Math.ceil(snap.history.length / 2));
+  }
+  if (JSON.stringify(snap).length > 7600) delete snap.history;
+  return snap;
+}
+
+function openStudio(value, text) {
+  notify(value);
+  $('vault-content').hidden = false;
+  try { sessionStorage.removeItem(GUEST_KEY); } catch {}
+  delete document.documentElement.dataset.guest;
+  $('header-logout').textContent = 'Log out';
+  $('header-logout').onclick = () => confirmLogoutRef();
+  showStudio(true);
+  message(text);
+}
+
+// Signing in with Instagram needs no Cutline account. The login itself stays in a cookie
+// that page scripts cannot read, so there is no token here: requests are sent without one.
+function openInstagramStudio() {
+  try { localStorage.setItem(INSTAGRAM_KEY, '1'); } catch {}
+  $('vault-login').hidden = true;
+  $('auth-mode').hidden = true;
+  $('vault-signout').hidden = false;
+  openStudio({owner:instagram.owner, kind:'instagram', auth:async () => '', list:async () => [], save:async () => {}},
+    'Signed in with Instagram as ' + instagram.accounts.map(account => '@' + account.username).join(', ') + '. Saved Reels stay in this browser.');
 }
 
 async function update(session) {
@@ -107,8 +143,6 @@ async function update(session) {
   $('auth-cancel').hidden = !session;
   $('auth-mode').hidden = !!session || !allowSignup;
   $('vault-enroll').hidden = true;
-  $('vault-disconnect').hidden = true;
-  $('vault-connect').hidden = true;
   $('vault-mfa').hidden = true;
   $('vault-mfa').reset();
   $('vault-mfa-secret').hidden = true;
@@ -117,6 +151,8 @@ async function update(session) {
   pendingFactor = null;
   notify(undefined);
   if (!session) {
+    if (instagram.owner) return openInstagramStudio();
+    try { localStorage.removeItem(INSTAGRAM_KEY); } catch {}
     if (guestRequested()) return enterGuestStudio();
     showStudio(false);
     return message(callbackError || 'Choose a sign-in method to open your studio.');
@@ -137,14 +173,11 @@ async function update(session) {
       return message('Verify with your authenticator to open the vault.');
     }
     const owner = session.user.id;
-    let settings;
     try {
-      settings = await call(session, 'status');
-      writeVaultProfileCache(owner, {connected: settings.connected});
+      await checkVault(session);
+      writeVaultProfileCache(owner);
     } catch (statusError) {
-      const cached = readVaultProfileCache(owner);
-      if (!cached) throw statusError;
-      settings = {connected: cached.connected};
+      if (!readVaultProfileCache(owner)) throw statusError;
     }
     if (attempt !== generation) return;
     const auth = async () => {
@@ -152,18 +185,10 @@ async function update(session) {
       if (result.error || result.data.session?.user.id !== owner) throw Error('Sign in to open your vault.');
       return 'Vault ' + result.data.session.access_token;
     };
-function compactSnapshot(reel) {
-  const snap = {...reel};
-  if (typeof snap.caption === 'string' && snap.caption.length > 1000) snap.caption = snap.caption.slice(0, 1000);
-  if (Array.isArray(snap.history) && snap.history.length > 20) snap.history = snap.history.slice(-20);
-  while (JSON.stringify(snap).length > 7600 && Array.isArray(snap.history) && snap.history.length > 1) {
-    snap.history = snap.history.slice(Math.ceil(snap.history.length / 2));
-  }
-  if (JSON.stringify(snap).length > 7600) delete snap.history;
-  return snap;
-}
-    notify({
-      owner, connected:settings.connected, auth,
+    $('vault-enroll').hidden = level.data.nextLevel === 'aal2';
+    rememberSignin(session.user);
+    openStudio({
+      owner, kind:'vault', auth,
       async list() {
         const response = await client.from('cutline_reels').select('snapshot').eq('owner',owner).order('published_date',{ascending:false}).limit(500);
         if (response.error) throw response.error;
@@ -176,125 +201,25 @@ function compactSnapshot(reel) {
         }, {onConflict:'owner,media_id'});
         if (response.error) throw response.error;
       },
-    });
-    $('vault-key-label').hidden = settings.connected;
-    $('vault-key-label').querySelector('input').required = false;
-    $('vault-connect').hidden = settings.connected;
-    $('vault-disconnect').hidden = !settings.connected;
-    $('vault-enroll').hidden = level.data.nextLevel === 'aal2';
-    $('vault-content').hidden = false;
-    rememberSignin(session.user);
-    try { sessionStorage.removeItem(GUEST_KEY); } catch {}
-    delete document.documentElement.dataset.guest;
-    $('header-logout').textContent = 'Log out';
-    $('header-logout').onclick = () => confirmLogoutRef();
-    showStudio(true);
-    message(settings.connected ? 'Vault unlocked. Windsor is connected.' : 'Vault unlocked. Connect an Instagram account to see your Reels.');
+    }, 'Your vault is open. Reels you save are kept in your account.');
   } catch (error) {
     if (attempt === generation) showSignInError(error);
   }
 }
 
-export async function startVault() {
-  const signedOut = takeSignedOutMessage();
-  leaveWhenSignedOutElsewhere();
-  wireGuestButtons();
-  $('sign-in-retry').onclick = () => location.reload();
-  $('instagram-sign-in').hidden = true;
-  $('instagram-sign-in-note').textContent = 'Insights connects through Windsor after sign-in. Logging in with Instagram directly is not available yet.';
-  const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
-  let config = {};
-  try {
-    const response = await fetch('/api/vault', {cache:'no-store'});
-    if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
-    config = response.ok ? await response.json() : {};
-    if (config.url) writeVaultConfigCache(config);
-  } catch (err) {
-    const cachedConfig = readVaultConfigCache();
-    if (!cachedConfig) throw err;
-    config = cachedConfig;
-  }
-  if (!config.url && !local) {
-    if (guestRequested()) return enterGuestStudio();
-    throw Error('Sign-in is awaiting provider setup.');
-  }
-  if (!config.url) {
-    message('Account vault setup is pending. Reels saved here are available on this browser.');
-    $('vault-content').hidden = false;
-    showStudio(true);
-    return;
-  }
-  const supabase = await loadSupabase();
-  client = supabase.createClient(config.url, config.publishableKey, {
-    auth:{flowType:'pkce', storageKey:'cutline-vault-auth', storage:window.localStorage, persistSession:true, autoRefreshToken:true, detectSessionInUrl:false},
-  });
-  let intent;
-  try {intent=sessionStorage.getItem('cutline-vault-reel');} catch {}
-  if (intent && !location.search) {
-    const query = new URLSearchParams(intent);
-    for (const [field, key] of [['mediaId','reel'],['publishedDate','published']]) {
-      const input = $('live-insights-form').elements[field];
-      if (!input.value) input.value = query.get(key) || '';
-    }
-    try {sessionStorage.removeItem('cutline-vault-reel');} catch {}
-  }
-  if (!config.providers?.length) throw Error('Sign-in is awaiting provider setup.');
-  async function signIn(provider, email) {
-    const buttons=[...$('vault-login').querySelectorAll('button'), ...$('recent-signins').querySelectorAll('button')];
-    buttons.forEach(item=>item.disabled=true);
-    callbackError=null;
-    message('Opening '+(provider==='github'?'GitHub':'Google')+'…');
-    try {
-      localStorage.setItem('cutline-auth-check','1');localStorage.removeItem('cutline-auth-check');
-      const query=new URLSearchParams(location.search);
-      try {sessionStorage.setItem('cutline-vault-reel',new URLSearchParams({reel:query.get('reel')||'',published:query.get('published')||''}).toString());} catch {}
-      const options={redirectTo:location.origin+'/#live-insights'};
-      if (provider==='google' && email) options.queryParams={login_hint:email};
-      const {error}=await client.auth.signInWithOAuth({provider,options});
-      if(error)throw error;
-    } catch(error) {
-      message(error?.name==='SecurityError'?'Allow site storage in this browser to sign in securely.':authError(error));
-      buttons.forEach(item=>item.disabled=false);
-    }
-  }
-  function renderRecentSignins() {
-    const container=$('recent-signins');
-    container.replaceChildren();
-    const accounts=readRecentSignins().filter(account=>config.providers.includes(account.provider));
-    container.hidden=!accounts.length;
-    if(accounts.length){const title=document.createElement('p');title.className='small';title.textContent='Used on this device';container.append(title);}
-    for (const account of accounts) {
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='button';
-      button.textContent=`Continue with ${account.provider==='github'?'GitHub':'Google'} · ${account.email}`;
-      button.onclick=()=>signIn(account.provider,account.email);
-      container.append(button);
-    }
-  }
-  renderRecentSignins();
-  for (const button of $('vault-login').querySelectorAll('[data-provider]')) {
-    button.hidden = !config.providers?.includes(button.dataset.provider);
-    button.onclick = () => signIn(button.dataset.provider);
-  }
-  allowSignup=config.allowSignup!==false;
-  $('auth-mode').hidden=!allowSignup;
-  $('auth-mode').onclick=()=>{
-    authMode=authMode==='signin'?'signup':'signin';
-    $('sign-in-heading').textContent=authMode==='signup'?'Create your Cutline account':'Sign in to your studio';
-    $('auth-mode').textContent=authMode==='signup'?'Already have an account? Sign in':'New to Cutline? Create an account';
-    $('auth-explanation').textContent=authMode==='signup'?'Choose a provider below to create your account. No separate Cutline password is needed.':'Use the same provider you used before. Your first successful provider sign-in creates an account if sign-ups are enabled.';
-    for(const button of $('vault-login').querySelectorAll('[data-provider]'))button.textContent=(authMode==='signup'?'Sign up with ':'Sign in with ')+(button.dataset.provider==='github'?'GitHub':'Google');
-  };
-  $('auth-provider-note').textContent=config.providers.includes('google')?'':'Google sign-in is not available yet. GitHub is ready to use.';
+function wireLogout() {
   const clearData=$('logout-clear-data');
   async function signOut() {
     const buttons=[$('vault-signout'),$('header-logout'),$('auth-cancel')];
     buttons.forEach(button=>button.disabled=true);
     const owner=vault?.owner,everything=clearData.checked;
     try {
-      const {error}=await client.auth.signOut({scope:'local'});
-      if(error)console.warn('Server did not confirm the log out; the session is removed from this browser.');
+      // Only the server can clear the Instagram cookie, so a failure here stops the log out.
+      if(instagram.owner)await instagramSignOut();
+      if(client){
+        const {error}=await client.auth.signOut({scope:'local'});
+        if(error)console.warn('Server did not confirm the log out; the session is removed from this browser.');
+      }
       message(everything?'Removing your data from this browser…':'Logging out…');
       await clearAndLeave({everything,owner});
     }catch(error){message('Could not log out. Please retry.');}
@@ -318,6 +243,95 @@ export async function startVault() {
   $('auth-cancel').onclick=confirmLogout;
   $('vault-signout').onclick=confirmLogout;
   $('header-logout').onclick=confirmLogout;
+}
+
+export async function startVault() {
+  const signedOut = takeSignedOutMessage();
+  leaveWhenSignedOutElsewhere();
+  forgetWindsor();
+  wireGuestButtons();
+  $('sign-in-retry').onclick = () => location.reload();
+  const local = ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  let config = {};
+  const signedInWithInstagram = instagramSignIn();
+  wireLogout();
+  try {
+    const response = await fetch('/api/vault', {cache:'no-store'});
+    if (!response.ok && !(local && response.status === 404)) throw Error('Could not check vault availability.');
+    config = response.ok ? await response.json() : {};
+    if (config.url) writeVaultConfigCache(config);
+  } catch (err) {
+    const cachedConfig = readVaultConfigCache();
+    instagram = await signedInWithInstagram;
+    if (!cachedConfig && !instagram.configured) throw err;
+    config = cachedConfig || {};
+  }
+  instagram = await signedInWithInstagram;
+  $('instagram-sign-in').hidden = !instagram.configured;
+  if (instagram.configured) $('instagram-sign-in-note').textContent = 'Needs an Instagram Business or Creator account. It is free to switch in the Instagram app.';
+  callbackError = instagramResultText() || signedOut;
+  if (!config.url && instagram.configured) return update(null);
+  if (!config.url && !local) {
+    if (guestRequested()) return enterGuestStudio();
+    throw Error('Sign-in is awaiting provider setup.');
+  }
+  if (!config.url) {
+    message('Account vault setup is pending. Reels saved here are available on this browser.');
+    $('vault-content').hidden = false;
+    showStudio(true);
+    return;
+  }
+  const supabase = await loadSupabase();
+  client = supabase.createClient(config.url, config.publishableKey, {
+    auth:{flowType:'pkce', storageKey:'cutline-vault-auth', storage:window.localStorage, persistSession:true, autoRefreshToken:true, detectSessionInUrl:false},
+  });
+  if (!config.providers?.length && !instagram.configured) throw Error('Sign-in is awaiting provider setup.');
+  async function signIn(provider, email) {
+    const buttons=[...$('vault-login').querySelectorAll('button'), ...$('recent-signins').querySelectorAll('button')];
+    buttons.forEach(item=>item.disabled=true);
+    callbackError=null;
+    message('Opening '+(provider==='github'?'GitHub':'Google')+'…');
+    try {
+      localStorage.setItem('cutline-auth-check','1');localStorage.removeItem('cutline-auth-check');
+      const options={redirectTo:location.origin+'/#live-insights'};
+      if (provider==='google' && email) options.queryParams={login_hint:email};
+      const {error}=await client.auth.signInWithOAuth({provider,options});
+      if(error)throw error;
+    } catch(error) {
+      message(error?.name==='SecurityError'?'Allow site storage in this browser to sign in securely.':authError(error));
+      buttons.forEach(item=>item.disabled=false);
+    }
+  }
+  function renderRecentSignins() {
+    const container=$('recent-signins');
+    container.replaceChildren();
+    const accounts=readRecentSignins().filter(account=>config.providers?.includes(account.provider));
+    container.hidden=!accounts.length;
+    if(accounts.length){const title=document.createElement('p');title.className='small';title.textContent='Used on this device';container.append(title);}
+    for (const account of accounts) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='button';
+      button.textContent=`Continue with ${account.provider==='github'?'GitHub':'Google'} · ${account.email}`;
+      button.onclick=()=>signIn(account.provider,account.email);
+      container.append(button);
+    }
+  }
+  renderRecentSignins();
+  for (const button of $('vault-login').querySelectorAll('[data-provider]')) {
+    button.hidden = !config.providers?.includes(button.dataset.provider);
+    button.onclick = () => signIn(button.dataset.provider);
+  }
+  allowSignup=config.allowSignup!==false && Boolean(config.providers?.length);
+  $('auth-mode').hidden=!allowSignup;
+  $('auth-mode').onclick=()=>{
+    authMode=authMode==='signin'?'signup':'signin';
+    $('sign-in-heading').textContent=authMode==='signup'?'Create your Cutline account':'Sign in to your studio';
+    $('auth-mode').textContent=authMode==='signup'?'Already have an account? Sign in':'New to Cutline? Create an account';
+    $('auth-explanation').textContent=authMode==='signup'?'Choose a provider below to create your account. No separate Cutline password is needed.':'Use the same provider you used before. Your first successful provider sign-in creates an account if sign-ups are enabled.';
+    for(const button of $('vault-login').querySelectorAll('[data-provider]'))button.textContent=(authMode==='signup'?'Sign up with ':'Sign in with ')+(button.dataset.provider==='github'?'GitHub':'Google');
+  };
+  $('auth-provider-note').textContent=!config.providers?.includes('github')||config.providers.includes('google')?'':'Google sign-in is not available yet. GitHub is ready to use.';
   $('vault-enroll').onclick = async () => {
     const button = $('vault-enroll');
     button.disabled = true;
@@ -346,23 +360,8 @@ export async function startVault() {
     finally{button.disabled=false;}
 
   };
-  for (const [id, action] of [['vault-connect','connect'],['vault-disconnect','disconnect']]) {
-    $(id).onclick = async () => {
-      const button = $(id);
-      const key = $('live-insights-form').elements.apiKey;
-      button.disabled = true;
-      try {
-        const {data,error} = await client.auth.getSession();
-        if (error || !data.session) throw Error('Sign in to open your vault.');
-        await call(data.session, action, action === 'connect' ? key.value.trim() : undefined);
-        key.value = '';
-        await update(data.session);
-      } catch (error) { message(error.message); }
-      finally { button.disabled = false; }
-    };
-  }
   const callback=callbackState(location.href);
-  callbackError=callback.error||signedOut;
+  callbackError=callback.error||callbackError;
   if(callback.code&&!callback.error){
     message('Finishing your sign-in…');
     try{const {error}=await client.auth.exchangeCodeForSession(callback.code);if(error)throw error;}

@@ -1,8 +1,9 @@
-import {openVault,VaultError} from './vault.js';
+import {openAccount} from './instagram-connections.js';
+import {VaultError} from './vault.js';
 import {respond,readJsonBody,postFromSameOrigin} from './instagram.js';
 import {aiConfig} from './ai-config.js';
 
-export function createCreatorAiHandler({authenticate=openVault,request=(...a)=>fetch(...a),env=process.env,now=Date.now}={}) {
+export function createCreatorAiHandler({authenticate=openAccount,request=(...a)=>fetch(...a),env=process.env,now=Date.now}={}) {
   const usage=new Map();
   return async(req,res)=>{
     const ai=aiConfig(env),key=ai.creatorKey,model=ai.creatorModel;

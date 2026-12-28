@@ -20,14 +20,13 @@ const count = $('explorer-count');
 const stash = $('explorer-panes');
 const vaultContent = $('vault-content');
 const result = $('live-insights-result');
-const insightsForm = $('live-insights-form');
 
 const ROOT = 'My Explorer';
 const SETTINGS = '__connections';
 const ADD = '__add';
 
 // Elements that live in the stash and are shown inside an open file.
-const movable = ['reel-vault', 'live-insights-form', 'explorer-publish', 'live-insights-status', 'live-insights-result', 'account-reels-direct']
+const movable = ['reel-vault', 'explorer-publish', 'live-insights-status', 'live-insights-result', 'account-reels-direct']
   .map(id => $(id)).filter(Boolean);
 
 const REEL_FILES = [
@@ -37,10 +36,9 @@ const REEL_FILES = [
   {id:'similar', name:'Similar public Reels', ext:'search', hint:'Compare with Reels on the same topic'},
 ];
 const SETTINGS_FILES = [
-  {id:'windsor', name:'Windsor connection', ext:'key', hint:'Your Windsor API key and vault'},
-  {id:'instagram', name:'Instagram login', ext:'link', hint:'Connect accounts straight from Instagram', direct:true},
-  {id:'publish', name:'Publish a Reel', ext:'form', hint:'Post a Reel through Windsor'},
-  {id:'track-id', name:'Track a Reel by ID', ext:'form', hint:'Follow one Reel by its media ID'},
+  {id:'instagram', name:'Instagram login', ext:'link', hint:'Connect or change accounts'},
+  {id:'publish', name:'Publish a Reel', ext:'form', hint:'Post a Reel, with a song if you like'},
+  {id:'account', name:'Your sign-in', ext:'key', hint:'Log out, or add two-factor sign-in'},
 ];
 
 let state = getExplorerState();
@@ -120,7 +118,6 @@ function go(next) {
 
 function stashAll() {
   for (const node of movable) if (node.parentElement !== stash) stash.append(node);
-  insightsForm.dataset.show = '';
   result.dataset.file = '';
 }
 
@@ -219,14 +216,13 @@ function rootView() {
   }
   const items = state.accounts.map(account => {
     const n = reelsOf(account.id).length;
-    return tile({name: account.name, sub: n + (n === 1 ? ' Reel' : ' Reels') + (account.direct && !account.connected ? ' · reconnect' : ''),
+    return tile({name: account.name, sub: n + (n === 1 ? ' Reel' : ' Reels') + (account.linked && !account.connected ? ' · reconnect' : ''),
       onOpen: () => go([account.id]), label: 'Open ' + account.name + ' folder'});
   });
-  items.push(tile({kind: 'add', name: 'Add an account', sub: 'Steps to connect Instagram', onOpen: () => go([ADD])}));
-  items.push(tile({kind: 'gear', name: 'Connections', sub: 'Windsor, publishing, Reel IDs', onOpen: () => go([SETTINGS])}));
+  items.push(tile({kind: 'add', name: 'Add an account', sub: 'Connect Instagram', onOpen: () => go([ADD])}));
+  items.push(tile({kind: 'gear', name: 'Connections', sub: 'Instagram login, publishing', onOpen: () => go([SETTINGS])}));
   if (!state.accounts.length) {
-    main.append(el('p', 'ex-lead', state.windsorConnected
-      ? 'Looking for your accounts… If nothing shows up, check that your Instagram account is connected in Windsor, then press Refresh.'
+    main.append(el('p', 'ex-lead', state.busy ? 'Looking for your accounts…'
       : 'No accounts yet. Open "Add an account" to connect Instagram.'));
   }
   grid(items);
@@ -236,9 +232,9 @@ function accountView(id) {
   const account = accountById(id);
   if (!account) return go([]);
   const head = el('div', 'ex-folder-head');
-  head.append(el('p', 'ex-lead', account.direct
-    ? (account.connected ? 'Connected straight from Instagram.' : 'Reconnect this account to update its Insights.')
-    : 'Every Reel Windsor found on this account, newest first.'));
+  head.append(el('p', 'ex-lead', account.connected ? 'Every Reel on this account, newest first.'
+    : account.linked ? 'Instagram needs you to connect this account again before its numbers can update.'
+    : 'These Reels were saved earlier. Connect this account to update their numbers.'));
   const actions = el('div', 'instagram-actions');
   if (account.username) {
     const profile = el('a', 'button', 'Open profile ↗');
@@ -246,7 +242,7 @@ function accountView(id) {
     profile.target = '_blank'; profile.rel = 'noopener';
     actions.append(profile);
   }
-  if (account.direct) {
+  if (account.linked) {
     const disconnect = el('button', 'button', 'Disconnect ' + account.name);
     disconnect.type = 'button';
     disconnect.addEventListener('click', async () => {
@@ -321,76 +317,37 @@ function reelFileView(accountId, mediaId, fileId) {
 }
 
 function settingsView() {
-  const files = SETTINGS_FILES.filter(file => !file.direct || state.directConfigured)
-    .map(file => tile({kind: 'file', ext: file.ext, name: file.name, sub: file.hint, onOpen: () => go([SETTINGS, file.id])}));
-  grid(files);
+  grid(SETTINGS_FILES.map(file => tile({kind: 'file', ext: file.ext, name: file.name, sub: file.hint, onOpen: () => go([SETTINGS, file.id])})));
 }
 
 function settingsFileView(fileId) {
   const pane = el('div', 'ex-file');
-  if (fileId === 'windsor') {
-    insightsForm.dataset.show = 'connection';
-    pane.append($('reel-vault'));
-    if (vaultOpen()) pane.append(insightsForm);
-  } else if (fileId === 'track-id') {
-    insightsForm.dataset.show = 'manual';
-    const manual = insightsForm.querySelector('.manual-reel-lookup');
-    if (manual) manual.open = true;
-    pane.append(vaultOpen() ? insightsForm : el('p', 'ex-empty', 'Sign in first.'), $('live-insights-status'));
-    if (!result.hidden) { result.dataset.file = 'all'; pane.append(result); }
-  } else if (fileId === 'publish') {
-    const publish = $('explorer-publish');
-    publish.open = true;
-    pane.append(vaultOpen() ? publish : el('p', 'ex-empty', 'Sign in first.'));
-  } else if (fileId === 'instagram') {
-    pane.append(el('p', 'ex-lead', 'Connect up to 12 Instagram Professional accounts straight from Instagram. Each one gets its own folder.'));
-    pane.append($('account-reels-direct'));
-  }
+  if (fileId === 'account') pane.append($('reel-vault'));
+  else if (fileId === 'publish') pane.append(vaultOpen() ? $('explorer-publish') : el('p', 'ex-empty', 'Sign in first.'));
+  else if (fileId === 'instagram') pane.append(...connectSteps(), $('account-reels-direct'));
   main.append(pane);
 }
 
-// The one route to Instagram numbers that works today, said plainly. Direct
-// Instagram login is only offered when the server really has it set up.
+// Instagram's own login. Said plainly when this copy of Cutline has no Meta app behind it yet.
 function connectSteps() {
   const nodes = [];
-  if (!state.directConfigured) {
-    nodes.push(el('p', 'ex-note', 'You can’t log in with Instagram directly here yet. Cutline reads your numbers through Windsor, a separate service. Its free plan covers one account and the last 30 days.'));
+  if (vaultOpen() && !state.configured) {
+    nodes.push(el('p', 'ex-note', 'Instagram login is not switched on for this site yet. Reels you saved earlier still open.'));
+  } else {
+    const steps = el('ol', 'ex-steps');
+    if (!vaultOpen()) steps.append(el('li', '', 'Sign in to Cutline, or continue with Instagram on the sign-in page if it is offered there.'));
+    steps.append(el('li', '', 'Use an Instagram Business or Creator account. Personal accounts have no insights to read, and switching is free in the Instagram app.'));
+    steps.append(el('li', '', 'Press Connect Instagram, log in on Instagram’s own page, and allow every permission. Cutline never sees your password.'));
+    steps.append(el('li', '', 'Each account shows up here as a folder with its Reels.'));
+    nodes.push(steps);
   }
-  const steps = el('ol', 'ex-steps');
-  if (!vaultOpen()) steps.append(el('li', '', 'Sign in to Cutline, so your connection is saved to you.'));
-  const step1 = el('li');
-  const windsor = el('a', '', 'Open Windsor');
-  windsor.href = 'https://onboard.windsor.ai/'; windsor.target = '_blank'; windsor.rel = 'noopener';
-  step1.append(windsor, document.createTextNode(' and connect your Instagram there. It has to be a Business or Creator account; personal accounts have no insights to read.'));
-  steps.append(step1);
-  if (!state.windsorConnected) {
-    const step2 = el('li');
-    if (vaultOpen()) {
-      const key = el('button', 'ex-inline', 'Save your Windsor API key');
-      key.type = 'button';
-      key.addEventListener('click', () => go([SETTINGS, 'windsor']));
-      step2.append(key, document.createTextNode(' in Cutline (only once).'));
-    } else step2.textContent = 'Paste your Windsor API key into Cutline (only once).';
-    steps.append(step2);
-  }
-  steps.append(el('li', '', 'Press Refresh. Each account shows up as a folder with its Reels.'));
-  nodes.push(steps);
-  if (!vaultOpen()) nodes.push(el('p', 'ex-lead', 'You don’t need any of this to edit a Reel. Only Insights uses Instagram.'));
+  if (!vaultOpen()) nodes.push(el('p', 'ex-lead', 'You don’t need any of this to edit a Reel.'));
   return nodes;
 }
 
 function addView() {
   const pane = el('div', 'ex-file ex-add');
-  pane.append(el('h3', '', 'Add an Instagram account'));
-  pane.append(...connectSteps());
-  const actions = el('div', 'instagram-actions');
-  const refresh = el('button', 'button primary', 'Refresh now');
-  refresh.type = 'button';
-  refresh.disabled = !state.windsorConnected && !state.accounts.some(account => account.direct && account.connected);
-  refresh.addEventListener('click', () => { $('account-reels-load').click(); go([]); });
-  actions.append(refresh);
-  if (state.directConfigured) actions.append($('account-reels-direct'));
-  pane.append(actions);
+  pane.append(el('h3', '', 'Add an Instagram account'), ...connectSteps(), $('account-reels-direct'));
   main.append(pane);
 }
 
@@ -435,10 +392,12 @@ main.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('cutline-explorer-state', ({detail}) => {
+  const switchedOn = detail.configured !== state.configured;
   state = detail;
   if (path[0] && path[0] !== SETTINGS && path[0] !== ADD && !accountById(path[0])) path = [];
   // Keep an open file (and anything typed into it) as it is; refresh only the chrome.
-  if (main.dataset.view === 'file') { crumbs(); drawTree(); return; }
+  const showsSetup = path[0] === ADD || path[1] === 'instagram';
+  if (main.dataset.view === 'file' && !(switchedOn && showsSetup)) { crumbs(); drawTree(); return; }
   draw();
 });
 // Report arrived for the open Reel: drop the "Opening this Reel…" placeholder.

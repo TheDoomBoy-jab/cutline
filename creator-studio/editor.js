@@ -11,6 +11,7 @@ import {generateHookVariants, applyOpeningVariant} from './hook-variants.js';
 import {patterns} from './catalog.js';
 import {recommendSongs, buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
 import {waitForMusicSearch, waitForMusicPreparation} from './music-search.js';
+import {chosenSong, renderSongs, searchSongs, songName, songsAvailable} from './instagram-songs.js';
 import {searchRoyaltyFree, downloadLibraryTrack} from './music-library.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
@@ -107,7 +108,7 @@ export function setupEditor(state, video) {
           <div class="music-search-grid">
             <label class="music-field music-field-query"><span class="music-query-label">Song or artist</span><input class="lucida-query" type="search" maxlength="100" placeholder="Search a song or artist"></label>
             <label class="music-field music-field-artist" hidden><span>Artist (optional)</span><input class="music-artist" type="search" maxlength="100" placeholder="Artist name"></label>
-            <label class="music-field"><span>Music</span><select class="music-length"><option value="preview">Popular songs · 30-second previews</option><option value="library">Full songs · royalty-free</option></select></label>
+            <label class="music-field"><span>Music</span><select class="music-length"><option value="preview">Popular songs · 30-second previews</option><option value="library">Full songs · royalty-free</option><option value="instagram" hidden disabled>Instagram songs · added when you post</option></select></label>
             <div class="music-search-actions">
               <button class="button primary lucida-search" type="button">Find tracks</button>
               <button class="button lucida-cancel" type="button" hidden>Cancel</button>
@@ -115,6 +116,7 @@ export function setupEditor(state, video) {
           </div>
           <p class="small lucida-status" role="status">Choose a song to search.</p>
           <div class="lucida-results"></div>
+          <p class="small instagram-song-note" role="status" hidden></p>
           <label class="small music-rights-row"><input class="music-rights" type="checkbox"><span>I have the rights to use the selected recording in this Reel.</span></label>
         </div>
         <div class="studio-beds-wrap">
@@ -2154,6 +2156,8 @@ export function setupEditor(state, video) {
   // The royalty-free library can search by artist; previews take one combined query.
   function syncMusicSearchFields() {
     const library = $('.music-length').value === 'library';
+    // Instagram clears its own songs, so only recordings put in the export need this confirmation.
+    $('.music-rights-row').hidden = $('.music-length').value === 'instagram';
     $('.music-search-grid').classList.toggle('with-artist', library);
     $('.music-field-artist').hidden = !library;
     $('.music-query-label').textContent = library ? 'Song, mood or genre' : 'Song or artist';
@@ -2161,12 +2165,57 @@ export function setupEditor(state, video) {
     return library;
   }
 
+  // Instagram adds these when it posts the Reel. They are never downloaded or mixed into the export.
+  async function runInstagramSearch(explicitQuery, explicitArtist) {
+    const status = $('.lucida-status');
+    const cancelBtn = $('.lucida-cancel');
+    syncMusicSearchFields();
+    if (typeof explicitQuery === 'string' && explicitQuery.trim()) $('.lucida-query').value = `${explicitQuery} ${explicitArtist}`.trim().slice(0, 100);
+    const query = $('.lucida-query').value.trim();
+    const mySeq = searchSeq;
+    const controller = searchController = new AbortController();
+    if (cancelBtn) cancelBtn.hidden = false;
+    status.textContent = query ? `Searching Instagram for “${query}”…` : 'Loading what’s trending on Instagram…';
+    try {
+      const songs = await searchSongs(query, {signal:controller.signal});
+      if (mySeq !== searchSeq) return;
+      renderSongs($('.lucida-results'), songs);
+      status.textContent = songs.length ? 'Listen, then choose the one Instagram should add when you post.'
+        : 'Instagram has no match that other apps can use. Try another name.';
+    } catch (error) {
+      if (mySeq === searchSeq && !controller.signal.aborted) status.textContent = error.message;
+    } finally {
+      if (mySeq === searchSeq) {
+        searchController = null;
+        if (cancelBtn) cancelBtn.hidden = true;
+      }
+    }
+  }
+
+  function syncInstagramSongs() {
+    const option = $('.music-length option[value="instagram"]');
+    const available = songsAvailable();
+    option.hidden = option.disabled = !available;
+    if (!available && $('.music-length').value === 'instagram') {
+      $('.music-length').value = 'preview';
+      $('.lucida-results').replaceChildren();
+      syncMusicSearchFields();
+    }
+    const song = available ? chosenSong() : null;
+    const note = $('.instagram-song-note');
+    note.hidden = !song;
+    note.textContent = song ? `Instagram will add ${songName(song)} when you post from Insights → Connections → Publish a Reel. You won’t hear it in the preview or the downloaded MP4.` : '';
+  }
+  document.addEventListener('cutline-explorer-state', syncInstagramSongs);
+  document.addEventListener('cutline-instagram-song', syncInstagramSongs);
+
   async function runMusicSearch(explicitQuery = null, explicitArtist = '') {
     const status = $('.lucida-status');
     const results = $('.lucida-results');
     const cancelBtn = $('.lucida-cancel');
     await cancelActiveMusicSearch(false);
     results.replaceChildren();
+    if ($('.music-length').value === 'instagram') return runInstagramSearch(explicitQuery, explicitArtist);
     if (!real() || !Number.isFinite(state.duration) || state.duration < 3 || state.duration > 180) {
       status.textContent = 'Upload and analyze a Reel between 3 seconds and 3 minutes first.';
       return;
@@ -2412,7 +2461,7 @@ export function setupEditor(state, video) {
     const status = $('.lucida-status');
     if (results) results.replaceChildren();
     const library = syncMusicSearchFields();
-    if ($('.lucida-query')?.value.trim() || (library && $('.music-artist').value.trim())) {
+    if ($('.music-length').value === 'instagram' || $('.lucida-query')?.value.trim() || (library && $('.music-artist').value.trim())) {
       runMusicSearch();
     } else if (status) {
       status.textContent = library
@@ -2430,17 +2479,17 @@ export function setupEditor(state, video) {
   $('.find-ig-music')?.addEventListener('click', async () => {
     const list = $('.music-trending-list');
     const btn = $('.find-ig-music');
-    const picker = document.querySelector('#ig-audio-find');
-    if (picker?.getClientRects().length) {
-      picker.focus();
-      picker.click();
+    if (songsAvailable()) {
+      $('.music-length').value = 'instagram';
+      $('.music-length').scrollIntoView({block:'center'});
+      runMusicSearch();
       return;
     }
     $('.music-handoff').hidden = false;
     const owner = vault?.owner || 'local';
     const searchKey = document.querySelector('#reel-benchmark-form [name="searchKey"]')?.value.trim() || readAccountKeys(owner).socialkitKey || '';
     if (!searchKey || !vault) {
-      list.textContent = 'Instagram’s music library is unavailable inside this studio. You can finish the soundtrack in Instagram.';
+      list.textContent = 'Connect Instagram in Insights to search its songs here, or finish the soundtrack in the Instagram app.';
       return;
     }
     const telemetry = summarizeTelemetry(state);

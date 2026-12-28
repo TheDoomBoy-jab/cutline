@@ -1,11 +1,16 @@
-import {FACEBOOK_PUBLISH, FACEBOOK_INSIGHTS, FACEBOOK_SCOPES, facebookGraphVersion} from './instagram-audio.js';
 import {randomBytes, createCipheriv, createDecipheriv, timingSafeEqual} from 'node:crypto';
 
 const STATE_COOKIE='__Host-cutline-ig-state';
 const SESSION_COOKIE='__Host-cutline-ig-session';
-const HOUR=60*60;
+const PENDING_COOKIE='__Host-cutline-ig-pending';
 const COOKIE_LIMIT=3900;
 
+export function graphVersion(env=process.env){
+  const version=env.CUTLINE_GRAPH_VERSION||'v27.0';
+  if(!/^v\d+\.\d+$/.test(version))throw Error('Invalid Graph API version');
+  return version;
+}
+export const graphHost=provider=>provider==='unified'?'graph.facebook.com':'graph.instagram.com';
 export function configFromEnv(env=process.env){
   const {CUTLINE_INSTAGRAM_APP_ID:id,CUTLINE_INSTAGRAM_APP_SECRET:secret,CUTLINE_PUBLIC_ORIGIN:origin,CUTLINE_SESSION_KEY:rawKey}=env;
   if(!id||!secret||!origin||!rawKey)return null;
@@ -14,13 +19,12 @@ export function configFromEnv(env=process.env){
   if(url.protocol!=='https:'||url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw Error('CUTLINE_PUBLIC_ORIGIN must be an HTTPS origin');
   const key=Buffer.from(rawKey,'base64url');
   if(key.length!==32)throw Error('CUTLINE_SESSION_KEY must be 32 random bytes, base64url encoded');
-  const provider = env.CUTLINE_INSTAGRAM_LOGIN || 'instagram';
-  if (!['instagram','facebook'].includes(provider)) throw Error('Unsupported Instagram login');
-  const facebookLoginConfig = env.CUTLINE_FACEBOOK_LOGIN_CONFIG_ID || '';
-  if (facebookLoginConfig && !/^\d+$/.test(facebookLoginConfig)) throw Error('Facebook Login configuration ID must be numeric');
-  const facebookPageAccount = env.CUTLINE_FACEBOOK_IG_ACCOUNT_ID || '';
-  if (facebookPageAccount && !/^\d+$/.test(facebookPageAccount)) throw Error('Instagram account ID must be numeric');
-  return {id,secret,provider,facebookLoginConfig,facebookPageAccount,origin:url.origin,key,redirectUri:`${url.origin}/api/instagram/callback`};
+  // A login configuration means Meta's Unified Login, which works with an Instagram
+  // or a Facebook sign-in and is the only setup without a Page that offers songs.
+  // Without one, Cutline uses the older Instagram Login, which has no songs.
+  const loginConfig=env.CUTLINE_INSTAGRAM_LOGIN_CONFIG_ID||'';
+  if(loginConfig&&!/^\d+$/.test(loginConfig))throw Error('CUTLINE_INSTAGRAM_LOGIN_CONFIG_ID must be numeric');
+  return {id,secret,provider:loginConfig?'unified':'instagram',loginConfig,version:graphVersion(env),origin:url.origin,key,redirectUri:`${url.origin}/api/instagram/callback`};
 }
 export function cookieValue(req,name){
   const header=req.headers.cookie||'';
@@ -40,6 +44,9 @@ export const makeStateCookie=value=>cookie(STATE_COOKIE,value,600);
 export const clearStateCookie=()=>cookie(STATE_COOKIE,'',0);
 export const makeSessionCookie=(value,maxAge)=>cookie(SESSION_COOKIE,value,maxAge);
 export const clearSessionCookie=()=>cookie(SESSION_COOKIE,'',0);
+export const pendingCookie=req=>cookieValue(req,PENDING_COOKIE);
+export const makePendingCookie=value=>cookie(PENDING_COOKIE,value,600);
+export const clearPendingCookie=()=>cookie(PENDING_COOKIE,'',0);
 export function seal(value,key){
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
   const body=Buffer.concat([cipher.update(JSON.stringify(value),'utf8'),cipher.final()]);
@@ -54,22 +61,21 @@ export function unseal(value,key){
     return parsed&&typeof parsed==='object'?parsed:null;
   }catch{return null}
 }
-export const PUBLISH_SCOPE = 'instagram_business_content_publish';
-export const INSIGHTS_SCOPE = 'instagram_business_manage_insights';
-
-export const publishScope = provider => provider === 'facebook' ? FACEBOOK_PUBLISH : PUBLISH_SCOPE;
-export const insightsScope = provider => provider === 'facebook' ? FACEBOOK_INSIGHTS : INSIGHTS_SCOPE;
+const SCOPES={
+  unified:{basic:'instagram_basic',publish:'instagram_content_publish',insights:'instagram_manage_insights'},
+  instagram:{basic:'instagram_business_basic',publish:'instagram_business_content_publish',insights:'instagram_business_manage_insights'},
+};
+export const allows=(connection,ability)=>Boolean(connection?.permissions?.includes(SCOPES[connection.provider]?.[ability]));
 
 export function authorizeUrl(config,state){
-  const facebook = config.provider === 'facebook';
-  const url=new URL(facebook ? 'https://www.facebook.com/' + facebookGraphVersion() + '/dialog/oauth'
-    : 'https://www.instagram.com/oauth/authorize');
+  const unified=config.provider==='unified';
+  const url=new URL(unified?'https://www.facebook.com/'+config.version+'/dialog/oauth':'https://www.instagram.com/oauth/authorize');
   url.searchParams.set('client_id',config.id);url.searchParams.set('redirect_uri',config.redirectUri);
-  url.searchParams.set('response_type','code');url.searchParams.set('scope',(facebook ? FACEBOOK_SCOPES : ['instagram_business_basic', PUBLISH_SCOPE, INSIGHTS_SCOPE]).join(','));url.searchParams.set('state',state);
-  if (facebook && config.facebookLoginConfig) {
-    url.searchParams.set('config_id',config.facebookLoginConfig);
-    url.searchParams.set('override_default_response_type','true');
-  }
+  url.searchParams.set('response_type','code');url.searchParams.set('state',state);
+  // Unified Login takes its permissions from the configuration in the Meta dashboard.
+  // prompt=login shows both the Instagram and the Facebook option every time.
+  if(unified){url.searchParams.set('config_id',config.loginConfig);url.searchParams.set('prompt','login');}
+  else url.searchParams.set('scope',Object.values(SCOPES.instagram).join(','));
   return url.href;
 }
 export function respond(res,status,body,headers={}){res.writeHead(status,{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(body))}
@@ -83,12 +89,6 @@ export async function getJson(url,options={}){
   const response=await fetch(url,{...options,signal:AbortSignal.timeout(10000),cache:'no-store'});
   if(!response.ok)throw Error(`Instagram returned HTTP ${response.status}`);
   return response.json();
-}
-export function validSession(req,config){
-  const raw=sessionCookie(req);if(!raw)return null;
-  const session=unseal(raw,config.key);
-  if(!session||(session.provider || 'instagram') !== config.provider||!session.token||!session.userId||!session.username||!Number.isFinite(session.expiresAt)||session.expiresAt<=Date.now())return null;
-  return session;
 }
 export function isPublicHttpsUrl(value){
   try{
@@ -118,24 +118,41 @@ export async function readJsonBody(req,maxBytes=16384){
   if(!chunks.length)return {};
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export const SESSION_AGE=60*24*60*60;
-export const ONE_HOUR=HOUR;
+export const MAX_ACCOUNTS=12;
+const isAccount=account=>/^\d{1,30}$/.test(account?.id??'')&&typeof account.username==='string'&&account.username;
 
-export async function exchangeInstagramCode(config, code) {
+/** Trades a login code for {token, permissions, expiresAt, accounts:[{id,username}]}. */
+export async function exchangeCode(config,code){
+  const login=await (config.provider==='unified'?exchangeUnified:exchangeInstagram)(config,code);
+  const accounts=login.accounts.map(({id,username})=>({id:String(id),username:String(username)})).filter(isAccount);
+  return {...login,accounts:accounts.slice(0,MAX_ACCOUNTS)};
+}
+
+async function exchangeUnified(config,code){
+  const root='https://graph.facebook.com/'+config.version+'/';
+  const grant=await getJson(root+'oauth/access_token?'+new URLSearchParams({client_id:config.id,client_secret:config.secret,redirect_uri:config.redirectUri,code}),{redirect:'error'});
+  if(!grant?.access_token)throw Error('Meta did not return an access token');
+  const token=grant.access_token,options={headers:{Authorization:'Bearer '+token},redirect:'error'};
+  const [info,shared]=await Promise.all([
+    getJson(root+'debug_token?'+new URLSearchParams({input_token:token,access_token:config.id+'|'+config.secret}),{redirect:'error'}),
+    getJson(root+'me/assigned_instagram_accounts?fields=id,username&limit='+MAX_ACCOUNTS,options),
+  ]);
+  if(!info?.data?.is_valid)throw Error('Meta did not accept the new access token');
+  // expires_at is 0 when the login configuration issues tokens that never expire.
+  const expires=Number(info.data.expires_at)*1000;
+  return {token,permissions:info.data.scopes??[],expiresAt:expires>0?expires:Date.now()+10*365*86400000,accounts:shared.data??[]};
+}
+
+async function exchangeInstagram(config,code){
   const body=new URLSearchParams({client_id:config.id,client_secret:config.secret,grant_type:'authorization_code',redirect_uri:config.redirectUri,code});
   const short=await getJson('https://api.instagram.com/oauth/access_token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
-  const grant=Array.isArray(short.data)?short.data.length===1?short.data[0]:null:short;
+  const grant=Array.isArray(short.data)?short.data[0]:short;
   if(!grant?.access_token)throw Error('No access token returned');
-  const exchange=new URL('https://graph.instagram.com/access_token');exchange.searchParams.set('grant_type','ig_exchange_token');exchange.searchParams.set('client_secret',config.secret);exchange.searchParams.set('access_token',grant.access_token);
-  const long=await getJson(exchange);
-  if(!long?.access_token||!Number.isFinite(Number(long.expires_in))||Number(long.expires_in)<=0)throw Error('No long-lived token returned');
-  const profile=await getJson('https://graph.instagram.com/me?fields=user_id,username',{headers:{Authorization:`Bearer ${long.access_token}`}});
-  const user=Array.isArray(profile.data)?profile.data.length===1?profile.data[0]:null:profile;
-  if(!user?.username||!user?.user_id)throw Error('Profile unavailable');
-  const permissions = Array.isArray(grant.permissions) ? grant.permissions
-    : typeof grant.permissions === 'string' ? grant.permissions.split(/[\s,]+/) : [];
-  return {
-    token:long.access_token, permissions, expiry:Number(long.expires_in),
-    userId:String(user.user_id), username:String(user.username),
-  };
+  const long=await getJson('https://graph.instagram.com/access_token?'+new URLSearchParams({grant_type:'ig_exchange_token',client_secret:config.secret,access_token:grant.access_token}),{redirect:'error'});
+  const seconds=Number(long?.expires_in);
+  if(!long?.access_token||!(seconds>0))throw Error('No long-lived token returned');
+  const profile=await getJson('https://graph.instagram.com/'+config.version+'/me?fields=user_id,username',{headers:{Authorization:'Bearer '+long.access_token},redirect:'error'});
+  const user=Array.isArray(profile.data)?profile.data[0]:profile;
+  const permissions=Array.isArray(grant.permissions)?grant.permissions:String(grant.permissions??'').split(/[\s,]+/).filter(Boolean);
+  return {token:long.access_token,permissions,expiresAt:Date.now()+seconds*1000,accounts:[{id:user?.user_id,username:user?.username}]};
 }

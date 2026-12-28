@@ -109,7 +109,7 @@
       {
         "label": "Instagram",
         "text": "The Instagram connection did not work.",
-        "status": "Partly fixed: the steps are now clear and go through Windsor. Direct Instagram login is still not available",
+        "status": "Rebuilt around Instagram’s own login. Each site needs its own Meta app, and Meta reviews it before everyone can connect",
         "by": "Rehaan"
       }
     ]

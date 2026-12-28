@@ -104,7 +104,12 @@ export function loadSessionMeta(storage = globalThis.localStorage) {
   if (!storage) return {};
   try {
     const raw = storage.getItem(META_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const meta = JSON.parse(raw);
+    // Sessions saved before Instagram login kept the open Reel under another name.
+    const {windsorReel, ...rest} = meta;
+    return windsorReel || meta.sourceType === 'windsor'
+      ? {...rest, sourceType:meta.sourceType === 'windsor' ? 'instagram' : meta.sourceType, savedReel:meta.savedReel ?? windsorReel} : meta;
   } catch {
     return {};
   }
@@ -115,14 +120,14 @@ export function clearSessionMeta(storage = globalThis.localStorage) {
   try { storage.removeItem(META_KEY); } catch {}
 }
 
-export function describeActiveSource({sourceType, fileName, duration, windsorReel} = {}) {
+export function describeActiveSource({sourceType, fileName, duration, savedReel} = {}) {
   const fmtDur = Number.isFinite(duration) && duration > 0 ? `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}` : '';
-  if (sourceType === 'windsor' && windsorReel) {
-    const title = (windsorReel.caption || `Reel ${windsorReel.mediaId || ''}`).trim().slice(0, 52);
-    const acct = windsorReel.username ? `@${windsorReel.username.replace(/^@/, '')}` : 'Windsor Reel';
+  if (sourceType === 'instagram' && savedReel) {
+    const title = (savedReel.caption || `Reel ${savedReel.mediaId || ''}`).trim().slice(0, 52);
+    const acct = savedReel.username ? `@${savedReel.username.replace(/^@/, '')}` : 'Instagram';
     return {
-      badge: 'WINDSOR REEL',
-      label: `"${title}" (${acct}${windsorReel.publishedDate ? ` · ${windsorReel.publishedDate}` : ''})`,
+      badge: 'INSTAGRAM REEL',
+      label: `"${title}" (${acct}${savedReel.publishedDate ? ` · ${savedReel.publishedDate}` : ''})`,
     };
   }
   if (sourceType === 'uploaded' && fileName) {
@@ -139,6 +144,6 @@ export function describeActiveSource({sourceType, fileName, duration, windsorRee
   }
   return {
     badge: 'NO VIDEO',
-    label: 'Load a video above or choose a saved Windsor Reel',
+    label: 'Load a video above or choose a saved Instagram Reel',
   };
 }

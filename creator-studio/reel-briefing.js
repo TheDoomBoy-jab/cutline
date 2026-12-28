@@ -8,7 +8,7 @@ export function summarizeAccountPerformance(reels = []) {
     return {
       available: false,
       totalReels: 0,
-      summary: 'Connect Windsor or load your Reels to ground today’s cut in your recent performance.',
+      summary: 'Connect Instagram or load your Reels to ground today’s cut in your recent performance.',
     };
   }
 

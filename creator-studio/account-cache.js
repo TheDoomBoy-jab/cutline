@@ -58,13 +58,11 @@ export function readVaultProfileCache(owner, storage = globalThis.localStorage) 
   }
 }
 
-export function writeVaultProfileCache(owner, profile, storage = globalThis.localStorage) {
+/** Notes that this account's vault opened here, so a short server outage doesn't lock the creator out. */
+export function writeVaultProfileCache(owner, storage = globalThis.localStorage) {
   if (!owner) return;
   try {
-    storage?.setItem(PROFILE_PREFIX + owner, JSON.stringify({
-      connected: Boolean(profile?.connected),
-      updatedAt: Date.now(),
-    }));
+    storage?.setItem(PROFILE_PREFIX + owner, JSON.stringify({updatedAt: Date.now()}));
   } catch {}
 }
 

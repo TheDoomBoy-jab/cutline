@@ -152,10 +152,6 @@
 #live-insights-result[data-file="numbers"] .reel-breakdown > summary { display: none; }
 #live-insights-result[data-file]:not([data-file=""]) :is(.reel-breakdown, .reel-history, .reel-benchmark) { border-top: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
 #live-insights-result[data-file]:not([data-file=""]) .reel-dashboard { border: 0 !important; box-shadow: none !important; padding: 0; }
-#live-insights-form[data-show="connection"] .manual-reel-lookup { display: none; }
-#live-insights-form[data-show="manual"] :is(#vault-key-label, #vault-connect, p.small) { display: none; }
-#live-insights-form[data-show="manual"] .manual-reel-lookup > summary { display: none; }
-#explorer-publish[open] > summary { display: none; }
 .ex-file #account-reels-direct { justify-self: start; }
 
 @media (max-width: 760px) {

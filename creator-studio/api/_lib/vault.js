@@ -32,34 +32,33 @@ export async function openVault(req) {
   }
 
   async function db(query, method = 'GET', body) {
-    const response = await fetch(config.url + '/rest/v1/cutline_windsor?' + query, {
+    const response = await fetch(config.url + '/rest/v1/cutline_instagram?' + query, {
       redirect:'error', signal:AbortSignal.timeout(8000), method,
       headers:{...headers, 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal'},
       body:body === undefined ? undefined : JSON.stringify(body),
     });
+    if (response.status === 404) throw new VaultError(503, 'Instagram connections are awaiting setup.');
     if (!response.ok) throw new VaultError(response.status === 403 ? 403 : 502, 'Could not access the vault.');
     return method === 'GET' ? response.json() : undefined;
   }
-  const owner = 'owner=eq.' + encodeURIComponent(user.id);
+  const mine = 'owner=eq.' + encodeURIComponent(user.id);
+  const open = row => {
+    const connection = unseal(row?.ciphertext, config.encryptionKey);
+    return connection?.owner === user.id && connection.accountId === row.account_id ? connection : null;
+  };
   return {
     owner:user.id,
-    async getKey() {
-      const [row] = await db('select=ciphertext&limit=1&' + owner);
-      const credential = unseal(row?.ciphertext, config.encryptionKey);
-      return credential?.owner === user.id ? credential.key : null;
+    async listInstagram() {
+      return (await db('select=account_id,ciphertext&order=account_id&' + mine)).map(open).filter(Boolean);
     },
-    setKey: key => db('on_conflict=owner', 'POST', {
-      owner:user.id, ciphertext:seal({owner:user.id, key}, config.encryptionKey),
-    }),
-    clearKey: () => db(owner, 'DELETE'),
+    async getInstagram(accountId) {
+      const [row] = await db('select=account_id,ciphertext&limit=1&' + mine + '&account_id=eq.' + encodeURIComponent(accountId));
+      return open(row);
+    },
+    saveInstagram: connections => db('on_conflict=owner,account_id', 'POST', connections.map(connection => ({
+      owner:user.id, account_id:connection.accountId,
+      ciphertext:seal({...connection, owner:user.id}, config.encryptionKey),
+    }))),
+    removeInstagram: accountId => db(mine + '&account_id=eq.' + encodeURIComponent(accountId), 'DELETE'),
   };
-}
-
-export async function getWindsorKey(req) {
-  if (req.headers.authorization?.startsWith('Vault ')) {
-    const key = await (await openVault(req)).getKey();
-    if (!key) throw new VaultError(401, 'Connect Windsor in your vault first.');
-    return key;
-  }
-  return req.headers.authorization?.match(/^Bearer ([\x21-\x7e]{8,256})$/)?.[1];
 }
