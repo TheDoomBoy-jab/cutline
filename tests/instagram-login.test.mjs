@@ -14,6 +14,9 @@ test('the login page is Meta’s own, with the setup this site was given', () =>
   assert.equal(authorize.searchParams.get('config_id'), '77');
   assert.equal(authorize.searchParams.get('redirect_uri'), 'https://cutline.example/api/instagram/callback');
   assert.doesNotMatch(authorize.href, /fixture-secret/);
+  const display = async agent => new URL((await call('start', {agent})).headers.Location).searchParams.get('display');
+  assert.equal(await display('Mozilla/5.0 (Linux; Android 16) Chrome/148.0 Mobile Safari/537.36'), 'popup', 'a phone must come back in the same tab');
+  assert.equal(await display('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/148.0 Safari/537.36'), null);
 }));
 
 test('without a login configuration the older Instagram Login is used, and songs are off', () => withInstagram({

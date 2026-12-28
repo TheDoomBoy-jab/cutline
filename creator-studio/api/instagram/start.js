@@ -8,7 +8,7 @@ export default function handler(req, res) {
   try {
     const config = configFromEnv();
     if (!config) return respond(res, 503, {error:'instagram_not_configured'});
-    const login = beginLogin(config);
+    const login = beginLogin(req, config);
     return redirect(res, login.url, [login.cookie]);
   } catch {
     return respond(res, 503, {error:'instagram_configuration_invalid'});

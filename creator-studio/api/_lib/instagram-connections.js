@@ -1,5 +1,5 @@
 import {
-  authorizeUrl, allows, clearPendingCookie, clearSessionCookie, clearStateCookie, configFromEnv, equalState, exchangeCode,
+  authorizeUrl, allows, clearPendingCookie, clearSessionCookie, clearStateCookie, configFromEnv, equalState, exchangeCode, isPhone,
   makePendingCookie, makeSessionCookie, makeStateCookie, MAX_ACCOUNTS, pendingCookie, postFromSameOrigin, randomState,
   readJsonBody, redirect, respond, seal, sessionCookie, stateCookie, unseal,
 } from './instagram.js';
@@ -55,9 +55,9 @@ export function respondError(res, error, fallback) {
 }
 
 /** Starts a login. `owner` is the Cutline account to attach it to, or null to sign in with Instagram. */
-export function beginLogin(config, owner = null) {
+export function beginLogin(req, config, owner = null) {
   const state = randomState();
-  return {url:authorizeUrl(config, state), cookie:makeStateCookie(seal({state, owner, expiresAt:Date.now() + 600000}, config.key))};
+  return {url:authorizeUrl(config, state, isPhone(req)), cookie:makeStateCookie(seal({state, owner, expiresAt:Date.now() + 600000}, config.key))};
 }
 
 export async function completeLogin(req, res) {
@@ -140,7 +140,7 @@ export async function handleConnections(req, res) {
     }
     const account = await openAccount(req, config);
     if (body?.action === 'connect') {
-      const login = beginLogin(config, account.kind === 'vault' ? account.owner : null);
+      const login = beginLogin(req, config, account.kind === 'vault' ? account.owner : null);
       return respond(res, 200, {authorize:login.url}, {'Set-Cookie':login.cookie});
     }
     if (account.kind !== 'vault') return respond(res, 400, {error:'Log out to disconnect this Instagram account.'});

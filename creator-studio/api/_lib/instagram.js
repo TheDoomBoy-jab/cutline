@@ -67,14 +67,20 @@ const SCOPES={
 };
 export const allows=(connection,ability)=>Boolean(connection?.permissions?.includes(SCOPES[connection.provider]?.[ability]));
 
-export function authorizeUrl(config,state){
+// iPads can say they are Macs, and get the computer version of the login.
+export const isPhone=req=>req.headers['sec-ch-ua-mobile']==='?1'||/Mobi|Android|iPhone|iPad/i.test(req.headers['user-agent']||'');
+export function authorizeUrl(config,state,phone=false){
   const unified=config.provider==='unified';
   const url=new URL(unified?'https://www.facebook.com/'+config.version+'/dialog/oauth':'https://www.instagram.com/oauth/authorize');
   url.searchParams.set('client_id',config.id);url.searchParams.set('redirect_uri',config.redirectUri);
   url.searchParams.set('response_type','code');url.searchParams.set('state',state);
   // Unified Login takes its permissions from the configuration in the Meta dashboard.
   // prompt=login shows both the Instagram and the Facebook option every time.
-  if(unified){url.searchParams.set('config_id',config.loginConfig);url.searchParams.set('prompt','login');}
+  if(unified){url.searchParams.set('config_id',config.loginConfig);url.searchParams.set('prompt','login');
+    // On a computer Meta opens Instagram in a small window and waits for it. A phone gets no such
+    // window, so without this Instagram has nowhere to return to and leaves people on their profile.
+    if(phone)url.searchParams.set('display','popup');
+  }
   else url.searchParams.set('scope',Object.values(SCOPES.instagram).join(','));
   return url.href;
 }
