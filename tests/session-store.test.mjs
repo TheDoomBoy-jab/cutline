@@ -30,18 +30,24 @@ test('session-store saves, merges, loads, and clears session metadata', () => {
   assert.deepEqual(loadSessionMeta(storage), {});
 });
 
-test('describeActiveSource clearly distinguishes uploaded video, Windsor Reel, and sample', () => {
+test('describeActiveSource clearly distinguishes uploaded video, Instagram Reel, and sample', () => {
   const up = describeActiveSource({sourceType: 'uploaded', fileName: 'hinglish-reel.mp4', duration: 56});
   assert.equal(up.badge, 'UPLOADED VIDEO');
   assert.match(up.label, /hinglish-reel\.mp4 \(0:56\)/);
 
-  const win = describeActiveSource({
-    sourceType: 'windsor',
-    windsorReel: {mediaId: '1796', caption: 'Cutline upload test.', username: 'ahanrrr', publishedDate: '2026-12-01'},
+  const saved = describeActiveSource({
+    sourceType: 'instagram',
+    savedReel: {mediaId: '1796', caption: 'Cutline upload test.', username: 'ahanrrr', publishedDate: '2026-12-01'},
   });
-  assert.equal(win.badge, 'WINDSOR REEL');
-  assert.match(win.label, /Cutline upload test.*@ahanrrr/);
+  assert.equal(saved.badge, 'INSTAGRAM REEL');
+  assert.match(saved.label, /Cutline upload test.*@ahanrrr/);
 
   const samp = describeActiveSource({sourceType: 'sample', duration: 24});
   assert.equal(samp.badge, 'SAMPLE REEL');
+});
+
+test('a session saved before Instagram login still opens its Reel', () => {
+  const storage = createMemoryStorage();
+  storage.setItem('cutline-session-meta-v1', JSON.stringify({sourceType: 'windsor', windsorReel: {mediaId: '1796'}, activeStage: 'cover'}));
+  assert.deepEqual(loadSessionMeta(storage), {sourceType: 'instagram', savedReel: {mediaId: '1796'}, activeStage: 'cover'});
 });

@@ -180,6 +180,7 @@ html[data-theme="dark"] #studio .editor .edited-duration-badge { color: #000; }
   display: flex !important; align-items: center; gap: .55rem; margin: .15rem 0 0 !important;
   font-weight: 650; cursor: pointer; max-width: fit-content;
 }
+#studio .editor .music-rights-row[hidden] { display: none !important; }
 #studio .editor .music-rights-row input[type=checkbox] {
   flex: none; width: 20px !important; height: 20px !important; margin: 0 !important; cursor: pointer;
 }

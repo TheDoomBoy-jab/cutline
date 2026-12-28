@@ -392,7 +392,6 @@ export function mountStoryStructure({state, editor}) {
     box.append(label, hint);
   }
   document.addEventListener('cutline-view-reel', ({detail}) => mountReelTag(detail));
-  document.addEventListener('cutline-open-reel', ({detail}) => mountReelTag(detail));
   document.addEventListener('cutline-publish-export', () => recordShapeExport(state.story?.patternId));
 
   // ---- When to re-measure -------------------------------------------------------------

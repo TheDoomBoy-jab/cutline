@@ -12,10 +12,20 @@ test('every page-section link still points at something', async () => {
   }
 });
 
-test('Insights only offers direct Instagram login when it is configured', async () => {
+test('Insights says so when Instagram login is not switched on', async () => {
   const js = await read('reel-explorer.js');
-  assert.match(js, /if \(!state\.directConfigured\) \{\s*nodes\.push/);
-  assert.match(js, /if \(state\.directConfigured\) actions\.append\(\$\('account-reels-direct'\)\)/);
+  assert.match(js, /vaultOpen\(\) && !state\.configured\) \{\s*nodes\.push\(.*not switched on for this site yet/);
+});
+
+test('no page, script or setting still depends on Windsor', async () => {
+  const {readdir} = await import('node:fs/promises');
+  const root = new URL('../creator-studio/', import.meta.url);
+  // These only clean up what the retired connection left in a browser.
+  const cleanup = new Set(['local-data.js', 'session-store.js', 'reel-vault.js']);
+  for (const name of await readdir(root, {recursive: true})) {
+    if (!/\.(js|mjs|json|html|css)$/.test(name) || /^(vendor|runtime|node_modules)\//.test(name) || cleanup.has(name)) continue;
+    assert.doesNotMatch(await read(name), /windsor/i, name);
+  }
 });
 
 test('the sample Reel used by the studio and the judge demo is the same file', async () => {

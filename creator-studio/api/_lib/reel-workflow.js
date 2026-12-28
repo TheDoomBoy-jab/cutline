@@ -1,4 +1,4 @@
-import {getJson, unseal} from './instagram.js';
+import {getJson, graphHost, graphVersion, unseal} from './instagram.js';
 
 export const HOUR = 3600000;
 const PROCESSING_LIMIT = HOUR;
@@ -6,10 +6,8 @@ const CHECK_INTERVAL = 60000;
 const CLAIM_TIMEOUT = 60000;
 const CONFIRMATION_LIMIT = 5 * 60000;
 
-export function graphClient(token, version = process.env.CUTLINE_GRAPH_VERSION || 'v27.0', provider = 'instagram') {
-  if (!/^v\d+\.\d+$/.test(version)) throw Error('Invalid Graph API version');
-  const host = provider === 'facebook' ? 'graph.facebook.com' : 'graph.instagram.com';
-  return (path, fields) => getJson('https://' + host + '/' + version + '/' + path, {
+export function graphClient(token, version = graphVersion(), provider = 'instagram') {
+  return (path, fields) => getJson('https://' + graphHost(provider) + '/' + version + '/' + path, {
     headers: {Authorization: 'Bearer ' + token},
     redirect: 'error',
     ...(fields ? {method: 'POST', body: new URLSearchParams(fields)} : {}),

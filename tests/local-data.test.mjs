@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clearLocalData} from '../creator-studio/local-data.js';
+import {clearLocalData, forgetWindsor} from '../creator-studio/local-data.js';
 
 function storage(entries) {
   const map = new Map(Object.entries(entries));
@@ -8,6 +8,7 @@ function storage(entries) {
     get length() { return map.size; },
     key: i => [...map.keys()][i] ?? null,
     getItem: name => map.get(name) ?? null,
+    setItem: (name, value) => { map.set(name, value); },
     removeItem: name => { map.delete(name); },
     names: () => [...map.keys()].sort(),
   };
@@ -25,8 +26,8 @@ function databases(names, {stuck = []} = {}) {
   };
 }
 const SETTINGS = ['cutline-theme', 'cutline.merge.language'];
-const SECRETS = ['cutline-vault-auth', 'cutline-account-keys:user-1', 'cutline.merge.asrKey.groq', 'nsweb-byok-profiles-v1'];
-const PRIVATE = ['cutline-recent-signins', 'cutline-windsor-reels-cache', 'cutline-edit-v1:["a.mp4",1,2]', 'cutline-added-next-year', 'user-1-tracked'];
+const SECRETS = ['cutline-vault-auth', 'cutline-instagram-signed-in', 'cutline-account-keys:user-1', 'cutline.merge.asrKey.groq', 'nsweb-byok-profiles-v1'];
+const PRIVATE = ['cutline-recent-signins', 'cutline-instagram-reels-cache', 'cutline-edit-v1:["a.mp4",1,2]', 'cutline-added-next-year', 'user-1-tracked'];
 const saved = () => storage(Object.fromEntries([...SETTINGS, ...SECRETS, ...PRIVATE, 'another-app'].map(name => [name, 'x'])));
 
 test('logging out removes keys, drafts and videos but keeps device settings', async () => {
@@ -52,4 +53,14 @@ test('data that could not be removed is reported, not hidden', async () => {
   const indexedDb = databases(['cutline-edit-drafts'], {stuck: ['cutline-edit-drafts']});
   assert.equal(await clearLocalData({local, session: storage({}), indexedDb, timeoutMs: 20}), false);
   assert.deepEqual(local.names(), ['another-app', ...SETTINGS].sort());
+});
+
+test('a saved Windsor key is removed on the next visit, and other keys stay', () => {
+  const local = storage({
+    'cutline-account-keys:user-1': '{"windsorKey":"old","socialkitKey":"mine"}',
+    'cutline-windsor-publish': '{}', 'cutline-windsor-reels-cache': '[]', 'cutline-theme': 'dark',
+  });
+  forgetWindsor(local);
+  assert.deepEqual(local.names(), ['cutline-account-keys:user-1', 'cutline-theme']);
+  assert.equal(local.getItem('cutline-account-keys:user-1'), '{"socialkitKey":"mine"}');
 });

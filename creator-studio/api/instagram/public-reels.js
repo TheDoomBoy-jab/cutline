@@ -1,5 +1,6 @@
 import {respond} from '../_lib/instagram.js';
-import {openVault, VaultError} from '../_lib/vault.js';
+import {openAccount} from '../_lib/instagram-connections.js';
+import {VaultError} from '../_lib/vault.js';
 import {instagramCode, metricNumber} from '../../reel-metrics.js';
 
 export default async function handler(req, res) {
@@ -11,7 +12,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    await openVault(req);
+    await openAccount(req);
     const url = new URL('https://api.socialkit.dev/instagram/reels-search');
     url.searchParams.set('query',query.trim());
     const upstream = await fetch(url,{

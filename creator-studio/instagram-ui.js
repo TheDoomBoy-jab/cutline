@@ -1,285 +1,217 @@
-const panel = document.querySelector('#instagram-connect');
+// "Publish a Reel" in the Insights explorer: one form that posts through the connected
+// Instagram account, adds a song from Instagram's library, and follows the post to the end.
+import {getExplorerState} from './account-reels.js';
+import {listPosts, publishReel} from './instagram-client.js';
+import {chosenSong, chooseSong, renderSongs, searchSongs, songName, songsAvailable} from './instagram-songs.js';
+import {savePublishedReel} from './published-reels.js';
+import {vault} from './reel-vault.js';
 
-if (panel) {
-  const status = panel.querySelector('#instagram-status');
-  const connect = panel.querySelector('#instagram-start');
-  const disconnect = panel.querySelector('#instagram-disconnect');
-  const result = new URL(location.href).searchParams.get('instagram');
-  if (result) {
-    const url = new URL(location.href);
-    url.searchParams.delete('instagram');
-    history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }
+const form = document.querySelector('#instagram-publish-form');
+const {account, useExport, videoFile, videoUrl, cloud, preset, caption, shareToFeed, songQuery, songType, songVolume, videoVolume, track} = form.elements;
+const $ = id => document.getElementById(id);
+const status = $('instagram-publish-status');
+const submit = $('instagram-publish-review');
+const dialog = $('instagram-confirm');
+const PENDING = ['creating', 'processing', 'publishing', 'confirming'];
 
-  const workspace = document.createElement('div');
-  workspace.className = 'ig-workspace';
-  workspace.hidden = true;
-  workspace.innerHTML = `
-    <div class="ig-card">
-      <h3>Publish a Reel</h3>
-      <label for="ig-video-url">Direct HTTPS video URL</label>
-      <input id="ig-video-url" type="url" placeholder="https://example.com/cutline-edited.mp4">
-      <label for="ig-caption">Caption</label>
-      <textarea id="ig-caption" rows="3" maxlength="2200"></textarea>
-      <label><input id="ig-share-feed" type="checkbox" checked> Also share to feed</label>
-      <fieldset id="ig-audio-picker" hidden>
-        <legend>Instagram sound</legend>
-        <label for="ig-audio-query">Search sounds</label>
-        <input id="ig-audio-query" type="search" maxlength="200" placeholder="Leave blank for trending sounds">
-        <label for="ig-audio-type">Sound type</label>
-        <select id="ig-audio-type"><option value="music">Music</option><option value="original_sound">Original sounds</option></select>
-        <button class="button" id="ig-audio-find" type="button">Find sounds</button>
-        <p class="small" id="ig-audio-status" role="status"></p>
-        <label for="ig-audio-choice">Sound to use</label>
-        <select id="ig-audio-choice"><option value="">Keep video audio only</option></select>
-        <a class="small" id="ig-audio-preview" target="_blank" rel="noopener noreferrer" hidden>Listen on Instagram</a>
-        <div id="ig-audio-mix" hidden>
-          <label>Instagram sound volume <input id="ig-audio-volume" type="number" min="1" max="100" value="50"></label>
-          <label>Video audio volume <input id="ig-video-volume" type="number" min="1" max="100" value="100"></label>
-          <p class="small muted">Instagram adds your chosen sound when it publishes the Reel.</p>
-        </div>
-      </fieldset>
-      <label><input id="ig-track" type="checkbox" disabled> This URL is my latest Cutline export. Collect Insights after 24 hours.</label>
-      <p id="ig-export-status" class="small">Export an analyzed video from this tab to enable tracking.</p>
-      <button class="button primary" id="ig-review-publish" type="button">Review Reel</button>
-      <p class="small" id="ig-publish-status" role="status"></p>
-    </div>
-    <div class="ig-card">
-      <h3>Reel status and results</h3>
-      <button class="button" id="ig-refresh" type="button">Refresh results</button>
-      <p class="small" id="ig-insights-status" role="status"></p>
-      <ul id="ig-jobs"></ul>
-    </div>`;
-  panel.append(workspace);
-  const $ = selector => workspace.querySelector(selector);
+let latestExport;      // {file, caption, outputHash} of the last MP4 exported in this tab
+let latestEdit;        // the cuts behind that MP4, for 24-hour results
+let hosted;            // {file, url}: a retry must not upload the same file twice
+let reviewed;
+let background = false;
+let jobsTimer;
 
-  const dialog = document.createElement('dialog');
-  dialog.className = 'ig-confirm-dialog';
-  dialog.setAttribute('aria-labelledby', 'ig-confirm-title');
-  dialog.innerHTML = `
-    <h3 id="ig-confirm-title">Confirm Instagram publication</h3>
-    <pre id="ig-confirm-summary" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
-    <div class="edit-actions">
-      <button class="button" id="ig-confirm-no" type="button" autofocus>Cancel</button>
-      <button class="button primary" id="ig-confirm-yes" type="button">Approve publication</button>
-    </div>`;
-  document.body.append(dialog);
+try {
+  const saved = JSON.parse(localStorage.getItem('cutline-video-host') || '{}');
+  cloud.value = saved.cloud || '';
+  preset.value = saved.preset || '';
+} catch {}
 
-  let account = null;
-  let sounds = new Map();
-  let lastExport = null;
-  let canTrack = false;
-  let workerOnline = false;
-  let reviewed = null;
-  let pollTimer;
-  let generation = 0;
-  const review = $('#ig-review-publish');
-  const publishStatus = $('#ig-publish-status');
-  const insightStatus = $('#ig-insights-status');
+const publishable = () => getExplorerState().accounts.filter(item => item.canPublish);
 
-  async function request(path, options = {}) {
-    const response = await fetch('/api/instagram/' + path, {cache: 'no-store', ...options});
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || 'Instagram request failed');
-    return data;
-  }
-
-  async function refreshJobs(expected = generation) {
-    clearTimeout(pollTimer);
-    try {
-      const {jobs} = await request('insights');
-      if (expected !== generation) return;
-      const list = $('#ig-jobs');
-      list.replaceChildren();
-      for (const job of jobs) {
-        const row = document.createElement('li');
-        const age = job.outcome?.measuredAtHours.toFixed(1);
-        row.textContent = job.message + (job.mediaId ? ' Reel ' + job.mediaId + '.' : '')
-          + (age ? ' Reach: ' + job.outcome.reach + ' at ' + age + 'h.' : '');
-        list.append(row);
-      }
-      const records = jobs.flatMap(job => job.outcome?.eligible ? [job.outcome] : []);
-      let summary = jobs.length ? jobs.length + ' recent Cutline submission(s).' : 'No Cutline submissions yet.';
-      if (records.length) {
-        document.dispatchEvent(new CustomEvent('cutline-import-outcomes', {detail: {
-          records,
-          finish({added, skipped, error}) {
-            summary += error ? ' Ledger unchanged: ' + error : ' Ledger: ' + added + ' added, ' + skipped + ' already recorded.';
-          },
-        }}));
-      }
-      insightStatus.textContent = summary;
-      if (jobs.some(job => ['creating', 'processing', 'publishing', 'confirming'].includes(job.state))) {
-        pollTimer = setTimeout(() => refreshJobs(expected), 15000);
-      }
-    } catch (error) {
-      if (expected === generation) insightStatus.textContent = 'Could not refresh Reel results. Try again.';
-    }
-  }
-
-  async function refresh() {
-    const expected = ++generation;
-    clearTimeout(pollTimer);
-    account = null;
-    workspace.hidden = true;
-    $('#ig-audio-picker').hidden = true;
-    sounds.clear();
-    $('#ig-audio-choice').replaceChildren(new Option('Keep video audio only', ''));
-    updateSound();
-    connect.hidden = true;
-    disconnect.hidden = true;
-    try {
-      const data = await request('status');
-      if (expected !== generation) return;
-      if (data.nativeAudio) panel.hidden = false;
-      if (!data.configured) {
-        status.textContent = 'Instagram sharing is unavailable. You can still export your Reel.';
-      } else if (data.connected) {
-        account = data.username;
-        disconnect.hidden = false;
-        workspace.hidden = !data.canPublish;
-        if (data.canPublish) {
-          canTrack = data.canTrack;
-          workerOnline = data.workerOnline;
-          $('#ig-audio-picker').hidden = !data.canUseAudio;
-          connect.textContent = data.nativeAudio ? 'Connect Instagram through Facebook' : 'Connect Instagram';
-          review.disabled = !workerOnline;
-          $('#ig-track').disabled = !lastExport || !canTrack;
-          if (!canTrack) {
-            $('#ig-track').checked = false;
-            $('#ig-export-status').textContent = 'Reconnect and grant Insights access to track this export.';
-            connect.hidden = false;
-          }
-          status.textContent = 'Connected as @' + account + '.' + (workerOnline ? '' : ' Scheduled publishing worker is offline.');
-          await refreshJobs(expected);
-        } else if (data.workflowConfigured) {
-          status.textContent = 'Reconnect Instagram to grant access for Reel publishing and Insights.';
-          connect.hidden = false;
-        } else {
-          status.textContent = 'Connected as @' + account + '. Scheduled publishing is not configured.';
-        }
-      } else {
-        connect.hidden = false;
-        connect.textContent = data.nativeAudio ? 'Connect Instagram through Facebook' : 'Connect Instagram';
-        status.textContent = result === 'choose_page' ? 'Connect exactly one Instagram Professional account through a Facebook Page for this setup.'
-          : result === 'cancelled' ? 'Instagram connection was cancelled.'
-          : result && result !== 'connected' ? 'Could not complete Instagram connection. Try again.'
-          : 'Connect an Instagram Professional account.';
-      }
-    } catch {
-      if (expected === generation) status.textContent = 'Instagram connection is available on the deployed Cutline site.';
-    }
-  }
-
-  disconnect.addEventListener('click', async () => {
-    disconnect.disabled = true;
-    try {
-      await request('disconnect', {method: 'POST'});
-      await refresh();
-    } catch {
-      status.textContent = 'Could not disconnect. Please retry.';
-    } finally {
-      disconnect.disabled = false;
-    }
-  });
-
-  document.addEventListener('cutline-edit-exported', ({detail}) => {
-    lastExport = detail;
-    $('#ig-track').disabled = !canTrack;
-    $('#ig-track').checked = false;
-    $('#ig-export-status').textContent = 'Latest export strategy: ' + detail.strategy + '. Use the URL that hosts this exact MP4.';
-  });
-
-  function updateSound() {
-    const chosen = sounds.get($('#ig-audio-choice').value);
-    $('#ig-audio-mix').hidden = !chosen;
-    const preview = $('#ig-audio-preview');
-    preview.hidden = !chosen?.preview;
-    if (chosen?.preview) preview.href = chosen.preview;
-    else preview.removeAttribute('href');
-  }
-
-  $('#ig-audio-choice').addEventListener('change', updateSound);
-  $('#ig-audio-find').addEventListener('click', async event => {
-    const expected = generation;
-    const button = event.currentTarget;
-    const feedback = $('#ig-audio-status');
-    const choice = $('#ig-audio-choice');
-    const params = new URLSearchParams({
-      action:'audio', type:$('#ig-audio-type').value, query:$('#ig-audio-query').value.trim(),
-    });
-    button.disabled = true;
-    feedback.textContent = 'Looking up Instagram sounds…';
-    try {
-      const result = await request('status?' + params);
-      if (generation !== expected) return;
-      sounds = new Map(result.tracks.map(track => [track.id, track]));
-      choice.replaceChildren(new Option('Keep video audio only', ''),
-        ...result.tracks.map(track => new Option([track.title,track.artist].filter(Boolean).join(' · '),track.id)));
-      updateSound();
-      feedback.textContent = result.tracks.length ? 'Choose a sound from the list.' : 'Instagram returned no matches.';
-    } catch (error) {
-      if (generation === expected) feedback.textContent = error.message;
-    } finally {
-      button.disabled = false;
-    }
-  });
-
-  review.addEventListener('click', () => {
-    const videoUrl = $('#ig-video-url').value.trim();
-    if (!URL.canParse(videoUrl) || new URL(videoUrl).protocol !== 'https:') {
-      publishStatus.textContent = 'Enter a direct HTTPS video URL.';
-      return;
-    }
-    const track = sounds.get($('#ig-audio-choice').value);
-    const levels = [$('#ig-audio-volume'),$('#ig-video-volume')];
-    if (track && levels.some(input => !input.value || !input.checkValidity())) {
-      publishStatus.textContent = 'Set the sound and video volumes between 1 and 100.';
-      return;
-    }
-    reviewed = {
-      confirmed: true,
-      account,
-      videoUrl,
-      caption: $('#ig-caption').value,
-      shareToFeed: $('#ig-share-feed').checked,
-      edit: $('#ig-track').checked ? lastExport : null,
-      ...(track ? {audio:{id:track.id,musicVolume:levels[0].valueAsNumber,videoVolume:levels[1].valueAsNumber}} : {}),
-    };
-    dialog.querySelector('#ig-confirm-summary').textContent = [
-      '@' + reviewed.account,
-      reviewed.videoUrl,
-      'Caption: ' + (reviewed.caption || '(empty)'),
-      'Share to feed: ' + (reviewed.shareToFeed ? 'Yes' : 'No'),
-      track ? `Instagram sound: ${[track.title,track.artist].filter(Boolean).join(' · ')} (${reviewed.audio.musicVolume}% music, ${reviewed.audio.videoVolume}% video)`
-        : 'Sound: Video audio only',
-      reviewed.edit ? '24-hour Insights: ' + reviewed.edit.strategy + ' · export ' + reviewed.edit.outputHash.slice(0, 12)
-        : '24-hour Insights: Off',
-    ].join('\n');
-    dialog.showModal();
-  });
-
-  dialog.querySelector('#ig-confirm-no').addEventListener('click', () => dialog.close());
-  dialog.querySelector('#ig-confirm-yes').addEventListener('click', async () => {
-    const approved = reviewed;
-    dialog.close();
-    review.disabled = true;
-    publishStatus.textContent = 'Submitting approved Reel…';
-    try {
-      const data = await request('publish', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(approved),
-      });
-      publishStatus.textContent = data.message;
-      await refreshJobs();
-    } catch (error) {
-      publishStatus.textContent = 'Could not confirm submission (' + error.message + '). Refresh results before trying again.';
-    } finally {
-      review.disabled = !workerOnline;
-    }
-  });
-
-  $('#ig-refresh').addEventListener('click', () => refresh());
-  refresh();
+function syncAccounts() {
+  const accounts = publishable();
+  const chosen = account.value;
+  account.replaceChildren(...accounts.map(item => new Option(item.name, item.id)));
+  if (accounts.some(item => item.id === chosen)) account.value = chosen;
+  form.hidden = !accounts.length;
+  $('instagram-publish-empty').hidden = Boolean(accounts.length);
+  $('instagram-song').hidden = !songsAvailable();
+  if (account.value !== chosen) loadJobs();
 }
+
+function syncTracking() {
+  const ready = background && useExport.checked && latestEdit && latestEdit.outputHash === latestExport?.outputHash;
+  track.disabled = !ready;
+  if (!ready) track.checked = false;
+  $('instagram-track').hidden = !background;
+}
+
+function syncSong(song = chosenSong()) {
+  $('instagram-song-chosen').textContent = song ? 'Song: ' + songName(song) : 'No song chosen. The Reel keeps its own audio.';
+  $('instagram-song-mix').hidden = !song;
+}
+
+async function loadJobs() {
+  clearTimeout(jobsTimer);
+  const list = $('instagram-jobs');
+  const accountId = account.value;
+  if (!vault || !accountId) { list.replaceChildren(); background = false; syncTracking(); return; }
+  try {
+    const result = await listPosts(vault, accountId);
+    if (account.value !== accountId) return;
+    background = result.background;
+    syncTracking();
+    list.replaceChildren(...result.jobs.map(job => {
+      const row = document.createElement('li');
+      const age = job.outcome?.measuredAtHours.toFixed(1);
+      row.textContent = job.message + (age ? ` Reach: ${job.outcome.reach} at ${age}h.` : '');
+      return row;
+    }));
+    $('instagram-jobs-wrap').hidden = !result.jobs.length;
+    const records = result.jobs.flatMap(job => job.outcome?.eligible ? [job.outcome] : []);
+    if (records.length) document.dispatchEvent(new CustomEvent('cutline-import-outcomes', {detail:{records, finish() {}}}));
+    if (result.jobs.some(job => PENDING.includes(job.state))) jobsTimer = setTimeout(loadJobs, 15000);
+  } catch {
+    if (account.value === accountId) { background = false; syncTracking(); }
+  }
+}
+
+async function hostVideo(file) {
+  if (hosted?.file === file) return hosted.url;
+  status.textContent = 'Uploading your MP4 to Cloudinary…';
+  const upload = new FormData();
+  upload.set('file', file);
+  upload.set('upload_preset', preset.value.trim());
+  const response = await fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(cloud.value.trim()) + '/video/upload',
+    {method:'POST', body:upload, signal:AbortSignal.timeout(300000)});
+  const data = await response.json();
+  if (!response.ok || data.format !== 'mp4' || !data.secure_url?.startsWith('https://')) {
+    throw Error('Could not host the MP4. Check the Cloudinary name and preset, then try again.');
+  }
+  hosted = {file, url:data.secure_url};
+  try { localStorage.setItem('cutline-video-host', JSON.stringify({cloud:cloud.value.trim(), preset:preset.value.trim()})); } catch {}
+  return hosted.url;
+}
+
+/** Without a background worker this tab asks until Instagram has processed the video. */
+async function finishPost(session, accountId, ticket) {
+  const deadline = Date.now() + 15 * 60000;
+  let failures = 0;
+  for (let wait = 4000; Date.now() < deadline; wait = Math.min(wait * 1.3, 15000)) {
+    await new Promise(resolve => setTimeout(resolve, wait));
+    if (vault !== session) throw Error('You signed out before Instagram finished. Check Instagram before posting again.');
+    try {
+      const result = await publishReel(session, {accountId, ticket});
+      failures = 0;
+      status.textContent = result.message;
+      if (result.state !== 'processing') return result;
+    } catch (error) {
+      if (++failures >= 4) throw Error(error.message + ' Check Instagram before posting again.');
+    }
+  }
+  throw Error('Instagram is taking longer than usual. Check Instagram before posting again.');
+}
+
+async function post({file, url, accountId, username, outputHash, ...draft}) {
+  const session = vault;
+  submit.disabled = true;
+  try {
+    const link = file ? await hostVideo(file) : url;
+    status.textContent = 'Sending the Reel to Instagram…';
+    let result = await publishReel(session, {...draft, confirmed:true, accountId, videoUrl:link});
+    status.textContent = result.message;
+    if (result.ticket) result = await finishPost(session, accountId, result.ticket);
+    if (result.state === 'published') {
+      if (result.mediaId && result.publishedDate) {
+        const reel = {mediaId:result.mediaId, publishedDate:result.publishedDate, accountId, username, caption:draft.caption,
+          uploadedByCutline:true, source:'instagram', ...(outputHash ? {outputHash} : {})};
+        await savePublishedReel(reel, session.owner).catch(() => {});
+        if (vault === session) document.dispatchEvent(new CustomEvent('cutline-reel-published', {detail:reel}));
+      }
+      caption.value = '';
+      videoUrl.value = '';
+      videoFile.value = '';
+      useExport.checked = false;
+      chooseSong(null);
+    }
+    loadJobs();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (submit.disabled) return;
+  const file = useExport.checked ? latestExport?.file : videoFile.files[0];
+  const url = videoUrl.value.trim();
+  const target = publishable().find(item => item.id === account.value);
+  const song = songsAvailable() ? chosenSong() : null;
+  const problem = !target ? 'Connect Instagram and allow posting first.'
+    : Boolean(url) === Boolean(file) ? 'Choose one video: your export, an MP4 file, or a link.'
+    : file && !/\.mp4$/i.test(file.name) ? 'Instagram needs an MP4 file.'
+    : file && file.size > 100_000_000 ? 'Choose an MP4 up to 100 MB.'
+    : file && (!cloud.value.trim() || !preset.value.trim()) ? 'Add your Cloudinary name and preset, or paste a link to the video instead.'
+    : url && !(URL.canParse(url) && new URL(url).protocol === 'https:') ? 'The video link must start with https://.'
+    : song && [songVolume, videoVolume].some(input => !input.value || !input.checkValidity()) ? 'Set both volumes between 1 and 100.' : '';
+  if (problem) { status.textContent = problem; return; }
+  if (file && hosted?.file !== file) hosted = undefined;
+  reviewed = {
+    file, url, accountId:target.id, username:target.username,
+    caption:caption.value, shareToFeed:shareToFeed.checked,
+    outputHash:useExport.checked ? latestExport.outputHash : '',
+    ...(track.checked ? {edit:latestEdit} : {}),
+    ...(song ? {audio:{id:song.id, musicVolume:songVolume.valueAsNumber, videoVolume:videoVolume.valueAsNumber}} : {}),
+  };
+  $('instagram-confirm-summary').textContent = [
+    'Account: @' + target.username,
+    'Video: ' + (file?.name || url),
+    'Caption: ' + (reviewed.caption || '(empty)'),
+    'Share to feed: ' + (reviewed.shareToFeed ? 'Yes' : 'No'),
+    'Sound: ' + (song ? `${songName(song)} (song ${reviewed.audio.musicVolume}%, video ${reviewed.audio.videoVolume}%)` : 'the video’s own audio'),
+    ...(reviewed.edit ? ['24-hour results: On'] : []),
+    ...(file ? ['Cloudinary will host the MP4 at a public link so Instagram can fetch it.'] : []),
+  ].join('\n');
+  dialog.showModal();
+});
+$('instagram-confirm-no').addEventListener('click', () => dialog.close());
+$('instagram-confirm-yes').addEventListener('click', () => { dialog.close(); post(reviewed); });
+
+document.addEventListener('cutline-publish-export', ({detail}) => {
+  latestExport = detail;
+  useExport.disabled = false;
+  syncTracking();
+});
+document.addEventListener('cutline-edit-exported', ({detail}) => { latestEdit = detail; syncTracking(); });
+useExport.addEventListener('change', () => {
+  if (useExport.checked && !caption.value) caption.value = latestExport?.caption ?? '';
+  syncTracking();
+});
+account.addEventListener('change', loadJobs);
+
+$('instagram-song-find').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const note = $('instagram-song-status');
+  button.disabled = true;
+  note.textContent = 'Asking Instagram…';
+  try {
+    const songs = await searchSongs(songQuery.value.trim(), {type:songType.value});
+    renderSongs($('instagram-song-results'), songs);
+    note.textContent = songs.length ? '' : 'Instagram has no match that other apps can use. Try another name.';
+  } catch (error) { note.textContent = error.message; }
+  finally { button.disabled = false; }
+});
+songQuery.addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); $('instagram-song-find').click(); }
+});
+$('instagram-song-remove').addEventListener('click', () => chooseSong(null));
+document.addEventListener('cutline-instagram-song', ({detail}) => syncSong(detail));
+document.addEventListener('cutline-vault-change', ({detail}) => {
+  if (!detail) { chooseSong(null); $('instagram-song-results').replaceChildren(); status.textContent = ''; }
+});
+document.addEventListener('cutline-explorer-state', syncAccounts);
+syncAccounts();
+syncSong();

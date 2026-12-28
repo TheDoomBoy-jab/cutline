@@ -1,5 +1,6 @@
 import {respond, readJsonBody, postFromSameOrigin} from './instagram.js';
-import {openVault, VaultError} from './vault.js';
+import {openAccount} from './instagram-connections.js';
+import {VaultError} from './vault.js';
 import {fastCatalogSearch, fastDeezerFullSearch, isAllowedPreviewUrl, isAllowedSourceUrl} from '../../music-catalog.js';
 
 const musicServices=new Set(['soundcloud','qobuz','tidal','deezer','amazon','yandex','grilledcheese']);
@@ -117,7 +118,7 @@ export default async function handler(req,res) {
   if (req.method!=='POST') return respond(res,405,{error:'Use GET or POST.'},{Allow:'GET, POST'});
   if (!sameOrigin(req)) return respond(res,403,{error:'Cross-origin music requests are not allowed.'});
   try {
-    await openVault(req);
+    await openAccount(req);
     const body=await readJsonBody(req,4096);
     const action=body?.action;
 

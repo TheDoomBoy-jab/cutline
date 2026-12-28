@@ -7,7 +7,7 @@ const DEVICE_SETTINGS = new Set([
   'cutline.merge.language', 'cutline.merge.asrProvider', 'cutline.merge.exportQuality', 'nsweb-dev', 'nsweb-railw',
 ]);
 // Keys and sign-in tokens go at every log out, even when the creator keeps their drafts.
-const SECRETS = /^(cutline-vault-auth|cutline-vault-profile:|cutline-account-keys:|cutline\.merge\.asrKey\.|nsweb-(byok|otari|openrouter))/;
+const SECRETS = /^(cutline-vault-auth|cutline-vault-profile:|cutline-instagram-signed-in|cutline-account-keys:|cutline\.merge\.asrKey\.|nsweb-(byok|otari|openrouter))/;
 const DATABASES = ['cutline-edit-drafts', 'cutline-session-v1', 'cutline-reel-library', 'cutline-viewer-clips-v1', 'cutline-published-reels'];
 
 // One channel per page: a channel never hears its own messages, so only the other tabs leave.
@@ -80,4 +80,17 @@ export function takeSignedOutMessage() {
   return marker === 'partial'
     ? 'You are logged out, but some saved files could not be removed. Close other Cutline tabs, then clear this site’s data in your browser settings.'
     : 'You are logged out. Choose an account to continue.';
+}
+
+/** Removes what the retired Windsor connection left here, above all its saved API key. */
+export function forgetWindsor(storage = globalThis.localStorage) {
+  try {
+    storage.removeItem('cutline-windsor-publish');
+    storage.removeItem('cutline-windsor-reels-cache');
+    for (const name of Array.from({length: storage.length}, (_, i) => storage.key(i))) {
+      if (!name?.startsWith('cutline-account-keys:')) continue;
+      const {windsorKey, ...keys} = JSON.parse(storage.getItem(name));
+      if (windsorKey !== undefined) storage.setItem(name, JSON.stringify(keys));
+    }
+  } catch {}
 }

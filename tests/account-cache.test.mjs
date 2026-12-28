@@ -28,8 +28,8 @@ test('account-cache persists vault config, profile fallback, and account prefs s
   writeVaultConfigCache({url: 'https://example.supabase.co', publishableKey: 'pk_test', providers: ['google'], allowSignup: true}, storage);
   assert.equal(readVaultConfigCache(storage).url, 'https://example.supabase.co');
 
-  writeVaultProfileCache('user-1', {connected: true}, storage);
-  assert.equal(readVaultProfileCache('user-1', storage).connected, true);
+  writeVaultProfileCache('user-1', storage);
+  assert.ok(readVaultProfileCache('user-1', storage).updatedAt);
   clearVaultProfileCache('user-1', storage);
   assert.equal(readVaultProfileCache('user-1', storage), null);
 
@@ -37,10 +37,10 @@ test('account-cache persists vault config, profile fallback, and account prefs s
   assert.equal(readAccountPrefs('user-1', storage).speed, '1.25');
 
   writeAccountKeys('user-1', {socialkitKey: 'sk_test_123'}, storage);
-  writeAccountKeys('user-1', {windsorKey: 'wk_test_456'}, storage);
+  writeAccountKeys('user-1', {otherKey: 'other_test_456'}, storage);
   assert.deepEqual(readAccountKeys('user-1', storage), {
     socialkitKey: 'sk_test_123',
-    windsorKey: 'wk_test_456',
+    otherKey: 'other_test_456',
   });
 });
 

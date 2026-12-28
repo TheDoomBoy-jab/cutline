@@ -230,7 +230,7 @@
     <div id="active-reel-bar" class="active-reel-bar panel" aria-live="polite" data-needs-reel hidden>
       <div class="active-reel-info">
         <span id="active-reel-badge" class="active-reel-badge">NO VIDEO</span>
-        <strong id="active-reel-label">Load a video above or choose a saved Windsor Reel</strong>
+        <strong id="active-reel-label">Load a video above or choose a saved Instagram Reel</strong>
       </div>
       <div class="active-reel-controls">
         <label class="small">Working on <select id="active-source-select"><option value="none">Select source…</option></select></label>
@@ -278,7 +278,7 @@
           <button id="sim-undo-edit" class="button" type="button" disabled>Undo edit</button>
         </div>
       </div>
-      <p id="sim-working-on" class="sim-working-banner small" role="status">Working on: No video selected — load a video, sample, or Windsor Reel above.</p>
+      <p id="sim-working-on" class="sim-working-banner small" role="status">Working on: No video selected — load a video, sample, or Instagram Reel above.</p>
       <p id="sim-auto-status" class="small muted" role="status"></p>
       <div class="grid">
         <div class="panel">
@@ -335,7 +335,6 @@
         </details>
       </div>
     </section>
-    <section class="instagram-connect" id="instagram-connect" hidden aria-labelledby="instagram-heading"><div><p class="eyebrow">INSTAGRAM</p><h2 id="instagram-heading">Share your Reel</h2><p id="instagram-status" role="status" class="muted">Checking Instagram connection…</p><p class="small muted">Connecting only authorizes access. Cutline will never publish a Reel from this button.</p></div><div class="instagram-actions"><a id="instagram-start" class="button primary" href="/api/instagram/start" hidden>Connect Instagram</a><button id="instagram-disconnect" class="button" hidden>Disconnect</button></div></section>
     <div class="stk-marquee is-green" aria-hidden="true"><div><span>Live Reel insights</span><span>What to try next</span><span>Cutline</span><span>Live Reel insights</span><span>What to try next</span><span>Cutline</span></div></div>
     <section id="live-insights" class="instagram-connect live-insights reel-explorer" aria-labelledby="live-insights-heading">
       <div class="explorer-intro">
@@ -368,7 +367,6 @@
         <div id="account-reels-grid"></div>
         <button class="button" id="account-reels-more" type="button" hidden>Load more Reels</button>
         <button class="button" id="account-reels-refresh" type="button" hidden>Refresh tracked Reels</button>
-        <a id="account-reels-connect" class="button primary" href="#live-insights" hidden>Use Windsor instead</a>
         <button class="button primary" type="button" id="account-reels-direct" hidden>Connect Instagram</button>
       <div id="reel-vault" class="ig-card">
         <h3>Private Reel vault</h3>
@@ -376,7 +374,6 @@
         <div class="instagram-actions">
           <button class="button" id="vault-signout" type="button" hidden>Log out</button>
           <button class="button" id="vault-enroll" type="button" hidden>Set up two-factor authentication</button>
-          <button class="button" id="vault-disconnect" type="button" hidden>Disconnect Windsor</button>
         </div>
         <div id="vault-mfa-home"></div>
         <form id="vault-mfa" hidden>
@@ -386,39 +383,52 @@
         </form>
       </div>
       <div id="vault-content" hidden>
-      <form id="live-insights-form" class="ig-card">
-        <label id="vault-key-label">Windsor API key <input name="apiKey" type="password" required autocomplete="off" minlength="8" maxlength="256"></label>
-        <button class="button" id="vault-connect" type="button" hidden>Save Windsor connection</button>
-        <p class="small">Windsor is an optional connection for tracking and publishing. <a href="https://onboard.windsor.ai/app/settings/account" target="_blank" rel="noopener">Open Windsor settings</a></p>
-        <details class="manual-reel-lookup">
-          <summary>Track a specific Reel ID manually</summary>
-          <div class="manual-reel-fields">
-            <label>Reel media ID <input name="mediaId" required inputmode="numeric" pattern="[0-9]{8,24}" maxlength="24"></label>
-            <label>Publish date <input name="publishedDate" type="date" required></label>
-            <div class="instagram-actions">
-              <button class="button primary">Track Reel</button>
-              <button class="button" id="live-insights-stop" type="button" hidden>Stop tracking</button>
+      <div id="explorer-publish">
+        <p class="ex-lead" id="instagram-publish-empty">Connect Instagram and allow posting, then publish from here.</p>
+        <form id="instagram-publish-form" class="ig-card" hidden novalidate>
+          <label>Post to <select name="account"></select></label>
+          <fieldset>
+            <legend>Video</legend>
+            <label class="ex-check"><input name="useExport" type="checkbox" disabled> Use the MP4 I just exported here</label>
+            <label>Or choose an MP4 <input name="videoFile" type="file" accept="video/mp4,.mp4"></label>
+            <label>Or paste a public link to it <input name="videoUrl" type="url" placeholder="https://…"></label>
+            <details class="studio-disclosure"><summary>Where files are hosted</summary>
+              <p class="small">Instagram only takes a video from a public link, so files go through your own free Cloudinary account first. Use an unsigned preset limited to MP4.</p>
+              <label>Cloudinary cloud name <input name="cloud" autocomplete="off"></label>
+              <label>Unsigned upload preset <input name="preset" maxlength="128" autocomplete="off"></label>
+            </details>
+          </fieldset>
+          <label>Caption <textarea name="caption" maxlength="2200" rows="3"></textarea></label>
+          <fieldset id="instagram-song" hidden>
+            <legend>Song from Instagram</legend>
+            <p class="small">Instagram adds the song when it posts your Reel, so it is not in the MP4 you download. Only songs Instagram lets other apps use show up here.</p>
+            <label>Song or artist <input name="songQuery" type="search" maxlength="200" placeholder="Leave empty for what’s trending"></label>
+            <label>Look in <select name="songType"><option value="music">Music</option><option value="original_sound">Original sounds</option></select></label>
+            <button class="button" id="instagram-song-find" type="button">Find songs</button>
+            <p class="small" id="instagram-song-status" role="status"></p>
+            <div class="lucida-results" id="instagram-song-results"></div>
+            <p id="instagram-song-chosen" role="status"></p>
+            <div id="instagram-song-mix" hidden>
+              <label>Song volume (%) <input name="songVolume" type="number" min="1" max="100" value="50"></label>
+              <label>Your video’s volume (%) <input name="videoVolume" type="number" min="1" max="100" value="100"></label>
+              <button class="button" id="instagram-song-remove" type="button">Remove song</button>
             </div>
-          </div>
-        </details>
-      </form>
-      <details class="ig-card" id="explorer-publish">
-        <summary>Publish through Windsor</summary>
-        <form id="windsor-publish-form" class="ig-card">
-          <label>Windsor Instagram account ID <input name="account" inputmode="numeric" pattern="[0-9]{8,24}" required></label>
-          <label>Public MP4 URL <input name="videoUrl" type="url" placeholder="https://…"></label>
-          <label>Or upload an MP4 <input name="videoFile" type="file" accept="video/mp4,.mp4"></label>
-          <label><input name="useExport" type="checkbox" disabled> Use the latest Cutline export</label>
-          <label>Cloudinary cloud name <input name="cloud" pattern="[A-Za-z0-9_-]+"></label>
-          <label>Unsigned video upload preset <input name="preset" maxlength="128"></label>
-          <p class="small">Files use your Cloudinary preset to create a public URL for Instagram. Use a preset restricted to MP4 with a size limit.</p>
-          <label>Caption <textarea name="caption" maxlength="2200" rows="2"></textarea></label>
-          <label><input name="shareToFeed" type="checkbox"> Also share to main feed</label>
-          <p class="small">Publishing saves the Reel and starts tracking.</p>
-          <button class="button primary">Review and publish</button>
-          <p id="windsor-publish-status" role="status"></p>
+          </fieldset>
+          <label class="ex-check"><input name="shareToFeed" type="checkbox" checked> Also share to feed</label>
+          <label class="ex-check" id="instagram-track" hidden><input name="track" type="checkbox" disabled> Collect this Reel’s results after 24 hours</label>
+          <button class="button primary" id="instagram-publish-review">Review and publish</button>
+          <p id="instagram-publish-status" role="status"></p>
         </form>
-      </details>
+        <div id="instagram-jobs-wrap" hidden><h3>Posted with Cutline</h3><ul id="instagram-jobs"></ul></div>
+        <dialog id="instagram-confirm" class="ig-confirm-dialog" aria-labelledby="instagram-confirm-title">
+          <h3 id="instagram-confirm-title">Post this Reel?</h3>
+          <pre id="instagram-confirm-summary"></pre>
+          <div class="edit-actions">
+            <button class="button" id="instagram-confirm-no" type="button" autofocus>Cancel</button>
+            <button class="button primary" id="instagram-confirm-yes" type="button">Post to Instagram</button>
+          </div>
+        </dialog>
+      </div>
       <p id="live-insights-status" role="status"></p>
       <div id="live-insights-result" class="ig-card" hidden>
         <h3 id="live-insights-title"></h3>
@@ -468,7 +478,7 @@
       </div>
     </section>
     <footer id="pack"><details class="studio-disclosure personalize"><summary>Personalize studio</summary><label for="studio-name-input">Studio name</label><input id="studio-name-input" maxlength="48" placeholder="Creator pre-flight studio"></details><div data-needs-reel hidden><strong>Pre-flight pack</strong><p class="muted small">Exports the current evidence and editorial choices as JSON, or as a Markdown brief for Codex / your LLM.</p></div><div class="instagram-actions" data-needs-reel hidden><button id="export" class="button primary">Export report</button><button id="export-llm-copy" class="button" type="button">Copy for Codex / LLM</button><button id="export-llm-md" class="button" type="button">Download LLM brief (.md)</button></div></footer>
-  </main></div><script type="module" src="app.js"></script><script type="module" src="cover-review-ui.js"></script><script type="module" src="opening-demo.js"></script><script type="module" src="studio-modes.js"></script><script type="module" src="section-nav.js"></script><script type="module" src="site.js"></script><script type="module" src="instagram-ui.js"></script>
+  </main></div><script type="module" src="app.js"></script><script type="module" src="cover-review-ui.js"></script><script type="module" src="opening-demo.js"></script><script type="module" src="studio-modes.js"></script><script type="module" src="section-nav.js"></script><script type="module" src="site.js"></script>
 <dialog id="logout-confirm" class="logout-confirm" aria-labelledby="logout-confirm-title" aria-describedby="logout-confirm-note">
   <p class="eyebrow">Before you leave</p>
   <h2 id="logout-confirm-title">Log out of Cutline?</h2>
@@ -479,4 +489,4 @@
     <button id="logout-proceed" class="button primary" type="button">Log out</button>
   </div>
 </dialog>
-<script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script><script type="module" src="account-reels.js"></script><script type="module" src="reel-explorer.js"></script><script type="module" src="gentle-rain/motion.js"></script><script type="module" src="tour/tour.js"></script><script type="module" src="tour/firstrun.js"></script></body></html>
+<script type="module" src="batch-packs.js"></script><script type="module" src="live-insights.js"></script><script type="module" src="account-reels.js"></script><script type="module" src="reel-explorer.js"></script><script type="module" src="instagram-ui.js"></script><script type="module" src="gentle-rain/motion.js"></script><script type="module" src="tour/tour.js"></script><script type="module" src="tour/firstrun.js"></script></body></html>

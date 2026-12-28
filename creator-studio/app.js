@@ -222,8 +222,8 @@ document.addEventListener('cutline-vault-change', ({detail}) => {
 });
 const activeSource = {
   sourceType: 'none',
-  windsorReel: null,
-  cachedReels: (() => { try { return JSON.parse(localStorage.getItem('cutline-windsor-reels-cache') || '[]'); } catch { return []; } })(),
+  savedReel: null,
+  cachedReels: (() => { try { return JSON.parse(localStorage.getItem('cutline-instagram-reels-cache') || '[]'); } catch { return []; } })(),
 };
 
 function syncActiveReelUI() {
@@ -236,7 +236,7 @@ function syncActiveReelUI() {
     sourceType: activeSource.sourceType,
     fileName: state.file?.name,
     duration: state.duration,
-    windsorReel: activeSource.windsorReel,
+    savedReel: activeSource.savedReel,
   });
   if (badge) {
     badge.textContent = info.badge;
@@ -262,13 +262,13 @@ function syncActiveReelUI() {
     addOpt('sample', 'Sample project');
     for (const r of activeSource.cachedReels || []) {
       const cap = (r.caption || `Reel ${r.mediaId}`).trim().slice(0, 36);
-      const acct = r.username ? `@${r.username}` : 'Windsor';
-      addOpt(`windsor:${r.mediaId}`, `Windsor: ${cap} (${acct})`);
+      const acct = r.username ? `@${r.username}` : 'saved Reel';
+      addOpt(`instagram:${r.mediaId}`, `Instagram: ${cap} (${acct})`);
     }
-    if (activeSource.sourceType === 'windsor' && activeSource.windsorReel?.mediaId) {
-      const val = `windsor:${activeSource.windsorReel.mediaId}`;
+    if (activeSource.sourceType === 'instagram' && activeSource.savedReel?.mediaId) {
+      const val = `instagram:${activeSource.savedReel.mediaId}`;
       if (![...selectEl.options].some(o => o.value === val)) {
-        addOpt(val, `Windsor: ${(activeSource.windsorReel.caption || activeSource.windsorReel.mediaId).slice(0, 36)}`);
+        addOpt(val, `Instagram: ${(activeSource.savedReel.caption || activeSource.savedReel.mediaId).slice(0, 36)}`);
       }
       selectEl.value = val;
     } else if (activeSource.sourceType === 'uploaded' && state.file) {
@@ -289,16 +289,13 @@ $('#active-source-select')?.addEventListener('change', (e) => {
     activeSource.sourceType = 'uploaded';
     saveSessionMeta({sourceType: 'uploaded', fileName: state.file.name});
     syncActiveReelUI();
-  } else if (val.startsWith('windsor:')) {
-    const id = val.slice('windsor:'.length);
+  } else if (val.startsWith('instagram:')) {
+    const id = val.slice('instagram:'.length);
     const reel = (activeSource.cachedReels || []).find(r => String(r.mediaId) === id);
     if (reel) {
-      activeSource.sourceType = 'windsor';
-      activeSource.windsorReel = reel;
-      saveSessionMeta({sourceType: 'windsor', windsorReel: reel});
-      const form = $('#live-insights-form');
-      if (form?.elements?.mediaId) form.elements.mediaId.value = reel.mediaId || '';
-      if (form?.elements?.publishedDate && reel.publishedDate) form.elements.publishedDate.value = reel.publishedDate;
+      activeSource.sourceType = 'instagram';
+      activeSource.savedReel = reel;
+      saveSessionMeta({sourceType: 'instagram', savedReel: reel});
       syncActiveReelUI();
     }
   }
@@ -320,7 +317,7 @@ $('#clear-session-btn')?.addEventListener('click', async () => {
   state.findings = [];
   state.provenance = null;
   activeSource.sourceType = 'none';
-  activeSource.windsorReel = null;
+  activeSource.savedReel = null;
   renderFindings();
   syncActiveReelUI();
   $('#analyze').disabled = true;
@@ -337,11 +334,11 @@ document.addEventListener('cutline-reels-updated', ({detail}) => {
   }
 });
 
-document.addEventListener('cutline-windsor-reel-selected', ({detail}) => {
+document.addEventListener('cutline-instagram-reel-selected', ({detail}) => {
   if (detail?.reel) {
-    activeSource.sourceType = 'windsor';
-    activeSource.windsorReel = detail.reel;
-    saveSessionMeta({sourceType: 'windsor', windsorReel: detail.reel});
+    activeSource.sourceType = 'instagram';
+    activeSource.savedReel = detail.reel;
+    saveSessionMeta({sourceType: 'instagram', savedReel: detail.reel});
     syncActiveReelUI();
   }
 });
@@ -425,9 +422,9 @@ export async function makeBatchPack(file) {
       }
     }
   }
-  if (meta.sourceType === 'windsor' && meta.windsorReel) {
-    activeSource.sourceType = 'windsor';
-    activeSource.windsorReel = meta.windsorReel;
+  if (meta.sourceType === 'instagram' && meta.savedReel) {
+    activeSource.sourceType = 'instagram';
+    activeSource.savedReel = meta.savedReel;
   }
   const savedFile = await loadSessionVideo();
   if (savedFile) {
@@ -443,9 +440,9 @@ export async function makeBatchPack(file) {
       editor.restoreDraft();
       setStatus(`Restored previous session: ${savedFile.name}.`);
     }
-    if (meta.sourceType === 'windsor' && meta.windsorReel) {
-      activeSource.sourceType = 'windsor';
-      activeSource.windsorReel = meta.windsorReel;
+    if (meta.sourceType === 'instagram' && meta.savedReel) {
+      activeSource.sourceType = 'instagram';
+      activeSource.savedReel = meta.savedReel;
     }
   } else if (meta.sourceType === 'sample') {
     $('#load-sample')?.click();
