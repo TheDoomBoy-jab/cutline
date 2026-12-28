@@ -87,7 +87,11 @@ export function postFromSameOrigin(req,config){
 }
 export async function getJson(url,options={}){
   const response=await fetch(url,{...options,signal:AbortSignal.timeout(10000),cache:'no-store'});
-  if(!response.ok)throw Error(`Instagram returned HTTP ${response.status}`);
+  if(!response.ok){
+    // Meta's error numbers say what went wrong; its text can repeat what we sent, so leave it out.
+    const {error}=await response.json().catch(()=>({}))??{};
+    throw Error(`Instagram returned HTTP ${response.status}`+(error?.code?` (code ${Number(error.code)}, subcode ${Number(error.error_subcode)||0})`:''));
+  }
   return response.json();
 }
 export function isPublicHttpsUrl(value){

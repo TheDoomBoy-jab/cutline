@@ -50,6 +50,8 @@ const RESULTS = {
   permission:'Instagram connected, but without Insights. Connect again and allow every permission.',
   'no-account':'No Business or Creator account was shared. Switch your Instagram to one of those, then connect again.',
   cancelled:'Instagram login was cancelled.',
+  refused:'Instagram refused this login. While Cutline is waiting for Meta’s review, only invited accounts can connect.',
+  'other-browser':'Instagram opened in a different app or browser, so the login could not finish here. Open Cutline in the browser you want to use, sign in to instagram.com there, then try again.',
   expired:'That Instagram login expired. Try again.',
   failed:'Instagram could not finish the login. Try again.',
 };

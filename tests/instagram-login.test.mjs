@@ -58,6 +58,8 @@ test('a login that can’t be used says why and saves nothing', () => withInstag
   const bad = await call('callback', {params:'code=fixture&state=wrong', cookie:'__Host-cutline-ig-state=expected'});
   assert.match(bad.headers.Location, /instagram=expired/);
   assert.equal(bad.headers['Set-Cookie'].length, 0, 'a newer login in another tab keeps its cookie');
+  const elsewhere = await call('callback', {params:'code=fixture&state=fixture'});
+  assert.match(elsewhere.headers.Location, /instagram=other-browser/);
   assert.equal(meta.calls.length, 0);
   meta.scopes = ['instagram_basic'];
   assert.equal((await login()).result, 'permission');
@@ -66,6 +68,16 @@ test('a login that can’t be used says why and saves nothing', () => withInstag
   const none = await login();
   assert.equal(none.result, 'no-account');
   assert.doesNotMatch(none.cookie, /session=./);
+}));
+
+test('Meta’s refusal is told apart from a creator who cancelled', () => withInstagram({}, async ({call}) => {
+  const end = async error => {
+    const cookie = (await call('start')).headers['Set-Cookie'][0].split(';')[0];
+    const state = unseal(cookie.slice(cookie.indexOf('=') + 1), configFromEnv(baseEnv).key).state;
+    return (await call('callback', {params:'error=' + error + '&state=' + state, cookie})).headers.Location;
+  };
+  assert.match(await end('access_denied'), /instagram=cancelled/);
+  assert.match(await end('server_error'), /instagram=refused/);
 }));
 
 test('accounts added to a vault are encrypted, private to their owner, and removable', () => withInstagram({}, async ({call, login, meta}) => {
