@@ -57,10 +57,10 @@ export async function withInstagram({env = {}, scopes = ALL, accounts = [{id:'91
   };
 
   /** Calls a route. `as` is a Cutline account; `cookie` is whatever the browser holds. */
-  async function call(route, {params = '', body, as, cookie = '', from = origin} = {}) {
+  async function call(route, {params = '', body, as, cookie = '', from = origin, agent = ''} = {}) {
     const res = {writeHead(status, headers) { this.status = status; this.headers = headers; }, end(text) { this.data = text ? JSON.parse(text) : null; }};
     await routes[route]({method:body ? 'POST' : 'GET', url:'/api/instagram/' + route + '?' + params, body,
-      headers:{cookie, ...(body ? {origin:from} : {}), ...(as ? {authorization:'Vault ' + bearer(as)} : {})}}, res);
+      headers:{cookie, 'user-agent':agent, ...(body ? {origin:from} : {}), ...(as ? {authorization:'Vault ' + bearer(as)} : {})}}, res);
     res.cookies = Object.fromEntries([res.headers?.['Set-Cookie'] ?? []].flat().map(item => item.split(';')[0].split(/=(.*)/s).slice(0,2)));
     return res;
   }

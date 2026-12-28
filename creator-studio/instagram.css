@@ -17,6 +17,7 @@
 #instagram-publish-form fieldset[hidden], #instagram-song-mix[hidden] { display:none; }
 #instagram-song-mix { display:flex; flex-wrap:wrap; align-items:end; gap:10px; }
 #instagram-publish-form .button { justify-self:start; }
+.instagram-song-heading { margin:.6rem 0 .2rem; font-size:.95rem; }
 .instagram-song audio { height:36px; width:min(100%,260px); }
 .instagram-song [aria-pressed="true"] { background:#b9f7c8; color:#181716; }
 #instagram-confirm-summary { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }

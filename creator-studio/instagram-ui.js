@@ -2,7 +2,7 @@
 // Instagram account, adds a song from Instagram's library, and follows the post to the end.
 import {getExplorerState} from './account-reels.js';
 import {listPosts, publishReel} from './instagram-client.js';
-import {chosenSong, chooseSong, renderSongs, searchSongs, songName, songsAvailable} from './instagram-songs.js';
+import {chosenSong, chooseSong, searchSongs, showSongs, songName, songsAvailable} from './instagram-songs.js';
 import {savePublishedReel} from './published-reels.js';
 import {vault} from './reel-vault.js';
 
@@ -198,9 +198,8 @@ $('instagram-song-find').addEventListener('click', async event => {
   button.disabled = true;
   note.textContent = 'Asking Instagram…';
   try {
-    const songs = await searchSongs(songQuery.value.trim(), {type:songType.value});
-    renderSongs($('instagram-song-results'), songs);
-    note.textContent = songs.length ? '' : 'Instagram has no match that other apps can use. Try another name.';
+    const query = songQuery.value.trim();
+    note.textContent = showSongs($('instagram-song-results'), query, await searchSongs(query, {type:songType.value}), songType.value);
   } catch (error) { note.textContent = error.message; }
   finally { button.disabled = false; }
 });

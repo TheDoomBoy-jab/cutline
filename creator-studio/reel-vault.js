@@ -268,7 +268,9 @@ export async function startVault() {
   }
   instagram = await signedInWithInstagram;
   $('instagram-sign-in').hidden = !instagram.configured;
-  if (instagram.configured) $('instagram-sign-in-note').textContent = 'Needs an Instagram Business or Creator account. It is free to switch in the Instagram app.';
+  if (instagram.configured) $('instagram-sign-in-note').textContent = 'Needs an Instagram Business or Creator account. It is free to switch in the Instagram app.'
+    // Meta's login can get stuck on phones. A connection made on a computer is kept in the Cutline account.
+    + (matchMedia('(pointer: coarse)').matches ? ' If Instagram doesn’t bring you back here, sign in with Google or GitHub instead and connect Instagram once on a computer. It then works on your phone too.' : '');
   callbackError = instagramResultText() || signedOut;
   if (!config.url && instagram.configured) return update(null);
   if (!config.url && !local) {

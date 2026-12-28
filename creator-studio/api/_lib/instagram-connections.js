@@ -1,5 +1,5 @@
 import {
-  authorizeUrl, allows, clearPendingCookie, clearSessionCookie, clearStateCookie, configFromEnv, equalState, exchangeCode,
+  authorizeUrl, allows, clearPendingCookie, clearSessionCookie, clearStateCookie, configFromEnv, equalState, exchangeCode, isPhone,
   makePendingCookie, makeSessionCookie, makeStateCookie, MAX_ACCOUNTS, pendingCookie, postFromSameOrigin, randomState,
   readJsonBody, redirect, respond, seal, sessionCookie, stateCookie, unseal,
 } from './instagram.js';
@@ -55,9 +55,9 @@ export function respondError(res, error, fallback) {
 }
 
 /** Starts a login. `owner` is the Cutline account to attach it to, or null to sign in with Instagram. */
-export function beginLogin(config, owner = null) {
+export function beginLogin(req, config, owner = null) {
   const state = randomState();
-  return {url:authorizeUrl(config, state), cookie:makeStateCookie(seal({state, owner, expiresAt:Date.now() + 600000}, config.key))};
+  return {url:authorizeUrl(config, state, isPhone(req)), cookie:makeStateCookie(seal({state, owner, expiresAt:Date.now() + 600000}, config.key))};
 }
 
 export async function completeLogin(req, res) {
@@ -66,10 +66,20 @@ export async function completeLogin(req, res) {
   if (!config) return respond(res, 503, {error:'Instagram login is awaiting Meta app setup.'});
   const url = new URL(req.url, config.origin);
   const pending = unseal(stateCookie(req), config.key);
-  const back = (result, cookies = [clearStateCookie()]) => redirect(res, config.origin + '/?instagram=' + result + '#live-insights', cookies);
+  const back = (result, cookies = [clearStateCookie()], reason = '') => {
+    if (!['signed-in','finish'].includes(result)) console.warn('Instagram login ended:', result, reason);
+    return redirect(res, config.origin + '/?instagram=' + result + '#live-insights', cookies);
+  };
+  // Phones can hand Instagram's page to another app, which returns to a browser that never
+  // started this login. It can't be finished there: anyone could have sent that link.
+  if (!stateCookie(req)) return back('other-browser', []);
   // A newer login in another tab may own the cookie, so a mismatch leaves it alone.
   if (!pending || pending.expiresAt <= Date.now() || !equalState(pending.state, url.searchParams.get('state'))) return back('expired', []);
-  if (url.searchParams.has('error')) return back('cancelled');
+  if (url.searchParams.has('error')) {
+    const denied = url.searchParams.get('error') === 'access_denied';
+    const reason = ['error','error_reason','error_code'].map(name => (url.searchParams.get(name) ?? '').replace(/[^\w-]/g, '').slice(0, 60)).join(' ');
+    return back(denied ? 'cancelled' : 'refused', undefined, reason);
+  }
   const code = url.searchParams.get('code');
   if (!code || code.length > 4096) return back('failed');
   try {
@@ -83,8 +93,8 @@ export async function completeLogin(req, res) {
     const session = seal({...grant, purpose:'session', owner:'instagram:' + grant.accounts[0].id}, config.key);
     const age = Math.min(COOKIE_AGE, Math.floor((grant.expiresAt - Date.now()) / 1000));
     return back('signed-in', [clearStateCookie(), makeSessionCookie(session, age)]);
-  } catch {
-    return back('failed');
+  } catch (error) {
+    return back('failed', undefined, error.message);
   }
 }
 
@@ -130,7 +140,7 @@ export async function handleConnections(req, res) {
     }
     const account = await openAccount(req, config);
     if (body?.action === 'connect') {
-      const login = beginLogin(config, account.kind === 'vault' ? account.owner : null);
+      const login = beginLogin(req, config, account.kind === 'vault' ? account.owner : null);
       return respond(res, 200, {authorize:login.url}, {'Set-Cookie':login.cookie});
     }
     if (account.kind !== 'vault') return respond(res, 400, {error:'Log out to disconnect this Instagram account.'});

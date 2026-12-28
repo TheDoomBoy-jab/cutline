@@ -11,7 +11,7 @@ import {generateHookVariants, applyOpeningVariant} from './hook-variants.js';
 import {patterns} from './catalog.js';
 import {recommendSongs, buildMusicBrief, extractTrendingSounds} from './music-advisor.js';
 import {waitForMusicSearch, waitForMusicPreparation} from './music-search.js';
-import {chosenSong, renderSongs, searchSongs, songName, songsAvailable} from './instagram-songs.js';
+import {chosenSong, searchSongs, showSongs, songName, songsAvailable} from './instagram-songs.js';
 import {searchRoyaltyFree, downloadLibraryTrack} from './music-library.js';
 import {readAccountKeys} from './account-cache.js';
 import {vault} from './reel-vault.js';
@@ -2179,9 +2179,7 @@ export function setupEditor(state, video) {
     try {
       const songs = await searchSongs(query, {signal:controller.signal});
       if (mySeq !== searchSeq) return;
-      renderSongs($('.lucida-results'), songs);
-      status.textContent = songs.length ? 'Listen, then choose the one Instagram should add when you post.'
-        : 'Instagram has no match that other apps can use. Try another name.';
+      status.textContent = showSongs($('.lucida-results'), query, songs);
     } catch (error) {
       if (mySeq === searchSeq && !controller.signal.aborted) status.textContent = error.message;
     } finally {
