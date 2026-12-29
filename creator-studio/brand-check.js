@@ -196,14 +196,14 @@ function promptForWindow({url, origin, brand, signal}) {
   return new Promise((resolve, reject) => {
     const stopped = () => Error('You closed the brand’s window before it opened.');
     if (signal?.aborted) return reject(stopped());
-    const dialog = document.createElement('dialog'), heading = document.createElement('h2'), text = document.createElement('p');
+    const dialog = Object.assign(document.createElement('dialog'), {className: 'partner-card'}), heading = document.createElement('h2'), text = document.createElement('p');
     const open = document.createElement('button'), cancel = document.createElement('button');
     heading.textContent = `${brand || 'Brand Desk'} is ready to review`;
     heading.id = `brand-window-${crypto.randomUUID()}`;
     dialog.setAttribute('aria-labelledby', heading.id);
     text.textContent = `The review opens on ${new URL(origin).host}. Whoever answers for the brand does it there, within three minutes.`;
     open.textContent = 'Open Brand Desk'; cancel.textContent = 'Cancel';
-    open.type = cancel.type = 'button';
+    open.type = cancel.type = 'button'; open.className = 'primary';
     const close = () => { dialog.close(); dialog.remove(); signal?.removeEventListener('abort', stop); };
     const stop = () => { close(); reject(stopped()); };
     open.onclick = () => {
@@ -228,7 +228,7 @@ export function mountBrandCheck(host, {edit, playhead, applyCuts, networkUrl}) {
   const el = (tag, className = '', text) => Object.assign(document.createElement(tag), {className, ...(text === undefined ? {} : {textContent: text})});
   const button = (className, text) => Object.assign(el('button', className, text), {type: 'button'});
   const deskUrl = new URL('/', networkUrl).href;
-  let productAt = null, source = null, answer = null;
+  let productAt = null, marked = false, source = null, answer = null;
   const intro = el('p');
   const desk = Object.assign(el('a', '', 'Brand Desk'), {href: deskUrl, target: '_blank', rel: 'noopener noreferrer'});
   intro.append('Making this for a brand? ', desk, ' is a separate site where the brand keeps its own Reel numbers and rules. It gets your timings and captions, never your video. You get its notes, never its numbers. If the brand is with you, open the review here. If not, send them a link. No brand yet? The review opens with a sample desk.');
@@ -253,13 +253,15 @@ export function mountBrandCheck(host, {edit, playhead, applyCuts, networkUrl}) {
   };
   const draw = () => {
     const now = edit();
-    if ((now?.source || null) !== source) { source = now?.source || null; productAt = null; answer = null; say(''); }
+    if ((now?.source || null) !== source) { source = now?.source || null; productAt = null; marked = false; answer = null; say(''); }
+    // The bundled sample knows when its product shows. A moment you mark yourself wins.
+    if (now?.product && !marked) productAt = now.product.at;
     ask.disabled = link.disabled = mark.disabled = !now;
     if (!now) productText.textContent = 'Load and review a video first.';
     else if (productAt === null) productText.textContent = 'Pause on the first moment the product shows, then press this.';
     else {
       const sheet = currentCutSheet();
-      productText.textContent = sheet && sheet.product_at === null ? 'You have cut the moment you marked. Mark it again.' : `Product appears at ${secs(sheet?.product_at ?? 0)} in your edit.`;
+      productText.textContent = sheet && sheet.product_at === null ? 'You have cut the moment you marked. Mark it again.' : `${!marked && now.product ? `This sample’s product, the ${now.product.name},` : 'Product'} appears at ${secs(sheet?.product_at ?? 0)} in your edit.`;
     }
     drawAnswer();
   };
@@ -297,7 +299,7 @@ export function mountBrandCheck(host, {edit, playhead, applyCuts, networkUrl}) {
   };
   showReply = (reply, sheet) => { answer = {reply, sheet}; draw(); host.closest('details')?.setAttribute('open', ''); };
 
-  mark.onclick = () => { productAt = playhead(); draw(); };
+  mark.onclick = () => { productAt = playhead(); marked = true; draw(); };
   ask.onclick = async () => {
     let sheet;
     try { sheet = editSource(); } catch (error) { return say(error.message); }
