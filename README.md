@@ -250,7 +250,7 @@ flowchart LR
 | `creator-studio/runtime/` | The agentic-web browser runtime, **kept byte-identical to upstream `agentic-web` `1dea725`** (SHA-256 pinned in `scripts/runtime-upstream.json`). |
 | `creator-studio/api/` | Vercel functions: rate-limited AI proxy, Instagram & vault routes, and `/api/drive-file` Edge streaming relay (locked to Drive videos and Jamendo audio, zero storage). |
 | `supabase/`, `batch-service/`, `music-worker/` | Optional extras: sign-in and private Reel vault, Kafka batch service, legacy Lucida music worker (no longer needed for full songs after Openverse/Jamendo). |
-| `tests/` | **382** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
+| `tests/` | **386** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
 
 ## 🔒 What stays on your device
 
@@ -310,7 +310,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 | Background music | **Live.** Openverse / Jamendo royalty-free full-length tracks (`CC BY`, `CC BY-SA`, `CC0`) with credit, instant 30s previews, Studio beds, own upload; restored tracks stay paused until enabled |
 | AI Cover Review (`04 / 05`) | **Live.** On-device crop/contrast checks + Gemini vision readiness score & clickable title ideas |
 | My Explorer & Drip Studio tour | **Live.** Account/Reel folder explorer, dark mode, 13-stop animated tour with **Show me** jumps |
-| Verification & tests | **382/382 passing** (`npm test`), `npm run verify` (`I1–I6`, 209 first-party files clean), CodeQL on every push |
+| Verification & tests | **386/386 passing** (`npm test`), `npm run verify` (`I1–I6`, 210 first-party files clean), CodeQL on every push |
 | Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled (`npm run bench`) |
 | Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)); shared Supabase counter optional |
 | Creator trial | 5 people, informal and self-reported; protocol written ([docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial)) |
@@ -322,7 +322,7 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 ## ✅ Built to the rules
 
 - `creator-studio/runtime/`, `pattern-atlas/runtime/` and `brand-desk/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
-- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 209 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
+- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 210 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
 - All three networks pass the official check:
 
 ```sh
@@ -339,7 +339,7 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs brand-desk
 git clone https://github.com/cognizant-ai-labs/agentic-web.git
 git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
-npm test                 # 382 unit, invariant, FFmpeg & contract replay tests
+npm test                 # 386 unit, invariant, FFmpeg & contract replay tests
 npm run verify           # invariants I1–I6: upstream runtime pin, consent, CSP & receipts
 npm run bench            # cut planner + Pattern Atlas reorder on judge sample + 4 synthetic timelines
 npm run dev              # Cutline at http://127.0.0.1:8088/

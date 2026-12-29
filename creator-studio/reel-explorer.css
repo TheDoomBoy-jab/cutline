@@ -182,3 +182,6 @@ html[data-theme="dark"] .ex-paper { fill: #f6f1e3; }
 #studio .explorer-main > .ex-note, #studio .explorer-main > .ex-steps { margin-bottom: 1rem; }
 .ex-steps { max-width: 640px; }
 #studio .explorer-main > .ex-lead + .button { margin-top: 1rem; }
+
+/* Sample account: its history was not recorded in this browser, and there is no period to pick. */
+#live-insights-result[data-sample] :is(.reel-history > .small, .reel-benchmark, .story-reel-tag), html[data-guest] .explorer-range { display: none; }

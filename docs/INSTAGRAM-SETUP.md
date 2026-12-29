@@ -27,7 +27,7 @@ One Meta login covers signing in with Instagram, account folders, Reel numbers, 
 
 `CUTLINE_INSTAGRAM_LOGIN_CONFIG_ID` can stay empty to use the older Instagram Login with the *Instagram* app ID and secret. That version has no songs.
 
-**Who can connect.** While the app is in development, only people with a role on it can. Everyone else needs Meta's App Review and business verification first.
+**Who can connect.** While the app is in development, only people with a role on it can. Everyone else needs Meta's App Review and business verification first. The site says connecting is invite-only before anyone leaves for Instagram, and guests get a sample account with made-up numbers. Once the app is approved, remove `INVITE_ONLY` in `creator-studio/instagram-client.js` and the label in `index.html`.
 
 ## How the login is kept
 

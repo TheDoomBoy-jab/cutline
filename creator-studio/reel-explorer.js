@@ -9,6 +9,9 @@
 // by live-insights.js / reel-dashboard.js into their usual elements; this module
 // only moves those elements into the open "file" and back.
 import {getExplorerState, openReel, setTracked, disconnectAccountById} from './account-reels.js';
+import {INVITE_ONLY} from './instagram-client.js';
+import {showSampleReel} from './live-insights.js';
+import {SAMPLE_ACCOUNT, SAMPLE_NOTE, SAMPLE_REELS} from './sample-insights.js';
 
 const $ = id => document.getElementById(id);
 const main = $('explorer-main');
@@ -24,6 +27,8 @@ const result = $('live-insights-result');
 const ROOT = 'My Explorer';
 const SETTINGS = '__connections';
 const ADD = '__add';
+
+const vaultOpen = () => !vaultContent.hidden;
 
 // Elements that live in the stash and are shown inside an open file.
 const movable = ['reel-vault', 'explorer-publish', 'live-insights-status', 'live-insights-result', 'account-reels-direct']
@@ -41,12 +46,16 @@ const SETTINGS_FILES = [
   {id:'account', name:'Your sign-in', ext:'key', hint:'Log out, or add two-factor sign-in'},
 ];
 
-let state = getExplorerState();
+// Guests, and creators with nothing connected yet, get a sample account to look around in.
+const guest = () => Boolean(document.documentElement.dataset.guest);
+const withSample = real => real.accounts.length || !(guest() || vaultOpen() && real.checked) ? real
+  : {...real, accounts:[SAMPLE_ACCOUNT], reels:SAMPLE_REELS, tracked:[]};
+
 let path = [];           // [] | [account] | [account, reel] | [account, reel, file] | [SETTINGS] | [SETTINGS, file] | [ADD]
 let openedReel = '';
 const expanded = new Set();
 
-const vaultOpen = () => !vaultContent.hidden;
+let state = withSample(getExplorerState());
 const accountById = id => state.accounts.find(account => account.id === id);
 const reelById = id => state.reels.find(reel => reel.mediaId === id);
 const reelsOf = id => state.reels.filter(reel => (reel.accountId || '') === id)
@@ -176,7 +185,7 @@ function treeRow(label, to, depth, {toggle, open, kind = 'folder'} = {}) {
 
 function drawTree() {
   tree.replaceChildren(treeRow(ROOT, [], 0));
-  if (vaultOpen()) {
+  if (state.accounts.length) {
     for (const account of state.accounts) {
       const open = expanded.has(account.id);
       tree.append(treeRow(account.name, [account.id], 1, {open, toggle: () => {
@@ -185,9 +194,9 @@ function drawTree() {
       }}));
       if (open) for (const reel of reelsOf(account.id)) tree.append(treeRow(reelName(reel), [account.id, reel.mediaId], 2));
     }
-    tree.append(treeRow('Add an account', [ADD], 1));
+    if (vaultOpen()) tree.append(treeRow('Add an account', [ADD], 1));
   }
-  if (!document.documentElement.dataset.guest) tree.append(treeRow('Connections', [SETTINGS], 1));
+  if (!guest()) tree.append(treeRow('Connections', [SETTINGS], 1));
 }
 
 // ---------- views ----------
@@ -200,11 +209,20 @@ function grid(items, empty) {
   return box;
 }
 
+function sampleTile() {
+  return tile({name:SAMPLE_ACCOUNT.name, sub:SAMPLE_REELS.length + ' Reels · made-up numbers', onOpen:() => go([SAMPLE_ACCOUNT.id]),
+    label:'Open the sample account, made-up numbers'});
+}
+
 function rootView() {
   if (!vaultOpen()) {
+    if (guest()) {
+      main.append(el('p', 'ex-note', 'Look around with a sample account. Its Reels and numbers are made up.'));
+      grid([sampleTile()]);
+    }
     main.append(...connectSteps());
     // Guests only need the button; a half-finished sign-in still needs the vault card.
-    if (document.documentElement.dataset.guest) {
+    if (guest()) {
       const signIn = el('button', 'button primary', 'Sign in to start');
       signIn.type = 'button';
       signIn.addEventListener('click', () => $('header-logout').click());
@@ -215,15 +233,16 @@ function rootView() {
     return grid([tile({kind: 'gear', name: 'Connections', sub: 'Sign-in and accounts', onOpen: () => go([SETTINGS])})]);
   }
   const items = state.accounts.map(account => {
+    if (account.sample) return sampleTile();
     const n = reelsOf(account.id).length;
     return tile({name: account.name, sub: n + (n === 1 ? ' Reel' : ' Reels') + (account.linked && !account.connected ? ' · reconnect' : ''),
       onOpen: () => go([account.id]), label: 'Open ' + account.name + ' folder'});
   });
   items.push(tile({kind: 'add', name: 'Add an account', sub: 'Connect Instagram', onOpen: () => go([ADD])}));
   items.push(tile({kind: 'gear', name: 'Connections', sub: 'Instagram login, publishing', onOpen: () => go([SETTINGS])}));
-  if (!state.accounts.length) {
-    main.append(el('p', 'ex-lead', state.busy ? 'Looking for your accounts…'
-      : 'No accounts yet. Open "Add an account" to connect Instagram.'));
+  if (!state.accounts.some(account => !account.sample)) {
+    main.append(el('p', 'ex-lead', !state.checked ? 'Your accounts appear here once they load.'
+      : 'No accounts yet. ' + INVITE_ONLY + ' You can still look around the sample account.'));
   }
   grid(items);
 }
@@ -232,6 +251,13 @@ function accountView(id) {
   const account = accountById(id);
   if (!account) return go([]);
   const head = el('div', 'ex-folder-head');
+  if (account.sample) {
+    head.append(el('p', 'ex-note', 'Sample account. These Reels and numbers are made up, not from Instagram.'));
+    main.append(head);
+    grid(reelsOf(id).map(reel => tile({kind:'reel', name:reelName(reel), sub:reel.publishedDate + ' · ' + views(reel.metrics.media_views),
+      onOpen:() => go([id, reel.mediaId]), label:'Open ' + reelName(reel)})));
+    return;
+  }
   head.append(el('p', 'ex-lead', account.connected ? 'Every Reel on this account, newest first.'
     : account.linked ? 'Instagram needs you to connect this account again before its numbers can update.'
     : 'These Reels were saved earlier. Connect this account to update their numbers.'));
@@ -273,10 +299,18 @@ function accountView(id) {
   }
 }
 
+// The public search needs a sign-in, so a sample Reel has no such file.
+const filesOf = reel => reel.sample ? REEL_FILES.filter(file => file.id !== 'similar') : REEL_FILES;
+
+function open(reel) {
+  if (reel.sample) { openedReel = ''; return showSampleReel(reel); }
+  if (openedReel !== reel.mediaId) { openedReel = reel.mediaId; openReel(reel.mediaId); }
+}
+
 function reelView(accountId, mediaId) {
   const reel = reelById(mediaId);
   if (!reel) return go([accountId]);
-  if (openedReel !== mediaId) { openedReel = mediaId; openReel(mediaId); }
+  open(reel);
   const head = el('div', 'ex-reel-head');
   const thumb = safeImage(reel.thumbnailUrl);
   if (thumb) {
@@ -295,18 +329,19 @@ function reelView(accountId, mediaId) {
   check.addEventListener('change', () => setTracked(mediaId, check.checked));
   track.append(check, document.createTextNode(' Keep tracking this Reel'));
   actions.append(track);
-  info.append(actions);
+  info.append(reel.sample ? el('p', 'ex-sub', SAMPLE_NOTE) : actions);
   head.append(info);
   main.append(head);
-  const files = REEL_FILES.map(file => tile({kind: 'file', ext: file.ext, name: file.name, sub: file.hint, onOpen: () => go([accountId, mediaId, file.id])}));
+  const files = filesOf(reel).map(file => tile({kind: 'file', ext: file.ext, name: file.name, sub: file.hint, onOpen: () => go([accountId, mediaId, file.id])}));
   const link = safeLink(reel.permalink);
   if (link) files.push(tile({kind: 'file', ext: 'link', name: 'Watch on Instagram', sub: 'Opens in a new tab', href: link}));
   grid(files);
 }
 
 function reelFileView(accountId, mediaId, fileId) {
-  if (!reelById(mediaId)) return go([accountId]);
-  if (openedReel !== mediaId) { openedReel = mediaId; openReel(mediaId); }
+  const reel = reelById(mediaId);
+  if (!reel) return go([accountId]);
+  open(reel);
   result.dataset.file = fileId;
   const breakdown = result.querySelector('.reel-breakdown');
   if (breakdown && fileId === 'numbers') breakdown.open = true;
@@ -331,6 +366,7 @@ function settingsFileView(fileId) {
 // Instagram's own login. Said plainly when this copy of Cutline has no Meta app behind it yet.
 function connectSteps() {
   const nodes = [];
+  if (state.configured || !vaultOpen()) nodes.push(el('p', 'ex-note', INVITE_ONLY));
   if (vaultOpen() && !state.configured) {
     nodes.push(el('p', 'ex-note', 'Instagram login is not switched on for this site yet. Reels you saved earlier still open.'));
   } else {
@@ -359,7 +395,7 @@ function draw() {
   if (!path.length) rootView();
   else if (first === SETTINGS) second ? settingsFileView(second) : settingsView();
   else if (first === ADD) addView();
-  else if (!vaultOpen()) { path = []; return draw(); }
+  else if (!accountById(first)) { path = []; return draw(); }
   else if (third) reelFileView(first, second, third);
   else if (second) reelView(first, second);
   else accountView(first);
@@ -393,7 +429,7 @@ main.addEventListener('keydown', event => {
 });
 document.addEventListener('cutline-explorer-state', ({detail}) => {
   const switchedOn = detail.configured !== state.configured;
-  state = detail;
+  state = withSample(detail);
   if (path[0] && path[0] !== SETTINGS && path[0] !== ADD && !accountById(path[0])) path = [];
   // Keep an open file (and anything typed into it) as it is; refresh only the chrome.
   const showsSetup = path[0] === ADD || path[1] === 'instagram';
@@ -404,7 +440,9 @@ document.addEventListener('cutline-explorer-state', ({detail}) => {
 new MutationObserver(() => {
   if (!result.hidden) main.querySelector('.ex-file > .ex-empty')?.remove();
 }).observe(result, {attributes: true, attributeFilter: ['hidden']});
-new MutationObserver(() => draw()).observe(vaultContent, {attributes: true, attributeFilter: ['hidden']});
+const redraw = () => { state = withSample(getExplorerState()); draw(); };
+new MutationObserver(redraw).observe(vaultContent, {attributes: true, attributeFilter: ['hidden']});
+new MutationObserver(redraw).observe(document.documentElement, {attributes: true, attributeFilter: ['data-guest']});
 // The Instagram sign-in callback comes back to #account-reels.
 if (location.hash === '#account-reels') {
   history.replaceState(null, '', location.pathname + location.search + '#live-insights');

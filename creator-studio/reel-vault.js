@@ -7,7 +7,7 @@ import {
   readRecentSignins,
   rememberSignin,
 } from './account-cache.js';
-import {instagramSignIn, instagramSignOut, instagramResultText} from './instagram-client.js';
+import {INVITE_ONLY, instagramSignIn, instagramSignOut, instagramResultText} from './instagram-client.js';
 import {clearAndLeave, forgetWindsor, leaveWhenSignedOutElsewhere, takeSignedOutMessage} from './local-data.js';
 export let vault;
 let client;
@@ -53,7 +53,13 @@ function leaveGuestStudio() {
 }
 function wireGuestButtons() {
   for (const button of document.querySelectorAll('[data-guest-studio]')) {
-    button.addEventListener('click', event => { event.preventDefault(); enterGuestStudio(); });
+    button.addEventListener('click', async event => {
+      event.preventDefault();
+      const {guestSection} = button.dataset;
+      if (guestSection) document.documentElement.dataset.holdTour = 'true';
+      enterGuestStudio();
+      if (guestSection) (await import('./section-nav.js')).goToSection(guestSection);
+    });
   }
 }
 
@@ -268,7 +274,8 @@ export async function startVault() {
   }
   instagram = await signedInWithInstagram;
   $('instagram-sign-in').hidden = !instagram.configured;
-  if (instagram.configured) $('instagram-sign-in-note').textContent = 'Needs an Instagram Business or Creator account. It is free to switch in the Instagram app.'
+  $('sample-insights').hidden = !instagram.configured;
+  if (instagram.configured) $('instagram-sign-in-note').textContent = INVITE_ONLY + ' It needs to be an Instagram Business or Creator account. It is free to switch in the Instagram app.'
     // Meta's login can get stuck on phones. A connection made on a computer is kept in the Cutline account.
     + (matchMedia('(pointer: coarse)').matches ? ' If Instagram doesn’t bring you back here, sign in with Google or GitHub instead and connect Instagram once on a computer. It then works on your phone too.' : '');
   callbackError = instagramResultText() || signedOut;
