@@ -112,13 +112,28 @@ let editSource = () => null, connection = null, showReply = () => {};
 /** The current cut sheet, or null when no analysed video is open. */
 export function currentCutSheet() { try { return editSource(); } catch { return null; } }
 export function connectBrandDesk(engine, networkUrl) {
-  connection = {engine, networkUrl, turn: null};
+  connection = {engine, networkUrl, turn: null, arrived: null};
   // Remember which message asked, so its 90 seconds can stop while a person reviews.
   const ask = engine.requestConsent.bind(engine), host = new URL(networkUrl).host;
   engine.requestConsent = (info, composition) => {
     if (info.peerOrigin === host) connection.turn = composition;
     return ask(info, composition);
   };
+  // Show the answer as soon as the brand's window sends it. The runtime makes one more
+  // AI request before it returns, and the answer must survive that request failing.
+  const base = new URL('./', networkUrl).href.replace(/\/$/, ''), actions = engine.actions;
+  if (!actions) return;
+  const register = actions.register.bind(actions);
+  actions.register = (scope, definition, execute = definition.execute) => register(scope, definition, scope.base !== base || definition.name !== 'review_cut' ? execute : async (args, context) => {
+    connection.arrived = null;
+    const returned = await execute(args, context);
+    try {
+      const sheet = context.slyData.cut_sheet, reply = readReply(returned.sly_data.brand_reply, sheet);
+      connection.arrived = reply;
+      showReply(reply, sheet);
+    } catch {} // No usable answer. The caller reports why.
+    return returned;
+  });
 }
 
 /** For the brand_liaison agent: attaches the sheet privately and gives the text to send. */
@@ -148,6 +163,7 @@ export async function askBrandDesk(sheet, {seconds = 90} = {}) {
   const text = requestText(sheet);
   const composition = {remoteCalls: 0, peerCalls: new Map(), maxRemoteCalls: 1, maxCallsPerPeer: 1, agentCalls: 0, maxAgentCalls: 4, deadline: Date.now() + seconds * 1000};
   composition.clock = new DeadlineClock(composition);
+  connection.arrived = null;
   try {
     const decision = await engine.requestConsent({kind: 'network', peerLabel: 'Brand Desk', peerOrigin: new URL(networkUrl).host, requestText: text}, composition);
     if (decision !== 'allow' && decision !== 'always') return null;
@@ -156,6 +172,9 @@ export async function askBrandDesk(sheet, {seconds = 90} = {}) {
     const {result, slyData} = await session.invoke({user_message: {text}, sly_data: {cut_sheet: sheet}}, {composition});
     if (!slyData?.brand_reply) throw Error(`The brand did not answer. ${String(result?.text || '').slice(0, 200)}`.trim());
     return readReply(slyData.brand_reply, sheet);
+  } catch (error) {
+    if (connection.arrived?.cut_id === cutId(sheet)) return connection.arrived;
+    throw error;
   } finally { composition.clock.end(); }
 }
 

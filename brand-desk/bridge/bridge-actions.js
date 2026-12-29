@@ -7,14 +7,15 @@ import {el, mountReview} from '../review.js';
 
 export const CALLERS = ['https://creator-studio-pi-three.vercel.app'];
 
-function review(args, {callerOrigin, slyData}) {
+async function review(args, {callerOrigin, slyData}) {
   let sheet;
   try { sheet = readCutSheet(slyData?.cut_sheet); } catch (error) { return {ok: false, reason: error.message}; }
   if (args.cut_id !== cutId(sheet)) return {ok: false, reason: 'The cut sheet does not match the cut id in the request.'};
   const style = el('link');
   style.rel = 'stylesheet';
   style.href = new URL('../desk.css', import.meta.url).href;
-  document.head.append(style);
+  // Wait for the styles, so the review never shows as plain text first.
+  await new Promise(ready => { style.onload = style.onerror = ready; setTimeout(ready, 3000); document.head.append(style); });
   document.title = 'Review a cut | Brand Desk';
   document.body.className = 'desk-window';
   const top = el('header', 'top'), main = el('main');

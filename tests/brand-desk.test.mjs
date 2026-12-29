@@ -141,6 +141,28 @@ test('nothing is contacted before approval, and the sheet is never in the agent�
   assert.equal(brandReplyForAgent({slyData: {brand_reply: reply}}).ok, false, 'no video open');
 });
 
+test('an answer already sent is shown even if the AI request after it fails', async () => {
+  const reply = {version: 1, cut_id: cutId(sheet), decision: 'approved', notes: []}, actions = new ActionRegistry();
+  const scope = {base: 'https://desk.example', network: 'brand_desk'};
+  let sent = {ok: true, sly_data: {brand_reply: reply}};
+  const engine = {
+    actions, top: {manifest: {}}, onConsent() {}, requestConsent: async () => 'allow',
+    resolveRemote: async () => ({invoke: async () => {
+      const [entry] = actions.entries.values();
+      await entry.execute({cut_id: cutId(sheet)}, {slyData: {cut_sheet: sheet}});
+      throw Error('You’re sending AI requests very quickly.');
+    }}),
+  };
+  connectBrandDesk(engine, 'https://desk.example/brand_desk');
+  const [shared] = collect(registerBridge);
+  actions.register(scope, shared, async () => sent);
+  assert.deepEqual(await askBrandDesk(sheet), reply);
+  sent = {ok: false, reason: 'closed'};
+  await assert.rejects(askBrandDesk(sheet), /very quickly/, 'an old answer is never reused');
+  sent = {ok: true, sly_data: {brand_reply: {...reply, cut_id: '0'.repeat(16)}}};
+  await assert.rejects(askBrandDesk(sheet), /very quickly/, 'an answer about another cut is not shown');
+});
+
 test('Brand Desk shares one reviewed answer with Cutline only, and its numbers with nobody', async () => {
   const [shared, ...others] = collect(registerBridge);
   assert.equal(others.length, 0);
@@ -150,8 +172,8 @@ test('Brand Desk shares one reviewed answer with Cutline only, and its numbers w
   assert.deepEqual(shared.slyData, {reads: ['cut_sheet'], writes: ['brand_reply']});
   assert.ok(new ActionRegistry().register({base: 'https://desk.example', network: 'brand_desk'}, shared));
   assert.throws(() => validateData(shared.inputSchema, {cut_id: cutId(sheet), lines: []}));
-  assert.equal(shared.execute({cut_id: 'x'.repeat(16)}, {slyData: {cut_sheet: sheet}}).ok, false, 'the sheet must match the approved id');
-  assert.equal(shared.execute({cut_id: cutId(sheet)}, {slyData: {}}).ok, false);
+  assert.equal((await shared.execute({cut_id: 'x'.repeat(16)}, {slyData: {cut_sheet: sheet}})).ok, false, 'the sheet must match the approved id');
+  assert.equal((await shared.execute({cut_id: cutId(sheet)}, {slyData: {}})).ok, false);
   const [summary] = collect(registerPage);
   assert.equal(summary.name, 'get_desk_summary');
   assert.equal(summary.availability, undefined, 'stays on Brand Desk’s own page');
