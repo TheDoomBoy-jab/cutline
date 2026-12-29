@@ -1,0 +1,76 @@
+{
+  "brand": "Brand Desk",
+  "networks": [
+    {
+      "name": "brand_desk",
+      "front_man": "desk_reviewer",
+      "hocon": "./brand_desk.network.json",
+      "description": "Reviews a creator's cut against a brand's private rules. A person at the brand approves every answer.",
+      "tags": [
+        "brand-approvals",
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "What do we ask creators for?",
+        "Why do we want the product by 3 seconds?",
+        "Will these rules get us more views?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "byok_router": "https://api.otari.ai/api/v1",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Answers Cutline only. Calls no other site."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "brand_desk",
+    "front_man": "desk_reviewer",
+    "available": false,
+    "reason": "Static site; no public MCP facade."
+  },
+  "theme": {
+    "primary": "#4b2a63"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "brand_desk",
+        "front_man": "desk_reviewer",
+        "aliases": [
+          "brand_desk",
+          "desk_reviewer"
+        ],
+        "url": "brand_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "review_cut",
+      "get_desk_summary"
+    ]
+  }
+}

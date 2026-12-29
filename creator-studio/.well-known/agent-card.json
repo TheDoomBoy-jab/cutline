@@ -63,6 +63,13 @@
       "description": "Adapts the creator's caption lines for another language or tone with Lingo Bridge, a separate site, after the visitor approves the exact lines.",
       "tags": ["captions", "translation", "localization"],
       "examples": ["Ask Lingo Bridge to adapt my captions into Spanish."]
+    },
+    {
+      "id": "brand_liaison",
+      "name": "Check a cut with the brand",
+      "description": "Sends the timings and captions of the creator's edit to Brand Desk, a separate site, after the creator approves them. A person at the brand sends back notes or an approval.",
+      "tags": ["short-video", "brand-approval"],
+      "examples": ["Check my edit with the brand."]
     }
   ]
 }

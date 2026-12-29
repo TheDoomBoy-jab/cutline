@@ -20,13 +20,17 @@ History CSV columns: `date,niche,duration_seconds,reach,followers_at_post,openin
 
 Run `npm run dev` from this repository and open `http://127.0.0.1:8088/`. In another terminal run `npm run dev:atlas` and open `http://127.0.0.1:8089/`. Both pages now publish an agent manifest, generated network JSON, discovery files, bridge page, and the bundled browser runtime. Their assistants offer visitor-supplied model settings; local analysis and the pattern catalog still work without a key. The assistant sends the user's chat and any site action results it reads to the chosen model provider. The video file itself is not sent by these actions.
 
-The director delegates to four specialists. Format Architect can ask Pattern Atlas after a consent dialog showing the entire request. Only configured public categories and a duration are accepted; requests containing other fields are blocked. Session receipts record decisions without storing rejected payloads. Edit `creator-studio/config.json`, run `npm run configure`, then build both networks below. Use `CUTLINE_PEER_URL` to supply the deployed HTTPS network URL. Model/provider settings also have environment overrides. See `docs/V1-STATUS.md` for remaining verification and implementation boundaries.
+The director delegates to six specialists. Format Architect can ask Pattern Atlas after a consent dialog showing the entire request. Only configured public categories and a duration are accepted; requests containing other fields are blocked. Session receipts record decisions without storing rejected payloads. Edit `creator-studio/config.json`, run `npm run configure`, then build both networks below. Use `CUTLINE_PEER_URL` to supply the deployed HTTPS network URL. Model/provider settings also have environment overrides. See `docs/V1-STATUS.md` for remaining verification and implementation boundaries.
 
 Build checks from the repository root:
 
 `node ../agentic-web/skills/agentify-website/scripts/build_network.mjs creator-studio/cutline_studio.hocon --manifest creator-studio/agent-manifest.json --check`
 
 `node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-atlas/pattern_atlas.hocon --manifest pattern-atlas/agent-manifest.json --check`
+
+`node ../agentic-web/skills/agentify-website/scripts/build_network.mjs brand-desk/brand_desk.hocon --manifest brand-desk/agent-manifest.json --check`
+
+`brand-desk/` is a third site with its own Vercel project. Deploy it before Cutline, at the address in `brandDeskNetworkUrl` (`creator-studio/config.json`), so Cutline never allows an address you don't own. If the address differs, change it there and run `npm run configure`. If Cutline's own address changes, update `CALLERS` in `brand-desk/bridge/bridge-actions.js`.
 
 ## Guardrails
 

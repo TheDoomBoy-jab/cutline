@@ -5,4 +5,5 @@ reviews:
     - "!graphify-out/**"
     - "!creator-studio/runtime/**"
     - "!pattern-atlas/runtime/**"
+    - "!brand-desk/runtime/**"
     - "!**/*.network.json"
