@@ -135,7 +135,8 @@ document.addEventListener('cutline-tour-close', () => { if (card && !done()) { c
 function whenStudioShows() {
   if (card || done()) return;
   // Let the studio lay out first so the stops can find their parts.
-  setTimeout(() => { if (!card) start(); }, 600);
+  // Someone who asked for Insights gets the tour on their next visit instead of on top of it.
+  setTimeout(() => { if (!card && !document.documentElement.dataset.holdTour) start(); }, 600);
 }
 const workspace = document.getElementById('studio-workspace');
 if (workspace) new MutationObserver(() => { if (!workspace.hidden) whenStudioShows(); }).observe(workspace, {attributes: true, attributeFilter: ['hidden']});
