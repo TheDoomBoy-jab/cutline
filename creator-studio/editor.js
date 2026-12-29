@@ -251,7 +251,8 @@ export function setupEditor(state, video) {
   let cuts = [], previewing = false, previewFrame = null, previewRequest = 0, ffmpeg = null, exporting = false, generation = 0, hoverAt = null;
   const message = text => $('.editor-status').textContent = text;
   const real = () => Boolean(state.file && state.frames && !state.sample && !state.analyzing);
-  let cues = [], draftFile = null, cameraAngles = [];
+  const untouchedSample = cue => Boolean(cue.sampleText) && cue.sampleText === cue.text && !cue.reviewed;
+  let cues = [], draftFile = null, cameraAngles = [], sampleProduct = null;
   const history = createEditHistory(40);
   let editRevision = 0;
   let previousSpeed = '1';
@@ -1043,7 +1044,7 @@ export function setupEditor(state, video) {
   }
   async function runTranscribeAndVerify(skipConfirm = false){
     if(transcribing||!real())return null;
-    if(!skipConfirm && cues.length&&!confirm('Replace these captions with generated captions?'))return null;
+    if(!skipConfirm && cues.length&&!cues.every(untouchedSample)&&!confirm('Replace these captions with generated captions?'))return null;
     const source=state.file, initialRevision=editRevision;
     const controller=new AbortController();
     const changed=()=>source!==state.file || initialRevision!==editRevision;
@@ -1182,6 +1183,7 @@ export function setupEditor(state, video) {
     const open = cues.filter(c => !c.reviewed);
     const toListen = open.flatMap(c => c.words || []).filter(w => FLAGGED_CHECKS.has(w.check) || !w.check).length;
     $('.caption-review-summary').textContent = !cues.length ? 'No captions yet.'
+      : cues.every(untouchedSample) ? 'These are the sample Reel’s own voice lines, filled in for you. Press Make captions to have Cutline write them from the audio instead.'
       : open.length ? `${open.length} lines not yet marked reviewed${toListen ? `, with ${toListen} highlighted ${toListen === 1 ? 'word' : 'words'} to listen to` : ''}. Automatic captions can still be wrong where both models agree.`
       : 'All lines marked reviewed by you.';
     const notes = $('.caption-check-notes');
@@ -2920,7 +2922,7 @@ export function setupEditor(state, video) {
     const panel = $('.brand-check');
     brandCheck = mountBrandCheck($('.brand-check-body'), {
       networkUrl,
-      edit: () => real() ? {source: state.file, duration: state.duration, cuts, cues, speed: playbackSpeed()} : null,
+      edit: () => real() ? {source: state.file, duration: state.duration, cuts, cues, speed: playbackSpeed(), product: sampleProduct?.file === state.file ? sampleProduct : null} : null,
       playhead: () => video.currentTime,
       // The creator chose each of these from the brand's notes, so they may cut speech.
       applyCuts: (brandCuts, label) => {
@@ -2939,6 +2941,16 @@ export function setupEditor(state, video) {
 
   refresh();
   return {
+    /** The bundled sample arrives with its spoken lines and its product moment filled in. */
+    useSampleScript: ({lines, product}) => {
+      if (!real()) return;
+      sampleProduct = {...product, file: state.file};
+      if (!cues.length) {
+        cues = lines.map(line => ({...line, sampleText: line.text}));
+        renderCaptions(); previewOverlay();
+      }
+      brandCheck?.later();
+    },
     trimQuietPauses,
     refresh,
     restoreDraft,

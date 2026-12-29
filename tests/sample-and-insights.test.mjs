@@ -4,6 +4,10 @@ import {readFile} from 'node:fs/promises';
 
 const read = path => readFile(new URL('../creator-studio/' + path, import.meta.url), 'utf8');
 
+import {SAMPLE_SCRIPT} from '../creator-studio/sample-script.js';
+import {sheetFromEdit} from '../creator-studio/brand-check.js';
+import {checkCut, SAMPLE} from '../brand-desk/desk.js';
+
 test('every page-section link still points at something', async () => {
   const html = await read('index.html');
   const nav = html.match(/<nav id="page-sections" aria-label="Page sections">.*?<\/nav>/s)[0];
@@ -30,4 +34,16 @@ test('no page, script or setting still depends on Windsor', async () => {
 
 test('the sample Reel used by the studio and the judge demo is the same file', async () => {
   for (const file of ['app.js', 'judge-demo.js', 'judge-demo.html']) assert.ok((await read(file)).includes('./sample-reel.mp4'), file);
+});
+
+test('the sample Reel gives Brand Desk its real voice lines and something to review', async () => {
+  const voice = await readFile(new URL('../design/sample-reel/voice.py', import.meta.url), 'utf8');
+  const spoken = JSON.parse(voice.match(/enumerate\((\[.*?\])\)/s)[1]);
+  assert.deepEqual(SAMPLE_SCRIPT.lines.map(line => line.text), spoken);
+  const scene = await readFile(new URL('../design/sample-reel/index.html', import.meta.url), 'utf8');
+  const cuts = JSON.parse(scene.match(/const cut=(\[[^\]]+\])/)[1]);
+  assert.equal(SAMPLE_SCRIPT.product.at, cuts[2], 'the tray arrives with the third scene');
+  const sheet = sheetFromEdit({duration: cuts.at(-1), cues: SAMPLE_SCRIPT.lines, productAt: SAMPLE_SCRIPT.product.at});
+  assert.equal(sheet.lines.length, 4);
+  assert.deepEqual(checkCut(sheet, SAMPLE.rules).notes.map(note => note.kind).sort(), ['first_line_by', 'product_by']);
 });

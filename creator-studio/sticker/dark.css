@@ -212,3 +212,9 @@ html[data-theme="dark"] .creator-feedback-source { background: #fff; }
   .topbar .brand { order: -2; }
   .topbar .theme-toggle { order: -1; margin-left: auto !important; }
 }
+
+/* ---------- Approval cards ---------- */
+
+html[data-theme="dark"] dialog.partner-card { background: var(--n-card) !important; color: var(--n-ink) !important; }
+html[data-theme="dark"] .partner-card pre { background: var(--n-card-2); color: var(--n-ink); }
+html[data-theme="dark"] .partner-card h2 { color: #000 !important; }
