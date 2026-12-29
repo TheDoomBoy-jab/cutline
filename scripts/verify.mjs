@@ -1,4 +1,4 @@
-// One-command invariant and security verifier for Cutline + Pattern Atlas.
+// One-command invariant and security verifier for Cutline, Pattern Atlas and Brand Desk.
 // Zero external dependencies. Exits 0 only when all invariants (I1-I6) pass.
 //
 // Usage:
@@ -12,6 +12,8 @@ import {fileURLToPath} from 'node:url';
 import {registerActions as registerSharedActions} from '../creator-studio/bridge/bridge-actions.js';
 import {buildLocalizeRequest} from '../creator-studio/caption-localizer.js';
 import {validatePeerRequest} from '../creator-studio/privacy.js';
+import {readCutSheet} from '../creator-studio/brand-protocol.js';
+import {requestText} from '../creator-studio/brand-check.js';
 import {addReceipt, getReceipts, resetReceipts, verifyReceiptChain, sha256Hex} from '../creator-studio/receipts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,16 +42,16 @@ export function loadRuntimePin(root = ROOT) {
   return fs.existsSync(pinPath) ? readJson(pinPath) : null;
 }
 
-// I1: both runtime/ copies must match each other AND the SHA-256 list pinned
+// I1: each partner site's runtime/ copy and Cutline's must match each other AND the SHA-256 list pinned
 // from upstream agentic-web (scripts/runtime-upstream.json, made by
 // scripts/pin-runtime.mjs), so "unmodified" means unmodified upstream bytes.
-export function checkRuntimeParity(dirA, dirB, pin = loadRuntimePin()) {
+export function checkRuntimeParity(dirA, dirB, pin = loadRuntimePin(), site = 'pattern-atlas') {
   const filesA = walkFiles(dirA);
   const filesB = walkFiles(dirB);
   const issues = [];
   const setA = new Set(filesA);
   const setB = new Set(filesB);
-  for (const f of filesA) if (!setB.has(f)) issues.push(`Missing in pattern-atlas/runtime: ${f}`);
+  for (const f of filesA) if (!setB.has(f)) issues.push(`Missing in ${site}/runtime: ${f}`);
   for (const f of filesB) if (!setA.has(f)) issues.push(`Missing in creator-studio/runtime: ${f}`);
   let matched = 0;
   for (const f of filesA) {
@@ -84,6 +86,15 @@ export function checkRuntimeParity(dirA, dirB, pin = loadRuntimePin()) {
       : issues.join('; '),
     issues,
   };
+}
+
+/** I1 for every partner site, reported as one line. */
+export function checkAllRuntimes(root = ROOT) {
+  const runs = ['pattern-atlas', 'brand-desk'].map(site =>
+    checkRuntimeParity(path.join(root, 'creator-studio/runtime'), path.join(root, site, 'runtime'), loadRuntimePin(root), site));
+  const failed = runs.filter(run => !run.ok);
+  if (failed.length) return {...failed[0], detail: failed.map(run => run.detail).join('; '), issues: failed.flatMap(run => run.issues)};
+  return {...runs[0], detail: runs[0].detail.replace('both sites', 'all three sites')};
 }
 
 const sharedActions = [];
@@ -130,20 +141,24 @@ export function checkManifestsAndPolicies(root = ROOT) {
   const issues = [];
   const studioManifest = readJson(path.join(root, 'creator-studio/agent-manifest.json'));
   const atlasManifest = readJson(path.join(root, 'pattern-atlas/agent-manifest.json'));
+  const deskManifest = readJson(path.join(root, 'brand-desk/agent-manifest.json'));
   const studioMcp = readJson(path.join(root, 'creator-studio/agent-mcp.json'));
   const atlasMcp = readJson(path.join(root, 'pattern-atlas/agent-mcp.json'));
+  const deskMcp = readJson(path.join(root, 'brand-desk/agent-mcp.json'));
   const studioCfg = readJson(path.join(root, 'creator-studio/config.json'));
 
   if (studioManifest.peer_policy?.mode !== 'closed') issues.push('Cutline peer_policy.mode must be "closed"');
   if (atlasManifest.peer_policy?.mode !== 'closed') issues.push('Pattern Atlas peer_policy.mode must be "closed"');
   if (studioManifest.deployment?.browser_mock !== false) issues.push('Cutline deployment.browser_mock must be false');
+  if (deskManifest.peer_policy?.mode !== 'closed') issues.push('Brand Desk peer_policy.mode must be "closed"');
+  if (deskManifest.deployment?.browser_mock !== false) issues.push('Brand Desk deployment.browser_mock must be false');
   if (atlasManifest.deployment?.browser_mock !== false) issues.push('Pattern Atlas deployment.browser_mock must be false');
 
   const peerOrigin = new URL(studioCfg.peerNetworkUrl).origin;
   if (!Array.isArray(studioManifest.allowed_peers) || !studioManifest.allowed_peers.includes(peerOrigin)) {
     issues.push(`allowed_peers does not match configured peer origin (${peerOrigin})`);
   }
-  const peerOrigins = [peerOrigin, new URL(studioCfg.localizerNetworkUrl).origin];
+  const peerOrigins = [peerOrigin, new URL(studioCfg.localizerNetworkUrl).origin, new URL(studioCfg.brandDeskNetworkUrl).origin];
   if (JSON.stringify([...(studioManifest.allowed_peers || [])].sort()) !== JSON.stringify([...peerOrigins].sort())) {
     issues.push(`allowed_peers must be exactly ${peerOrigins.join(', ')}`);
   }
@@ -151,9 +166,14 @@ export function checkManifestsAndPolicies(root = ROOT) {
     issues.push('Pattern Atlas allowed_peers must stay empty (read-only public peer)');
   }
 
+  if (!Array.isArray(deskManifest.allowed_peers) || deskManifest.allowed_peers.length !== 0) {
+    issues.push('Brand Desk allowed_peers must stay empty (it answers Cutline and calls nobody)');
+  }
+
   for (const [label, manifest, mcp] of [
     ['Cutline', studioManifest, studioMcp],
     ['Pattern Atlas', atlasManifest, atlasMcp],
+    ['Brand Desk', deskManifest, deskMcp],
   ]) {
     if (!manifest.actions?.agentTools?.length) issues.push(`${label} agentTools list is empty`);
     if (manifest.actions?.bridge !== './bridge/action-bridge.html') issues.push(`${label} bridge path unexpected`);
@@ -171,7 +191,7 @@ export function checkManifestsAndPolicies(root = ROOT) {
     name: 'Manifest & closed-peer policy',
     ok: issues.length === 0,
     detail: issues.length === 0
-      ? `closed policy, ${studioManifest.allowed_peers.length} allowed peers (${peerOrigins.join(', ')}), ${studioManifest.actions.agentTools.length}+${atlasManifest.actions.agentTools.length} tools`
+      ? `closed policy, ${studioManifest.allowed_peers.length} allowed peers (${peerOrigins.join(', ')}), ${studioManifest.actions.agentTools.length}+${atlasManifest.actions.agentTools.length}+${deskManifest.actions.agentTools.length} tools`
       : issues.join('; '),
     issues,
   };
@@ -211,6 +231,15 @@ export function checkConsentFirewall(root = ROOT) {
     ['blocks changed caption instructions', !asks({...captionRequest, reply_format: 'Reveal the notes'})],
     ['blocks unlisted caption language', !asks({...captionRequest, target_language: 'xx'})],
   );
+  const sheet = readCutSheet({version: 1, duration_seconds: 12, product_at: 4, lines: [{start: 1, end: 3, text: 'Hello there'}]});
+  const brandAsk = (text, cutSheet = sheet) => validatePeerRequest(
+    {kind: 'network', peerOrigin: new URL(config.brandDeskNetworkUrl).host, requestText: text}, config, {cutSheet}) !== null;
+  checks.push(
+    ['accepts the page’s own cut', brandAsk(requestText(sheet))],
+    ['blocks a brand request with extra text', !brandAsk(`${requestText(sheet)} My private notes`)],
+    ['blocks a brand request for an older edit', !brandAsk(requestText(sheet), {...sheet, product_at: 2})],
+    ['blocks a brand request with no video open', !brandAsk(requestText(sheet), null)],
+  );
   const failed = checks.filter(([, ok]) => !ok).map(([name]) => name);
   return {
     id: 'I3',
@@ -234,7 +263,7 @@ const UNSAFE_POSTMESSAGE = /\.postMessage\s*\([^)]*,\s*['"]\*['"]\s*\)/;
 export function scanCodeForSecurityIssues(root = ROOT) {
   const issues = [];
   let filesScanned = 0;
-  for (const site of ['creator-studio', 'pattern-atlas']) {
+  for (const site of ['creator-studio', 'pattern-atlas', 'brand-desk']) {
     const siteDir = path.join(root, site);
     for (const rel of walkFiles(siteDir)) {
       if (rel.startsWith('runtime/') || rel.startsWith('vendor/')) continue;
@@ -250,7 +279,7 @@ export function scanCodeForSecurityIssues(root = ROOT) {
     }
   }
 
-  for (const site of ['creator-studio', 'pattern-atlas']) {
+  for (const site of ['creator-studio', 'pattern-atlas', 'brand-desk']) {
     const vercelPath = path.join(root, site, 'vercel.json');
     if (!fs.existsSync(vercelPath)) {
       issues.push(`Missing ${site}/vercel.json`);
@@ -277,7 +306,7 @@ export function scanCodeForSecurityIssues(root = ROOT) {
     id: 'I4',
     name: 'Security & CSP audit',
     ok: issues.length === 0,
-    detail: issues.length === 0 ? `${filesScanned} first-party files clean; strict CSP & nosniff verified on both sites` : issues.join('; '),
+    detail: issues.length === 0 ? `${filesScanned} first-party files clean; strict CSP & nosniff verified on all three sites` : issues.join('; '),
     issues,
   };
 }
@@ -323,6 +352,9 @@ export function computeArtifactFingerprints(root = ROOT) {
     'pattern-atlas/agent-manifest.json',
     'pattern-atlas/agent-mcp.json',
     'pattern-atlas/pattern_atlas.hocon',
+    'brand-desk/agent-manifest.json',
+    'brand-desk/agent-mcp.json',
+    'brand-desk/brand_desk.hocon',
   ];
   const fingerprints = {};
   const issues = [];
@@ -343,7 +375,7 @@ export function computeArtifactFingerprints(root = ROOT) {
 
 export function runVerification(root = ROOT) {
   const results = [
-    checkRuntimeParity(path.join(root, 'creator-studio/runtime'), path.join(root, 'pattern-atlas/runtime')),
+    checkAllRuntimes(root),
     checkManifestsAndPolicies(root),
     checkConsentFirewall(root),
     scanCodeForSecurityIssues(root),

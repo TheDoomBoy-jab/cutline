@@ -13,7 +13,7 @@ export function polishChat(root, config) {
   const greeting = root.querySelector('#ns-msgs .ns-msg.bot');
   if (greeting && /web of agents in action/.test(greeting.textContent)) {
     greeting.textContent = greeting.textContent.replace(/Ask me anything to see the web of agents in action\.?/,
-      'I can read your local findings, check your series notes and, with your OK, ask Pattern Atlas for a story structure or Lingo Bridge to adapt your captions for another language.');
+      'I can read your local findings, check your series notes and, with your OK, ask Pattern Atlas for a story structure, Lingo Bridge to adapt your captions for another language, or a brand to check your edit on Brand Desk.');
   }
   addLocalModelButton(root, config?.localModel);
 }

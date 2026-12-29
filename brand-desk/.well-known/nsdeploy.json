@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "brand_desk",
+      "front_man": "desk_reviewer",
+      "aliases": [
+        "brand_desk",
+        "desk_reviewer"
+      ],
+      "url": "brand_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

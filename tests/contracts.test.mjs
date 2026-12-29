@@ -28,6 +28,8 @@ test('Cutline manifest agentTools match registered read-only tool definitions', 
     'get_music_brief',
     'get_smart_merge_results',
     'get_caption_request',
+    'get_brand_request',
+    'get_brand_reply',
     'suggest_trims',
     'get_editorial_state',
   ];

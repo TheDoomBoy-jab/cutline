@@ -1,6 +1,7 @@
 {
   "peerNetworkUrl": "https://pattern-atlas-omega.vercel.app/pattern_atlas",
   "localizerNetworkUrl": "https://lingo-bridge-271272218381.us-central1.run.app/lingo_bridge",
+  "brandDeskNetworkUrl": "https://cutline-brand-desk.vercel.app/brand_desk",
   "providerUrl": "https://api.otari.ai/api/v1",
   "model": "alibaba/qwen3.8-flash",
   "maxDurationSeconds": 180,

@@ -1,5 +1,7 @@
 import {validateLocalizeRequest,LANGUAGES,REGISTERS} from './caption-localizer.js';
-export function validatePeerRequest(info,config,{captionLines=[]}={}){
+import {validateBrandRequest} from './brand-check.js';
+export function validatePeerRequest(info,config,{captionLines=[],cutSheet=null}={}){
+  if(info.kind==='network'&&isBrandDesk(info,config))return validateBrandRequest(info.requestText,cutSheet);
   if(info.kind==='network'&&isLocalizer(info,config))return validateLocalizeRequest(info.requestText,captionLines);
   if(info.kind!=='network'||info.peerOrigin!==new URL(config.peerNetworkUrl).host)return null;
   let request;try{request=JSON.parse(info.requestText)}catch{return null}
@@ -9,8 +11,10 @@ export function validatePeerRequest(info,config,{captionLines=[]}={}){
   return request;
 }
 const isLocalizer=(info,config)=>Boolean(config.localizerNetworkUrl)&&info.peerOrigin===new URL(config.localizerNetworkUrl).host;
+const isBrandDesk=(info,config)=>Boolean(config.brandDeskNetworkUrl)&&info.peerOrigin===new URL(config.brandDeskNetworkUrl).host;
 /** What the consent card says for each partner. */
 export function consentCopy(request){
+  if(request.task==='review_cut'){const {duration_seconds:length,product_at:product,lines}=request.cut_sheet;return {title:'Send this cut to Brand Desk?',body:[`Length: ${length} s`,`Product appears: ${product===null?'not marked':product+' s'}`,lines.length?`${lines.length} caption ${lines.length===1?'line':'lines'}:`:'No captions',...lines.map(line=>`${line.start}–${line.end} s  ${line.text}`)].join('\n'),note:'This goes to the brand’s own site. The AI service sees only a cut number, not these lines. Your video, notes and history are excluded.'}}
   if(request.task!=='localize_captions')return {title:'Contact Pattern Atlas?',body:JSON.stringify(request,null,2),note:'Only these fields are sent. Your private canon, video and history are excluded.'};
   return {title:'Ask Lingo Bridge?',body:`Adapt ${request.lines.length} caption ${request.lines.length===1?'line':'lines'} into ${LANGUAGES[request.target_language]}, ${REGISTERS[request.register].toLowerCase()} tone:\n\n${request.lines.join('\n')}`,note:'Lingo Bridge is another creator’s site. Its published agents run in this page on your chosen AI service, which receives these caption lines. Your video, notes and history are excluded.'};
 }

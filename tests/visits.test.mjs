@@ -38,7 +38,7 @@ test('automated browsers, local copies and opted-out browsers are not counted', 
 
 test('both sites ship the same counter on their public pages', async () => {
   assert.equal(await read('pattern-atlas/visits.js'), source);
-  for (const page of ['creator-studio/index.html', 'creator-studio/creators.html', 'creator-studio/judge-demo.html', 'creator-studio/merge.html', 'pattern-atlas/index.html']) {
+  for (const page of ['creator-studio/index.html', 'creator-studio/creators.html', 'creator-studio/judge-demo.html', 'creator-studio/merge.html', 'pattern-atlas/index.html', 'brand-desk/index.html']) {
     assert.match(await read(page), /<script src="visits\.js"><\/script>/, page);
   }
 });

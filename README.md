@@ -189,12 +189,13 @@ sequenceDiagram
     S-->>C: Applied to the scene boundaries measured locally
 ```
 
-- **Cutline's 6 agents**: `studio_director` (front man) plus five specialists (`format_architect`, `lore_keeper`, `timeline_sync_critic`, `frame_psychologist`, `caption_localizer`).
-- **7 read-only site tools** (declared in `creator-studio/agent-manifest.json`): `get_timeline_findings`, `get_recent_reel_performance`, `get_music_brief`, `get_smart_merge_results`, `get_caption_request`, `suggest_trims`, and `get_editorial_state`.
-- **2 allowed peers (`closed` policy)**, listed below. Everything else is refused.
+- **Cutline's 7 agents**: `studio_director` (front man) plus six specialists (`format_architect`, `lore_keeper`, `timeline_sync_critic`, `frame_psychologist`, `caption_localizer`, `brand_liaison`).
+- **9 read-only site tools** (declared in `creator-studio/agent-manifest.json`): `get_timeline_findings`, `get_recent_reel_performance`, `get_music_brief`, `get_smart_merge_results`, `get_caption_request`, `get_brand_request`, `get_brand_reply`, `suggest_trims`, and `get_editorial_state`.
+- **3 allowed peers (`closed` policy)**, listed below. Everything else is refused.
 - **Pattern Atlas (ours)**: [pattern-atlas-omega.vercel.app](https://pattern-atlas-omega.vercel.app) — its own agents, manifest, and action bridge. **Story structure (`02 / 05`)** fetches public pattern definitions live with nothing about you sent; assistant requests go through the consent card and record a SHA-256 hash-chained receipt (`creator-studio/receipts.js`).
 - **Lingo Bridge (someone else's site)**: [Lingo Bridge](https://lingo-bridge-271272218381.us-central1.run.app/) is another challenge entrant's localization site. In **Captions → Adapt for another audience**, or in chat, Cutline asks its published agents to adapt your caption lines into one of its 8 languages. You approve the exact lines first, Cutline refuses any other text, and nothing changes until you press **Use these captions**. Like every agentic-web partner network, its agents run in your browser on your AI service, so the lines go to that AI service.
-- **Other sites can use Cutline too.** Any agent site can ask `https://creator-studio-pi-three.vercel.app/cutline_studio` where to trim a short video. Cutline shares one read, `suggest_trims`, through its [action bridge](creator-studio/bridge/bridge-actions.js): it takes the video's length and each line's start and end time, and runs the studio's own cut planner on the gaps. It accepts numbers only, never the words or the video. The other six tools read the visitor's own work, so they are not shared. To call it, add the origin to your `allowed_peers` and the URL to your agent's `tools`.
+- **Brand Desk (ours, for the other side of the deal)**: a brand and a creator each hold something the other needs and shouldn't have to hand over. The brand has its Reel numbers and rules. The creator has an unposted edit. See [the exchange below](#a-brand-and-a-creator-two-sites-two-approvals).
+- **Other sites can use Cutline too.** Any agent site can ask `https://creator-studio-pi-three.vercel.app/cutline_studio` where to trim a short video. Cutline shares one read, `suggest_trims`, through its [action bridge](creator-studio/bridge/bridge-actions.js): it takes the video's length and each line's start and end time, and runs the studio's own cut planner on the gaps. It accepts numbers only, never the words or the video. The other eight tools read the visitor's own work, so they are not shared. To call it, add the origin to your `allowed_peers` and the URL to your agent's `tools`.
 - **Never your footage.** Pattern Atlas is never sent your video, audio or private notes, and the assistant sees your notes only if you tick the box to share them. Cutline edits in your browser. Footage leaves it only if you choose a feature that needs it: a Google Drive link, Groq or Sarvam captions, a cover review, or publishing to Instagram ([full list](#-what-stays-on-your-device)).
 
 <div align="center">
@@ -202,6 +203,21 @@ sequenceDiagram
 <img src="docs/images/agentic-web.gif" alt="Two independent agentic websites collaborating with consent" width="75%">
 
 </div>
+
+### A brand and a creator: two sites, two approvals
+
+![Brand Desk's review window: the brand's audience curve above the creator's cut, with three notes ready to send](docs/images/brand-desk-review.png)
+
+1. In **Review your cuts → Check it with the brand**, or in chat, the creator approves a **cut sheet**: the edit's length, when the product appears, and each caption line with its times. No video.
+2. Brand Desk opens **in its own window, on its own site**. It holds the cut against the brand's rules there, next to the brand's audience curve. A person picks and rewords the notes, or approves the cut.
+3. Cutline gets **only those notes**. It offers a trim for each one it can fix, and says which spoken lines a trim would remove.
+4. The brand approves the new edit. An approval names one exact cut, so changing a time or a word afterwards makes it stale.
+
+- **No AI model reads the cut sheet or the notes.** They travel as the runtime's private context (`sly_data`). The agents see a cut number, the decision and how many notes there are.
+- **The rule check is plain code** (`brand-desk/desk.js`), so the same cut always gets the same result.
+- **If the brand is somewhere else**, the creator sends a link instead. The cut sits in the part after `#`, which browsers don't send to the server, and the brand sends back a text answer to paste in.
+- **What is real:** the sample desk's retention numbers come from six real Reels of one brand, which is not named. They were read by eye from Instagram's charts, so they are approximate. The rules are made up. The numbers show when viewers leave, not that Cutline keeps them.
+- **What it doesn't do yet:** a desk is saved in one browser, with no accounts. Opening the review on the creator's own computer uses the desk saved there, which is the sample unless they changed it. A pasted answer is not signed, so Cutline can't prove who wrote it.
 
 ## 🏗 Architecture
 
@@ -211,12 +227,14 @@ flowchart LR
       V[(Your video)] --> A[WebAudio + Canvas analysis]
       A --> F[Findings, story fit & cut plan]
       F --> E[FFmpeg.wasm + Whisper + JASSUB]
-      D[Agent runtime<br/>studio_director + 5 specialists]
+      D[Agent runtime<br/>studio_director + 6 specialists]
       F <--> D
     end
     F -- "public patterns only (no user data)" --> PA[Pattern Atlas<br/>separate agentic site]
     D -- "text brief, with consent + receipt" --> PA
     LB[Lingo Bridge<br/>another entrant's site] -- "its published agents, after consent" --> D
+    D -- "cut sheet, with consent" --> BD[Brand Desk<br/>the brand's own site]
+    BD -- "notes a person approved" --> D
     D -- "chat & cover review" --> PX[Vercel serverless proxy]
     PX --> LLM[Gemini or your own key]
     E -. "Drive / Jamendo stream<br/>(not stored)" .-> REL[/api/drive-file Edge relay/]
@@ -228,10 +246,11 @@ flowchart LR
 |---|---|
 | `creator-studio/` | The Cutline site. Plain HTML, CSS and JavaScript modules, no framework. Agent network in `cutline_studio.hocon`, manifest in `agent-manifest.json`, public A2A agent card for directories in `.well-known/agent-card.json`. |
 | `pattern-atlas/` | The partner site, deployed separately, with its own `pattern_atlas.hocon`. |
+| `brand-desk/` | The brand's site, deployed separately, with its own `brand_desk.hocon`. |
 | `creator-studio/runtime/` | The agentic-web browser runtime, **kept byte-identical to upstream `agentic-web` `1dea725`** (SHA-256 pinned in `scripts/runtime-upstream.json`). |
 | `creator-studio/api/` | Vercel functions: rate-limited AI proxy, Instagram & vault routes, and `/api/drive-file` Edge streaming relay (locked to Drive videos and Jamendo audio, zero storage). |
 | `supabase/`, `batch-service/`, `music-worker/` | Optional extras: sign-in and private Reel vault, Kafka batch service, legacy Lucida music worker (no longer needed for full songs after Openverse/Jamendo). |
-| `tests/` | **372** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
+| `tests/` | **386** Node tests covering analysis, cuts, Smart merge, Sarvam chunking, Openverse/Jamendo library, Story fit, Cover review, Drip tour, Drive relay, consent firewall attacks, hash-chained receipts, and contract replays. |
 
 ## 🔒 What stays on your device
 
@@ -240,6 +259,7 @@ flowchart LR
 | Your video and audio, unless you pick one of the options on the right | Chat messages and Cover Review image (`768px` JPEG) go to your chosen AI service (Gemini via Cutline's proxy, your own key, or local Ollama) |
 | Your private notes (unless you share them with the assistant), saved drafts, and edit history | Public pattern fetch to Pattern Atlas sends nothing about you; assistant calls send a short text brief **only with your OK** |
 | Captions, unless you ask to adapt them | Your caption lines go to your AI service, where Lingo Bridge's published agents adapt them, **only with your OK** |
+| Your edit's timings and captions, unless you ask a brand to check them | The cut sheet goes to Brand Desk **only with your OK**, or in a link you copy and send |
 | Preview, captions, and MP4 export rendering | Smart merge Drive links: Cutline reads folder names and streams the folder's videos through `/api/drive-file` (Edge relay, never stored). Openverse / Jamendo full tracks stream through the same relay |
 | Optional Groq / Sarvam BYOK API keys (`localStorage`) | Audio chunks go directly from your browser to Groq or Sarvam only when you pick them |
 | | Publishing to Instagram from Cutline uploads the finished MP4 to your own Cloudinary account, after you confirm |
@@ -279,17 +299,18 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 | Area | State |
 |---|---|
 | Browser analysis, cut planner, preview and MP4 export | **Live.** Runs on the visitor's device with WebAudio, Canvas and FFmpeg.wasm |
-| Agent network (`studio_director` + 5 specialists) | **Live.** 7 read-only `website_*` tools, closed peer policy (`I2`); other sites can call one of them, `suggest_trims` |
+| Agent network (`studio_director` + 6 specialists) | **Live.** 9 read-only `website_*` tools, closed peer policy (`I2`); other sites can call one of them, `suggest_trims` |
+| Brand Desk review | A separately deployed site. Built and tested end to end; no real brand has used it yet |
 | Lingo Bridge caption adaptation | Calls a site we don't own, after a consent card showing every line; undoable |
 | Pattern Atlas partner call + consent card | **Live** on a separately deployed site; hash-chained SHA-256 receipts (`I5`) |
-| Runtime conformance | **Verified.** 39/39 runtime files identical in both sites and match upstream `agentic-web 1dea725` by SHA-256 (`I1`) |
+| Runtime conformance | **Verified.** 39/39 runtime files identical in all three sites and match upstream `agentic-web 1dea725` by SHA-256 (`I1`) |
 | Smart merge (`/merge.html` & Studio) | **Live.** Folder/file/Drive link in, `.mov`/HEVC fallback, Whisper or BYOK Groq/Sarvam (`<=28s` Sarvam chunking), Fast 720p single-decode export |
 | Verified Hindi/Hinglish & English captions | **Live.** Devanagari support, libass/JASSUB styling, optional 313 MB second-listen or shared BYOK fast lane |
 | Story structure (`02 / 05`) | **Live.** Live Pattern Atlas fetch, measured fit %, beat map, gap fixes, undoable trims & payoff-first reorder |
 | Background music | **Live.** Openverse / Jamendo royalty-free full-length tracks (`CC BY`, `CC BY-SA`, `CC0`) with credit, instant 30s previews, Studio beds, own upload; restored tracks stay paused until enabled |
 | AI Cover Review (`04 / 05`) | **Live.** On-device crop/contrast checks + Gemini vision readiness score & clickable title ideas |
 | My Explorer & Drip Studio tour | **Live.** Account/Reel folder explorer, dark mode, 13-stop animated tour with **Show me** jumps |
-| Verification & tests | **372/372 passing** (`npm test`), `npm run verify` (`I1–I6`, 188 first-party files clean), CodeQL on every push |
+| Verification & tests | **386/386 passing** (`npm test`), `npm run verify` (`I1–I6`, 210 first-party files clean), CodeQL on every push |
 | Benchmark | 1 measured Reel + 4 synthetic timelines, each row labelled (`npm run bench`) |
 | Free AI chat | Daily per-visitor, per-minute and global limits ([docs/security.md](docs/security.md)); shared Supabase counter optional |
 | Creator trial | 5 people, informal and self-reported; protocol written ([docs/hackathon-demo.md#creator-trial](docs/hackathon-demo.md#creator-trial)) |
@@ -300,13 +321,14 @@ Four creators tried Cutline in a small, informal trial, and I tested it on one o
 
 ## ✅ Built to the rules
 
-- `creator-studio/runtime/` and `pattern-atlas/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
-- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 188 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
-- Both networks pass the official check:
+- `creator-studio/runtime/`, `pattern-atlas/runtime/` and `brand-desk/runtime/` are **byte-identical** to [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web). `npm run verify` checks every file's SHA-256 against the upstream commit pinned in `scripts/runtime-upstream.json`; after syncing from upstream, re-pin with `node scripts/pin-runtime.mjs ../agentic-web`.
+- Every agent lists the `website_*` tools it calls; `I3` runs adversarial tests against the consent firewall; `I4` audits all 210 first-party files for CSP, `nosniff`, and unsafe patterns; `I5` verifies hash-chained receipts.
+- All three networks pass the official check:
 
 ```sh
 node ../agentic-web/skills/agentify-website/scripts/build_network.mjs creator-studio/cutline_studio.hocon --manifest creator-studio/agent-manifest.json --check
 node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-atlas/pattern_atlas.hocon --manifest pattern-atlas/agent-manifest.json --check
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs brand-desk/brand_desk.hocon --manifest brand-desk/agent-manifest.json --check
 ```
 
 - No demo mode and no fixture data in the judge path: the sample Reel is measured live in your browser.
@@ -317,7 +339,7 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs pattern-at
 git clone https://github.com/cognizant-ai-labs/agentic-web.git
 git clone https://github.com/TheDoomBoy-jab/cutline.git
 cd cutline
-npm test                 # 372 unit, invariant, FFmpeg & contract replay tests
+npm test                 # 386 unit, invariant, FFmpeg & contract replay tests
 npm run verify           # invariants I1–I6: upstream runtime pin, consent, CSP & receipts
 npm run bench            # cut planner + Pattern Atlas reorder on judge sample + 4 synthetic timelines
 npm run dev              # Cutline at http://127.0.0.1:8088/

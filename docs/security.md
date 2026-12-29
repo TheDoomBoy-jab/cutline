@@ -72,12 +72,17 @@ Analysis, cuts, on-device captions and export run in the browser. Footage leaves
 - Every site action the agents can call is a read (`effect: "read"`); nothing an
   injected instruction could trigger publishes, edits or spends. Publishing to
   Instagram is a button only the visitor can press.
-- Partner calls: `peer_policy` is closed, only Pattern Atlas and Lingo Bridge are allowed, the
+- Partner calls: `peer_policy` is closed, only Pattern Atlas, Lingo Bridge and Brand Desk are allowed, the
   visitor approves each call, and only the request text is sent (no chat, key or private notes).
 - Lingo Bridge is not ours. A request to it must equal the one Cutline builds from the caption
   lines on the page (`caption-localizer.js`), so an agent cannot add anything. Its answer must
   have one line per caption, is shown as text, and changes nothing until the visitor uses it.
   Its agents run in the page on the visitor's AI service, which is what receives the lines.
+- Brand Desk gets a cut sheet (timings, captions, when the product appears) beside the request, as
+  `sly_data`, so no model reads it. The request text must name the hash of the edit on the page, and
+  the consent card shows the whole sheet. Brand Desk checks the same hash before it opens a review.
+  Its `review_cut` action accepts calls from Cutline's origin only and runs in its own window. An answer must match
+  the edit's hash and a closed format, and is shown as text. Pasted answers are not signed.
 - Model output and Instagram text are rendered as text, not HTML.
 
 ## Browser hardening

@@ -21,6 +21,7 @@ import {ASR_PROVIDERS} from './cloud-asr.js';
 import {wordsToCues, retimeCueWords, checkSummary, describeCheck} from './transcript.js';
 import {reviewFlaggedWords} from './caption-check.js';
 import {LANGUAGES, REGISTERS, adaptCaptions, setCaptionSource, currentCaptionLines} from './caption-localizer.js';
+import {mountBrandCheck} from './brand-check.js';
 import {FANCY_LOOKS, FANCY_FONTS, isFancy, fancyAssFile, createFancyPreview} from './caption-fancy.js';
 import {CAPTION_PRESETS, sanitizeStyle, styleFromPromptWithAI, captionAt, captionStates, drawCaption, captionStateImage, assFile, cleanPlace} from './caption-styles.js';
 import {createEditHistory} from './edit-history.js';
@@ -228,6 +229,7 @@ export function setupEditor(state, video) {
       <p class="small">To bring it back later, open the same video again.</p>
       <button class="button primary pack">Download video + captions + post text</button><p><a href="review.html" target="_blank" rel="noopener">Review an exported MP4 with someone</a></p>
     </details>
+      <details class="studio-disclosure brand-check" hidden><summary>🤝 Check it with the brand</summary><div class="brand-check-body"></div></details>
       <div class="edit-versions"></div>
       <details class="studio-disclosure"><summary>Sound and motion graphs (for detail lovers)</summary><p class="small">How loud your video is, how much the picture changes and how often the shot changes, second by second. Tap a graph to jump there. The shaded part is the first 3 seconds.</p>
       <div class="telemetry-strip"></div>
@@ -245,6 +247,7 @@ export function setupEditor(state, video) {
     </section>`;
   document.querySelector('#metrics').after(root);
   const $ = selector => root.querySelector(selector);
+  let brandCheck = null;
   let cuts = [], previewing = false, previewFrame = null, previewRequest = 0, ffmpeg = null, exporting = false, generation = 0, hoverAt = null;
   const message = text => $('.editor-status').textContent = text;
   const real = () => Boolean(state.file && state.frames && !state.sample && !state.analyzing);
@@ -1174,6 +1177,7 @@ export function setupEditor(state, video) {
     video.play().catch(()=>message('Press play to listen to this part.'));
   }
   function renderCaptions() {
+    brandCheck?.later();
     const list = $('.caption-list');
     const open = cues.filter(c => !c.reviewed);
     const toListen = open.flatMap(c => c.words || []).filter(w => FLAGGED_CHECKS.has(w.check) || !w.check).length;
@@ -1560,6 +1564,7 @@ export function setupEditor(state, video) {
     return Number.isFinite(value) && value >= 0.5 && value <= 2 ? value : 1;
   }
   function summary() {
+    brandCheck?.later();
     const segments=retainedSegments(state.duration,cuts);
     const speed=playbackSpeed();
     const rawDuration=segments.reduce((sum,s)=>sum+s.end-s.start,0);
@@ -1667,6 +1672,7 @@ export function setupEditor(state, video) {
   const CUT_SETTINGS_HELP='Enter a minimum between 0.3 and 30 seconds and padding between 0 and 2 seconds.';
   const validCutSettings=(minimum,padding)=>Number.isFinite(minimum)&&minimum>=.3&&minimum<=30&&Number.isFinite(padding)&&padding>=0&&padding<=2;
   function refresh() {
+    brandCheck?.later();
     versionLibrary.refresh();
     if (draftFile !== state.file) { stopCaptionWorker?.(); heardOnly=[]; editRevision++; history.clear(); updateHistoryButtons(); draftFile=state.file; dropMusic(); cues=[]; showAdaptation(null); adaptStatus(''); $('.post-copy').value=''; renderCaptions(); }
     document.dispatchEvent(new Event('cutline-analysis-updated'));
@@ -2907,6 +2913,29 @@ export function setupEditor(state, video) {
       appropriate: verified?.appropriate !== false,
     };
   }
+
+  // Brand Desk, a separate site, reviews the edit once config.json names its address.
+  fetch('./config.json').then(r => r.json()).then(({brandDeskNetworkUrl: networkUrl}) => {
+    if (!networkUrl) return;
+    const panel = $('.brand-check');
+    brandCheck = mountBrandCheck($('.brand-check-body'), {
+      networkUrl,
+      edit: () => real() ? {source: state.file, duration: state.duration, cuts, cues, speed: playbackSpeed()} : null,
+      playhead: () => video.currentTime,
+      // The creator chose each of these from the brand's notes, so they may cut speech.
+      applyCuts: (brandCuts, label) => {
+        const clean = brandCuts.filter(c => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end - c.start >= 0.05);
+        if (!clean.length) throw Error('There is nothing to trim there.');
+        recordHistory(label);
+        stop();
+        cuts = [...cuts, ...clean.map(c => ({...c, enabled: true, manual: true}))];
+        render();
+      },
+    });
+    panel.hidden = false;
+    panel.addEventListener('toggle', () => brandCheck.later());
+    brandCheck.later();
+  }).catch(error => console.warn('Brand Desk is unavailable', error));
 
   refresh();
   return {

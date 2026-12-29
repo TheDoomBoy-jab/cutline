@@ -1,0 +1,2 @@
+const status=document.querySelector('#assistant-status');
+try{const {boot}=await import('./runtime/index.js');await boot('#agent-app',{originUrl:new URL('./',import.meta.url).href,sandboxWorkerUrl:new URL('./runtime/sandbox-worker.js',import.meta.url).href});status.textContent='Ready. Add your model key in AI model settings to use it.'}catch(error){status.textContent='The assistant did not load. The rest of the desk still works.';console.error('Brand Desk assistant boot failed',error)}

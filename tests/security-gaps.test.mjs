@@ -136,13 +136,13 @@ test('scripts may only come from this site and exact, versioned files', () => {
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutline-csp-'));
   try {
-    for (const site of ['creator-studio', 'pattern-atlas']) {
+    for (const site of ['creator-studio', 'pattern-atlas', 'brand-desk']) {
       fs.mkdirSync(path.join(tmp, site));
       const value = "default-src 'self'; object-src 'none'; script-src 'self' blob: https://cdn.jsdelivr.net https://unpkg.com/ https://cdn.jsdelivr.net/npm/a@1.2.3/x.js";
       fs.writeFileSync(path.join(tmp, site, 'vercel.json'), JSON.stringify({headers: [{headers: [
         {key: 'Content-Security-Policy', value}, {key: 'X-Content-Type-Options', value: 'nosniff'}]}]}));
     }
-    assert.equal(scanCodeForSecurityIssues(tmp).issues.filter(i => /script-src allows/.test(i)).length, 4);
+    assert.equal(scanCodeForSecurityIssues(tmp).issues.filter(i => /script-src allows/.test(i)).length, 6);
   } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 });
 
@@ -150,14 +150,15 @@ test('configure.mjs keeps each site’s headers and restores missing required on
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutline-configure-'));
   try {
     const files = ['configure.mjs', 'creator-studio/config.json', 'creator-studio/agent-manifest.json', 'creator-studio/cutline_studio.hocon',
-      'creator-studio/vercel.json', 'pattern-atlas/agent-manifest.json', 'pattern-atlas/pattern_atlas.hocon', 'pattern-atlas/vercel.json'];
+      'creator-studio/vercel.json', 'pattern-atlas/agent-manifest.json', 'pattern-atlas/pattern_atlas.hocon', 'pattern-atlas/vercel.json',
+      'brand-desk/agent-manifest.json', 'brand-desk/brand_desk.hocon', 'brand-desk/vercel.json'];
     for (const file of files) {
       fs.mkdirSync(path.dirname(path.join(tmp, file)), {recursive: true});
       fs.copyFileSync(path.join(root, file), path.join(tmp, file));
     }
     const load = (dir, site) => JSON.parse(fs.readFileSync(path.join(dir, site, 'vercel.json'), 'utf8'));
     execFileSync(process.execPath, ['configure.mjs'], {cwd: tmp});
-    for (const site of ['creator-studio', 'pattern-atlas']) assert.deepEqual(load(tmp, site), load(root, site));
+    for (const site of ['creator-studio', 'pattern-atlas', 'brand-desk']) assert.deepEqual(load(tmp, site), load(root, site));
 
     fs.writeFileSync(path.join(tmp, 'pattern-atlas/vercel.json'), '{}');
     execFileSync(process.execPath, ['configure.mjs'], {cwd: tmp});
