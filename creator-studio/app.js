@@ -107,7 +107,7 @@ function collectLlmExportMarkdown(){
     metrics:Object.entries(reel.metrics || {}).map(([key,value])=>`${key}: ${value ?? '—'}`).join(', '),
   }));
   const liveResult=$('#live-insights-result');
-  const liveInsight=liveResult&&!liveResult.hidden?{
+  const liveInsight=liveResult&&!liveResult.hidden&&!liveResult.dataset.sample?{
     caption:$('#live-insights-title')?.textContent||'',
     metrics:Object.fromEntries([...liveResult.querySelectorAll('[data-metric]')].map(n=>[n.dataset.metric,n.textContent])),
   }:null;

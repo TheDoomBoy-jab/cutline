@@ -17,6 +17,7 @@ let opened = '';
 const loginResult = takeInstagramResult();
 let feedback = instagramResultText();
 let finishing = loginResult === 'finish';
+let checked = false; // whether the connected accounts were read since the last sign-in
 const interval=120000;
 const rangeDays=()=>$('range').value==='all'?'all':Number($('range').value);
 const sinceDate=()=>rangeDays()==='all'?'':new Date(Date.now()-rangeDays()*86400000).toISOString().slice(0,10);
@@ -35,6 +36,7 @@ function knownAccounts() {
 export function getExplorerState() {
   return {
     signedIn:Boolean(activeVault),
+    checked,
     configured,
     songs,
     signedInWithInstagram:activeVault?.kind === 'instagram',
@@ -225,14 +227,20 @@ async function refresh(nextPage = false){
  }catch(error){if(run===epoch&&!abort.signal.aborted)$('status').textContent=error.message;}
  finally{if(run===epoch){busy=false;schedule();}}
 }
+let connecting=false;
 async function activate(session){
- epoch++;const run=epoch;controller?.abort();clearTimeout(timer);busy=false;paused=false;
+ connecting=true;
+ const run=epoch+1;
+ try{await openAccounts(session);}finally{if(run===epoch)connecting=false;}
+}
+async function openAccounts(session){
+ epoch++;const run=epoch;controller?.abort();clearTimeout(timer);busy=false;paused=false;checked=false;
  activeVault=session;records.clear();tracked.clear();linked=[];pages=new Map();tickets=new Map();opened='';
  configured=false;songs=false;
  $('grid').replaceChildren();$('more').hidden=true;$('direct').hidden=true;
  for(const id of ['load','refresh','pause']) $(id).hidden=true;
  $('pause').textContent='Pause updates';
- if(!session){$('status').textContent=feedback||'Sign in to open your Reel explorer.';emitState();return;}
+ if(!session){$('status').textContent=feedback||'Sign in to see your own Reels.';emitState();return;}
  owner=session.owner;
  try{tracked=new Set(JSON.parse(localStorage.getItem(owner+'-tracked')||'[]'));}catch{}
  const connectionCheck = new AbortController();
@@ -240,7 +248,11 @@ async function activate(session){
  if (finishing) {
    finishing = false;
    feedback = await requestInstagram(session,{action:'connections'},{action:'finish'},connectionCheck.signal)
-     .then(({connected})=>'Connected ' + connected.map(name=>'@'+name).join(', ') + '.', error=>error.message);
+     .then(({connected})=>'Connected ' + connected.map(name=>'@'+name).join(', ') + '.', error=>{
+       // The login itself is still good for ten minutes, so a dropped connection gets another try.
+       if(error instanceof TypeError && run===epoch) finishing = true;
+       return error.message;
+     });
    if(run!==epoch)return;
  }
  const [cached,meta]=await Promise.all([
@@ -248,6 +260,7 @@ async function activate(session){
    requestInstagram(session,{action:'connections'},undefined,connectionCheck.signal).catch(error=>({error:error.message})),
  ]);
  if(run!==epoch)return;
+ checked=!meta.error;
  linked=meta.accounts||[];
  configured=Boolean(meta.configured);
  songs=Boolean(meta.songs);
@@ -289,6 +302,13 @@ document.addEventListener('cutline-reel-published',({detail})=>{
   accounts();render();
 });
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume updates':'Pause updates';if(paused){clearTimeout(timer);controller?.abort();$('status').textContent='Updates paused.';}else refresh();};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);controller?.abort();}else refresh();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    clearTimeout(timer);
+    // Leaving the page may stop a refresh, but never the check for accounts or the end of a login.
+    if(busy)controller?.abort();
+  }else if(activeVault&&!checked&&!connecting)activate(activeVault);
+  else refresh();
+});
 document.addEventListener('cutline-vault-change',({detail})=>activate(detail).catch(error=>$('status').textContent=error.message));
 if(vault)activate(vault).catch(error=>$('status').textContent=error.message);

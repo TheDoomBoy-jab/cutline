@@ -3,6 +3,7 @@ import {vault, startVault, showSignInError} from './reel-vault.js';
 import {bindBenchmark, renderDashboard, resetDashboard} from './reel-dashboard.js';
 import {openReel, refreshReel} from './account-reels.js';
 import {accumulateHistory} from './reel-metrics.js';
+import {SAMPLE_NOTE} from './sample-insights.js';
 
 bindBenchmark(() => {
   if (!vault) throw Error('Sign in to find public Reels.');
@@ -29,7 +30,7 @@ function renderReport(data) {
   for (const [field, node] of Object.entries(fields)) {
     node.textContent = data.metrics[field]?.toLocaleString() ?? '—';
   }
-  const history = saved.find(reel => reel.mediaId === data.mediaId)?.history;
+  const history = data.sample ? data.history : saved.find(reel => reel.mediaId === data.mediaId)?.history;
   renderDashboard(data, accumulateHistory(history,data));
   result.hidden = false;
 }
@@ -70,7 +71,17 @@ async function restoreLibrary() {
   }
 }
 
+/** Shows a made-up Reel without saving it or telling the rest of the studio about it. */
+export function showSampleReel(reel) {
+  showReel(reel);
+  result.dataset.sample = 'true';
+  refreshButton.hidden = true;
+  status.textContent = SAMPLE_NOTE;
+}
+
 function showReel(reel) {
+  delete result.dataset.sample;
+  refreshButton.hidden = false;
   if (selected !== reel.mediaId) resetDashboard();
   selected = reel.mediaId;
   refreshButton.disabled = false;
