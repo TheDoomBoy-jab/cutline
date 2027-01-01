@@ -1,5 +1,6 @@
 // Smart merge: bring raw clips -> transcribe on device -> plan -> review -> export.
 // Mounted inside the studio ("Many raw clips") and on the standalone /merge.html.
+import {filesFromDrop} from './drop-files.js';
 import {runEditorPass, editorLines} from './merge-editor.js';
 import {encoderCount, deviceLimits, planJobs, runJobs} from './merge-export.js';
 import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, joinArgs, concatList, outputSize} from './take-plan.js';
@@ -358,26 +359,10 @@ export function mountSmartMerge(root, {onUse = null, onPlan = null} = {}) {
   drop.addEventListener('drop', async e => {
     e.preventDefault();
     drop.classList.remove('over');
-    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
-    if (!entries.length) return addFiles(e.dataTransfer.files);
-    const files = [];
-    async function walk(entry, path = '') {
-      if (entry.isFile) {
-        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
-        Object.defineProperty(file, 'webkitRelativePath', {value: path + file.name});
-        files.push(file);
-      } else if (entry.isDirectory) {
-        const reader = entry.createReader();
-        for (;;) {
-          const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
-          if (!batch.length) break;
-          for (const child of batch) await walk(child, path + entry.name + '/');
-        }
-      }
-    }
-    for (const entry of entries) await walk(entry);
-    addFiles(files);
+    addFiles(await filesFromDrop(e.dataTransfer));
   });
+  // Clips dropped on the welcome page arrive here.
+  root.addEventListener('cutline-add-clips', e => addFiles(e.detail.files));
 
   $('link-form').addEventListener('submit', async e => {
     e.preventDefault();

@@ -177,7 +177,7 @@ function rippleEffect(surface) {
       const word = studio ? "Cutline" : "cutline";
       let maxWidth = canvas.width * .94;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      const heading = host.matches("h1") ? host : host.querySelector("h1");
+      const heading = host.matches("h1") ? host : host.querySelector("h1, .rain-wordmark");
       if (sticker && heading?.firstChild) {
         // Paint the word exactly where the page's own heading sets it.
         const range = document.createRange();

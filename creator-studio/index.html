@@ -15,6 +15,7 @@
   <script defer src="vendor/framer-motion-14.14.0/dom-mini.js"></script>
   <script type="module" src="studio-interactions.js"></script>
   <script type="module" src="guided-run.js"></script>
+  <script type="module" src="home.js"></script>
   <title>Cutline — creator pre-flight</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="captions.css">
@@ -37,6 +38,7 @@
   <link rel="stylesheet" href="cover-review.css">
   <link rel="stylesheet" href="tour/tour.css">
   <link rel="stylesheet" href="studio-guide.css">
+  <link rel="stylesheet" href="home.css">
   <script src="visits.js"></script>
 </head>
 <body>
@@ -44,15 +46,10 @@
     <div id="rain-experience">
       <section id="page1">
         <div class="stk-decor stk-hero-decor" aria-hidden="true">
-          <img class="eyes stk-wobble" src="sticker/img/eyes.svg" alt="">
-          <img class="glove stk-wobble" src="sticker/img/glove.svg" alt="">
+          <div class="home-eyes" data-drift="-70"><svg id="home-eyes" viewBox="0 0 140 100"><g fill="#fff" stroke="#000" stroke-width="5"><ellipse cx="38" cy="52" rx="30" ry="42"/><ellipse cx="102" cy="52" rx="30" ry="42"/></g><g data-pupil><ellipse cx="38" cy="52" rx="14" ry="20"/><ellipse cx="43" cy="43" rx="5" ry="7" fill="#fff"/></g><g data-pupil><ellipse cx="102" cy="52" rx="14" ry="20"/><ellipse cx="107" cy="43" rx="5" ry="7" fill="#fff"/></g></svg></div>
           <img class="drip stk-wobble" src="sticker/img/drip.svg" alt="">
           <img class="spark1" src="sticker/img/sparkle.svg" alt="">
-          <img class="spark2" src="sticker/img/sparkle-yellow.svg" alt="">
-          <img class="spark3" src="sticker/img/sparkle.svg" alt="">
-          <img class="cloud1" src="sticker/img/cloud.svg" alt="">
-          <img class="cloud2" src="sticker/img/cloud.svg" alt="">
-          <div class="stk-burst"><span>Cut the slow bits</span></div>
+          <div class="cloud2" data-drift="120"><img src="sticker/img/cloud.svg" alt=""></div>
         </div>
         <nav aria-label="Welcome navigation">
           <div id="logo">cutline</div>
@@ -60,29 +57,69 @@
             <a href="#page2">What's inside</a>
             <a href="./?guest#merge">Smart merge</a>
             <a href="./creators.html">What creators said</a>
+            <a href="./check.html">Check our work</a>
             <a href="#sign-in-card-wrap">Sign in</a>
           </div>
           <div id="btn-right">
             <a class="rain-pill" href="#sign-in-card-wrap">Open studio</a>
           </div>
         </nav>
-        <div id="hero">
-          <div id="big-txt">
-            <h1 class="rain-wordmark">cutline</h1><canvas id="threeCanvas" aria-hidden="true"></canvas>
-          </div>
-          <div id="bottom">
-            <p>Find the moments to cut before your Reel goes live.</p>
-            <div id="buttons">
-              <a class="rain-pill" href="./judge-demo.html">Try a sample Reel</a>
-              <a href="./?guest#merge">Merge raw clips</a>
-              <a href="#guest" data-guest-studio aria-controls="studio-workspace">Open the studio, no sign-in</a>
-              <a href="#sign-in-card-wrap">Sign in to studio</a>
-              <a href="#page2">See Cutline inside</a>
+        <div id="hero" class="home-hero">
+          <div class="home-copy">
+            <div id="big-txt">
+              <p class="rain-wordmark">cutline</p><canvas id="threeCanvas" aria-hidden="true"></canvas>
             </div>
+            <h1 class="home-question">Got a pile of raw clips?</h1>
+            <p class="home-answer">A brand turned 9 into one <span class="nowrap">55-second</span> video in about <span class="nowrap">3 minutes.</span></p>
+            <div class="home-actions">
+              <label class="rain-pill home-drop" for="home-clips"><span class="home-drop-label">Drop your clips</span><input id="home-clips" type="file" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv" multiple></label>
+              <a class="rain-pill home-sample" href="./judge-demo.html">Try a sample</a>
+            </div>
+            <p id="home-drop-status" class="home-status" role="status"></p>
+            <p class="home-quiet">Your clips stay on this device. Or <a href="#guest" data-guest-studio aria-controls="studio-workspace">look around the studio first</a>, no sign-in needed.</p>
           </div>
+          <figure id="take-board" class="take-board" aria-labelledby="board-caption">
+            <div class="board-bar"><button type="button" data-replay hidden>Play again</button></div>
+            <div class="board-body">
+              <p class="board-total"><span data-count>54.7</span> seconds</p>
+              <div class="board-rows" data-rows aria-hidden="true"></div>
+              <div class="board-strip" data-strip aria-hidden="true"></div>
+              <figcaption id="board-caption">
+                <p><span class="proof-tag is-measured">Measured</span> Nine takes, 77.9 seconds, trimmed to 54.7. Bars are the real lengths.</p>
+                <p><span class="proof-tag is-told">Estimate</span> The 3 minutes is from the person who made it. By hand, it took <span class="nowrap">30 to 40.</span></p>
+                <p><a href="./check.html">Check our work</a></p>
+              </figcaption>
+            </div>
+            <div class="stk-burst is-pink board-burst" data-burst aria-hidden="true"><span>30% shorter</span></div>
+            <svg id="home-glove" class="home-glove" viewBox="0 0 220 250" aria-hidden="true"><g stroke="#000" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#fff"><g class="finger is-left"><rect x="46" y="16" width="44" height="112" rx="22" transform="rotate(-20 68 118)"/></g><g class="finger is-right"><rect x="114" y="10" width="44" height="116" rx="22" transform="rotate(18 136 116)"/></g><path d="M40 132c0-20 16-34 38-34h62c22 0 40 16 40 40v22c0 32-24 50-56 50H90c-30 0-50-20-50-48Z"/><path d="M118 128a20 20 0 1 1 40 0a20 20 0 1 1-40 0Z"/><path d="M128 162a18 18 0 1 1 36 0a18 18 0 1 1-36 0Z"/><path d="M44 140c22-10 50-10 72 0 12 6 10 22-4 24-22 4-46 0-64-8"/><path d="M66 204h88c6 0 10 4 10 10v16c0 6-4 10-10 10H66c-6 0-10-4-10-10v-16c0-6 4-10 10-10Z"/></g><path d="M78 216v14M110 216v14M142 216v14" stroke="#000" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+          </figure>
         </div>
+        <p class="home-drop-here" aria-hidden="true">Let go to start</p>
       </section>
       <div class="stk-marquee" aria-hidden="true"><div><span>Cutline</span><span>Find the cut</span><span>Keep your voice</span><span>Cut the slow bits</span><span>Ship the Reel</span><span>Cutline</span><span>Find the cut</span><span>Keep your voice</span><span>Cut the slow bits</span><span>Ship the Reel</span></div></div>
+      <section id="two-sites" class="two-sites" aria-labelledby="two-sites-title">
+        <h2 id="two-sites-title">Why it takes two sites</h2>
+        <p class="two-lede">The brand keeps its numbers. You keep your video. Only a cut sheet and notes pass between them.</p>
+        <div id="two-scene" class="two-scene" aria-hidden="true">
+          <div class="two-site is-cutline">
+            <p class="two-name">Cutline</p>
+            <div class="two-card two-video" data-part="video"><span class="two-play"></span><b>Your video</b></div>
+          </div>
+          <div class="two-wall" data-part="wall"><i></i><i></i></div>
+          <div class="two-site is-desk">
+            <p class="two-name">Brand Desk</p>
+            <div class="two-card two-numbers" data-part="numbers"><span class="two-bars"><i></i><i></i><i></i><i></i><i></i></span><b>Its numbers</b></div>
+          </div>
+          <div class="two-paper two-sheet" data-part="sheet"><b>Cut sheet</b><span></span><span></span><span></span></div>
+          <div class="two-paper two-note" data-part="note">Show the product sooner</div>
+        </div>
+        <div class="two-facts">
+          <p><strong>What you send</strong> Timings and captions, after you approve them. Never the video.</p>
+          <p><strong>What comes back</strong> Notes on the cut, or a yes. Never the brand’s viewer numbers.</p>
+          <p><strong>Not proven yet</strong> <span class="proof-tag is-sample">Sample</span> The rules on Brand Desk are made up, and no brand has reviewed a cut there.</p>
+        </div>
+        <p class="two-links"><a class="button" href="https://cutline-brand-desk.vercel.app/" target="_blank" rel="noopener">Open Brand Desk</a></p>
+      </section>
       <main id="sign-in-card-wrap" class="sign-in" aria-labelledby="sign-in-heading">
         <div class="sign-in-art" aria-hidden="true"></div>
         <section class="sign-in-card">
