@@ -57,3 +57,11 @@
 }
 @media (max-width: 350px) { #studio-workspace .topbar .brand .reel { display: none; } }
 @media (min-width: 760px) { #studio .editor { scroll-margin-top: 96px; } }
+/* Laptops and tablets: closer links, so the longer menu takes no more rows than before */
+@media (min-width: 760px) and (max-width: 1399px) {
+  #studio-workspace .topbar { gap: 12px; }
+  #studio-workspace .topbar #page-sections { gap: 2px; }
+  #studio-workspace .topbar #page-sections a { padding-inline: 6px; }
+  #studio-workspace .topbar #page-sections .topbar-tour { margin-left: 4px; }
+  #studio-workspace .topbar #page-sections .topbar-logout { margin-left: 6px; }
+}
