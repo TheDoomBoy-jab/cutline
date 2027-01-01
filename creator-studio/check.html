@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="sticker/theme-toggle.js"></script>
+  <title>Check our work · Cutline</title>
+  <meta name="description" content="Where the numbers on Cutline's home page come from: nine real takes you can add up yourself, what is measured, what is someone's estimate, what is made up, and what has not been tested yet.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="gallery.css">
+  <link rel="stylesheet" href="poster.css">
+  <link rel="stylesheet" href="garden.css">
+  <link rel="stylesheet" href="gentle-rain/theme.css">
+  <link rel="stylesheet" href="merge.css">
+  <link rel="stylesheet" href="sticker/sticker.css">
+  <link rel="stylesheet" href="sticker/dark.css">
+  <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="check.css">
+  <script src="visits.js"></script>
+</head>
+<body class="merge-page check-page">
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Cutline home"><span class="reel" aria-hidden="true">✳</span> Cutline</a>
+    <nav aria-label="Site"><a href="./?guest#studio">Studio</a><a href="./merge.html">Smart merge</a><a href="./creators.html">Creators</a><a href="./judge-demo.html">Try a sample Reel</a></nav>
+  </header>
+  <main id="studio" class="check-main">
+    <section class="poster check-poster" aria-labelledby="check-title">
+      <div class="hero-copy">
+        <h1 id="check-title">Check our work</h1>
+        <p>The home page says a brand turned 9 raw takes into one 55-second video in about 3 minutes. Here is where each number comes from, and what we still can’t tell you.</p>
+      </div>
+    </section>
+
+    <section class="check-takes" aria-labelledby="takes-title">
+      <h2 id="takes-title">Nine takes, one video</h2>
+      <p>Each row is one phone take, drawn to its real length. The coloured part is in the video. The striped ends were trimmed.</p>
+      <div class="check-sum">
+        <p class="check-total" role="status" aria-live="off"><span data-sum-filmed>77.9</span> s filmed, <span data-sum-cut>23.2</span> s trimmed, <strong><span data-sum-kept>54.7</span> s</strong> left</p>
+        <div class="check-buttons">
+          <button class="button primary" type="button" id="add-up">Add it up</button>
+          <a class="button" id="takes-csv" download="cutline-nine-takes.csv" href="#takes-title">Download the numbers</a>
+        </div>
+      </div>
+      <div class="check-scroll">
+        <table>
+          <thead><tr><th scope="col">Take</th><th scope="col" class="check-bar-head">What was kept</th><th scope="col">Filmed</th><th scope="col">Trimmed</th><th scope="col">Kept</th></tr></thead>
+          <tbody id="takes-body"></tbody>
+          <tfoot id="takes-foot"></tfoot>
+        </table>
+      </div>
+      <div class="check-notes">
+        <p><strong>How we measured it.</strong> We searched the nine takes for the sound of the finished video, a quarter of a second at a time. Every stretch matched one take, in the order they were filmed. Each take was used as one unbroken piece, so nothing was cut from its middle. Times are good to about 0.05 seconds.</p>
+        <p><strong>What is missing.</strong> Eleven takes were filmed. The person who made the video left the last two out on purpose, so they are not counted here.</p>
+        <p><strong>What you can’t check.</strong> The brand and the person on camera stay private, so the footage isn’t here. You can check the sums, not the clips.</p>
+      </div>
+    </section>
+
+    <section class="check-real" aria-labelledby="real-title">
+      <h2 id="real-title">What is real, and what isn’t</h2>
+      <div class="check-kinds">
+        <div class="check-kind is-measured">
+          <h3>Measured</h3>
+          <p>We read these from the files.</p>
+          <ul>
+            <li>Nine takes, 77.9 s, became a 54.7 s video.</li>
+            <li>In <a href="./merge.html#merge-proof-title">an earlier video</a>, 14 takes, 114 s, became an 81 s draft with every line kept.</li>
+          </ul>
+        </div>
+        <div class="check-kind is-told">
+          <h3>Someone’s estimate</h3>
+          <p>People told us these. Nobody held a stopwatch.</p>
+          <ul>
+            <li>The video took about 3 minutes in Cutline. Merging and cutting by hand took the same person 30 to 40.</li>
+            <li>The brand has made three videos this way.</li>
+            <li>The seconds <a href="./creators.html">other creators</a> say they cut.</li>
+          </ul>
+        </div>
+        <div class="check-kind is-sample">
+          <h3>Made up for the demo</h3>
+          <p>These show how Cutline works. They prove nothing.</p>
+          <ul>
+            <li>The rules on Brand Desk. Its viewer numbers are real, read by eye from a brand’s charts.</li>
+            <li>The sample Reel, the sample Insights account and the simulated viewers.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="check-open" aria-labelledby="open-title">
+      <div>
+        <h2 id="open-title">How often are the cuts right? We don’t know yet.</h2>
+        <p>The sums above show how much was trimmed. They don’t show whether an editor would trim the same parts. That takes at least 15 uncut videos, marked by people who didn’t build Cutline and haven’t seen its cuts. Nobody has done that yet, so there is no score here.</p>
+        <p>We also can’t say that a tighter video gets more views. We haven’t tested it.</p>
+        <div class="check-buttons"><a class="button primary" href="./cut-test.html">Mark a video yourself</a><a class="button" href="https://github.com/TheDoomBoy-jab/cutline/blob/main/docs/cut-accuracy.md" target="_blank" rel="noopener">How scoring works</a></div>
+      </div>
+      <p class="check-score" aria-hidden="true">?</p>
+    </section>
+  </main>
+  <script type="module" src="./check.js"></script>
+</body>
+</html>

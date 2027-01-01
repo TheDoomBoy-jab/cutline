@@ -11,3 +11,6 @@ FriBidi LGPL-2.1; HarfBuzz MIT). Source for every component is available from th
 
 Fonts (vendor/fonts/): Anton Regular and Poppins ExtraBold from github.com/google/fonts, SIL Open Font
 License 1.1 (OFL-Anton.txt, OFL-Poppins.txt). Used by the animated caption looks in preview and export.
+
+Motion 15.1.0 (vendor/motion-15.1.0/motion.js): MIT, https://github.com/motiondivision/motion. An esbuild bundle of the npm
+package's animate, scroll, inView, stagger and spring (one-line entry: export {...} from 'motion').

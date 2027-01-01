@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 // Dark mode: every themed page loads the switch script in <head> (so a saved
 // dark choice applies before first paint) and the night palette after the
 // sticker theme (so it wins over it).
-const pages = ['index.html', 'merge.html', 'creators.html', 'judge-demo.html'];
+const pages = ['index.html', 'merge.html', 'creators.html', 'check.html', 'judge-demo.html'];
 
 for (const page of pages) {
   test(`${page} loads the theme switch early and dark.css after sticker.css`, async () => {

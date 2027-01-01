@@ -1,0 +1,61 @@
+/* "Check our work" page. Sticker theme, shared pieces in home.css. */
+.check-page { --home-ink: #000; }
+html[data-theme="dark"] .check-page { --home-ink: var(--n-ink); }
+.check-page main#studio { color: var(--home-ink); }
+.check-page #studio .poster .hero-copy { max-width: 100% !important; }
+.check-page #studio .poster .hero-copy > p { margin-inline: 0; max-width: 62ch; font: 600 clamp(1.08rem, 1.6vw, 1.3rem)/1.45 var(--k-body) !important; -webkit-text-stroke: 0 !important; text-shadow: none !important; }
+.check-page section:not(.poster) { margin-top: clamp(2.6rem, 6vw, 4.4rem); }
+.check-page h2 { margin: 0 0 .7rem; font: 400 clamp(1.6rem, 3.4vw, 2.6rem)/1.12 var(--k-display); color: var(--home-ink); text-wrap: balance; letter-spacing: 0; }
+.check-page section:not(.poster) p { max-width: 68ch; font: 500 1.06rem/1.5 var(--k-body); }
+.check-page a:not(.button, .brand, nav a) { text-decoration: underline; text-underline-offset: 3px; font-weight: 700; }
+
+.check-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin: 1.4rem 0 1rem; }
+.check-page .check-sum .check-total { margin: 0; font: 400 clamp(1.1rem, 2.2vw, 1.55rem)/1.75 var(--k-display); font-variant-numeric: tabular-nums; transform-origin: 0 50%; }
+.check-total strong { padding: .05em .35em .12em; font-weight: 400; color: #000; background: var(--k-yellow); border: var(--k-line) solid #000; border-radius: 10px; white-space: nowrap; }
+.check-buttons { display: flex; flex-wrap: wrap; gap: .8rem; }
+.check-page .check-buttons .button { display: inline-flex; align-items: center; min-height: 48px; text-decoration: none; cursor: pointer; }
+
+.check-page #studio .check-scroll { background: #fffdf4; color: #000; border: var(--k-line) solid #000; border-radius: 20px; box-shadow: var(--k-shadow); overflow: hidden; }
+#studio.check-main .check-scroll table { background: none !important; color: #000 !important; }
+.check-scroll table { width: 100%; border-collapse: collapse; font: 600 1rem/1.2 var(--k-body); font-variant-numeric: tabular-nums; }
+#studio.check-main .check-scroll :is(th, td) { color: #000; }
+.check-scroll :is(th, td) { padding: .5rem .8rem; text-align: right; white-space: nowrap; color: #000; background: none; border: 0; }
+.check-scroll :is(th:first-child, .check-bar, .check-bar-head) { text-align: left; }
+.check-scroll thead th { padding-block: .75rem; background: var(--k-pink); border-bottom: var(--k-line) solid #000; font-weight: 700; }
+.check-scroll tbody tr + tr { border-top: 1.5px solid rgba(0, 0, 0, .16); }
+.check-scroll tbody tr { transition: background .25s; }
+.check-scroll tbody tr.is-counted { background: #ffe995; }
+.check-scroll tfoot { border-top: var(--k-line) solid #000; background: var(--k-yellow); }
+.check-scroll tfoot td:not(.check-bar), .check-scroll tfoot th { font: 400 1.05rem/1 var(--k-display); padding-block: .9rem; }
+.check-scroll tfoot .check-bar { white-space: normal; font-weight: 500; font-size: .95rem; }
+.check-bar { width: 60%; }
+.check-take { position: relative; display: block; height: 24px; border: 2px solid #000; border-radius: 5px; overflow: hidden; background: repeating-linear-gradient(-45deg, #fff 0 5px, #cfcabb 5px 9px); }
+.check-take .board-keep { position: absolute; top: 0; height: 100%; box-sizing: border-box; border: 0 solid #000; border-width: 0 2px; border-radius: 0; }
+.check-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.check-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 2rem; margin-top: 1.5rem; }
+.check-page .check-notes strong { display: block; }
+
+.check-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; margin-top: 1.4rem; align-items: start; }
+.check-kind { padding: 1.1rem 1.2rem 1.3rem; color: #000; background: var(--k-green); border: var(--k-line) solid #000; border-radius: 20px; box-shadow: var(--k-shadow); }
+.check-kind.is-told { background: var(--k-yellow); } .check-kind.is-sample { background: var(--k-pink); }
+html #studio.check-main .check-kind a:not(.button) { color: #000; }
+#studio.check-main .check-kind h3 { margin: 0 0 .4rem; font: 400 1.35rem/1.15 var(--k-display); color: #000; }
+.check-kind p { margin: 0; }
+.check-kind ul { display: grid; gap: .55rem; margin: .8rem 0 0; padding-left: 1.1rem; font: 600 1.02rem/1.42 var(--k-body); }
+
+.check-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem 3rem; padding-bottom: 2rem; }
+.check-open .check-buttons { margin-top: 1.3rem; }
+#studio.check-main section .check-score {
+  margin: 0; padding: 0 1rem; font: 400 clamp(7rem, 20vw, 15rem)/1 var(--k-display); color: var(--k-blue);
+  -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 5px 5px 0 #000, 11px 11px 0 var(--k-pink), 14px 14px 0 #000; rotate: 4deg;
+}
+@media (max-width: 760px) {
+  .check-page #studio .poster { padding-top: 1.4rem !important; }
+  .check-page #studio .poster .hero-copy { padding-top: 0 !important; }
+  .check-notes, .check-kinds, .check-open { grid-template-columns: minmax(0, 1fr); }
+  #studio.check-main section .check-score { display: none; }
+  .check-scroll :is(th, td) { padding: .5rem .45rem; font-size: .92rem; }
+  .check-scroll tr > :nth-child(4) { display: none; }
+  .check-bar { width: 50%; }
+  .check-take { height: 20px; }
+}
