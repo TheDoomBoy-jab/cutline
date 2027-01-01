@@ -64,3 +64,33 @@ test('smart merge keeps voice on the picture across many clips (no growing lag)'
     for(const [i,o] of offsets.entries()) assert.ok(Math.abs(o)<0.045,`marker ${i}: audio off by ${(o*1000).toFixed(0)} ms`);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+// No AAC noise substitution (aac_pns): decoders fill it with random noise, so it never repeats exactly.
+test('smart merge picks the same frames and sound whether or not it skips ahead, and when a clip is split at a cut', {skip:!available}, () => {
+  const dir=mkdtempSync(join(tmpdir(),'cutline-merge-seek-'));
+  const run=(args)=>{const r=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y',...args],{encoding:'utf8',timeout:120000,maxBuffer:1<<28});assert.equal(r.status,0,r.stderr);return r.stdout;};
+  try {
+    const input=join(dir,'clip.mp4'), size={width:96,height:160};
+    run(['-f','lavfi','-i','testsrc2=size=96x160:rate=30000/1001:duration=8','-f','lavfi','-i','anoisesrc=r=44100:d=8:seed=3:a=0.3',
+      '-c:v','libx264','-bf','3','-g','90','-c:a','aac','-aac_pns','0',input]);
+    const keep=[{start:3.217,end:4.9},{start:5.6,end:6.81}];
+    const args=partArgs({input,output:join(dir,'seek.mov'),keep,...size});
+    assert.deepEqual(args.slice(0,2),['-ss','2']);
+    run(args);
+    // The same cut with the whole clip decoded from its first frame.
+    const whole=[...args.slice(2,-1),join(dir,'whole.mov')];
+    const filter=whole.indexOf('-filter_complex')+1;
+    whole[filter]=whole[filter].replace(/trim=start=([\d.]+):end=([\d.]+),(a?)setpts=PTS-[\d.]+/g,
+      (_,s,e,a)=>`trim=start=${(+s+2).toFixed(3)}:end=${(+e+2).toFixed(3)},${a}setpts=PTS-${(+s+2).toFixed(3)}`);
+    run(whole);
+    const hash=(file,stream)=>run(['-i',file,'-map','0:'+stream,'-f','md5','-']);
+    for(const stream of ['v','a']) assert.equal(hash(join(dir,'seek.mov'),stream),hash(join(dir,'whole.mov'),stream),stream);
+    const split=keep.map((k,i)=>{const output=join(dir,`split${i}.mov`);run(partArgs({input,output,keep:[k],...size}));return output;});
+    for(const [name,files] of [['one',[join(dir,'seek.mov')]],['two',split]]){
+      writeFileSync(join(dir,name+'.txt'),concatList(files));
+      run(joinArgs({list:join(dir,name+'.txt'),output:join(dir,name+'.mp4')}));
+    }
+    assert.equal(hash(join(dir,'one.mp4'),'a'),hash(join(dir,'two.mp4'),'a'));
+    assert.deepEqual(partArgs({input:'clip.webm',output:'p.mov',keep,...size}).slice(0,2),['-i','clip.webm']);
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});

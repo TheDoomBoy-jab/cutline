@@ -488,11 +488,17 @@ export function mergedTimeline(plan) {
 // frame). Parts carry PCM audio in a .mov, because AAC rounds each part up to
 // whole 1024-sample frames and adds priming, which the concat demuxer turns
 // into audio that drifts later with every clip. joinArgs encodes AAC once.
+//
+// The input is opened about a second before the first kept range, in whole
+// seconds so timestamps shift exactly and the same frames are picked. Decoding
+// is half of the export time, so footage cut from the start should not cost any.
+// Only for MP4/MOV: in WebM and AVI, seeking moved the sound by 1-11 ms in tests.
 export function partArgs({input, output, keep, width, height, fps = 30, hasAudio = true, crf = 23}) {
   const pieces = keep.map(r => ({start: Math.round(r.start * fps) / fps, end: Math.round(r.end * fps) / fps}))
     .map(r => ({...r, frames: Math.round((r.end - r.start) * fps)})).filter(r => r.frames > 0);
   if (!pieces.length) throw Error('Nothing to keep in this clip.');
   const n = pieces.length;
+  const seek = /\.(mp4|mov|m4v)$/i.test(input) ? Math.max(0, Math.floor(Math.min(...pieces.map(r => r.start))) - 1) : 0;
   const v = [], a = [], labels = [];
   // Decode/scale only once per clip using split/asplit when keeping multiple ranges,
   // avoiding N redundant full-file decodes inside single-threaded FFmpeg.wasm.
@@ -506,7 +512,7 @@ export function partArgs({input, output, keep, width, height, fps = 30, hasAudio
     : pieces.map(() => '');
 
   pieces.forEach((r, i) => {
-    const s = r.start.toFixed(3), e = r.end.toFixed(3), d = (r.frames / fps).toFixed(6);
+    const s = (r.start - seek).toFixed(3), e = (r.end - seek).toFixed(3), d = (r.frames / fps).toFixed(6);
     const vOut = n === 1 ? '[outv]' : `[v${i}]`;
     const aOut = n === 1 ? '[outa]' : `[a${i}]`;
     v.push(`${vInputs[i]}trim=start=${s}:end=${e},setpts=PTS-${s}/TB,scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,` +
@@ -520,7 +526,7 @@ export function partArgs({input, output, keep, width, height, fps = 30, hasAudio
     if (n > 1) labels.push(`[v${i}][a${i}]`);
   });
   const filter = (n === 1 ? [...v, ...a] : [...v, ...a, `${labels.join('')}concat=n=${n}:v=1:a=1[outv][outa]`]).join(';');
-  return ['-i', input, '-filter_complex', filter, '-map', '[outv]', '-map', '[outa]',
+  return [...(seek ? ['-ss', String(seek)] : []), '-i', input, '-filter_complex', filter, '-map', '[outv]', '-map', '[outa]',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps),
     '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-f', 'mov', output];
 }
