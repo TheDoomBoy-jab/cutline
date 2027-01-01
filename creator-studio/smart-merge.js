@@ -1,6 +1,7 @@
 // Smart merge: bring raw clips -> transcribe on device -> plan -> review -> export.
 // Mounted inside the studio ("Many raw clips") and on the standalone /merge.html.
 import {runEditorPass, editorLines} from './merge-editor.js';
+import {encoderCount, deviceLimits, planJobs, runJobs} from './merge-export.js';
 import {planSmartMerge, mergeRanges, subtract, naturalCompare, partArgs, joinArgs, concatList, outputSize} from './take-plan.js';
 import {countFinished} from './work-counter.js';
 import {parseLinks, driveDownloadUrl, isVideoFile, downloadVideo, parseProbeLog} from './merge-sources.js';
@@ -84,17 +85,18 @@ const STAGES = {'loading-model': 'loading speech model', 'detecting-language': '
 // model and, if needed, makes a small H.264 copy for the preview player.
 // Export always encodes from the original file.
 let decoder = null;
+async function openFFmpeg() {
+  const {FFmpeg} = await import('./vendor/ffmpeg/index.js');
+  const ffmpeg = new FFmpeg();
+  try {
+    await ffmpeg.load({classWorkerURL: FFMPEG_WORKER_URL,
+      coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
+      wasmURL: new URL('./vendor/core/ffmpeg-core.wasm', import.meta.url).href});
+  } catch (error) { ffmpeg.terminate(); throw error; }
+  return ffmpeg;
+}
 async function getDecoder() {
-  if (!decoder) {
-    decoder = (async () => {
-      const {FFmpeg} = await import('./vendor/ffmpeg/index.js');
-      const ffmpeg = new FFmpeg();
-      await ffmpeg.load({classWorkerURL: FFMPEG_WORKER_URL,
-        coreURL: new URL('./vendor/core/ffmpeg-core.js', import.meta.url).href,
-        wasmURL: new URL('./vendor/core/ffmpeg-core.wasm', import.meta.url).href});
-      return ffmpeg;
-    })().catch(error => { decoder = null; throw error; });
-  }
+  decoder ||= openFFmpeg().catch(error => { decoder = null; throw error; });
   return decoder;
 }
 export function releaseDecoder() {
@@ -838,43 +840,64 @@ export function mountSmartMerge(root, {onUse = null, onPlan = null} = {}) {
   async function renderMerged(label) {
     let encoder = null;
     const parts = [];
-    const onProgress = ({progress}) => say('export-status', `${label}: clip ${current + 1} of ${usedCount}… ${Math.max(0, Math.min(99, Math.round(progress * 100)))}%`);
-    let current = 0;
-    let usedCount = 0;
     try {
       say('export-status', 'Loading the video encoder on this device…');
       // Reuse the shared FFmpeg.wasm instance so decoding + export compile WASM once.
       encoder = await getDecoder();
       const used = plan.clips.map(c => ({plan: c, clip: clips.find(x => x.id === c.id), keep: finalKeep(c)})).filter(x => x.keep.length);
       if (!used.length) throw Error('Every part is cut. Keep at least one line.');
-      usedCount = used.length;
       const fast = $('export-quality')?.value === '720';
       const {width, height} = outputSize(used.map(x => x.clip), {shortSide: fast ? 720 : 1080});
       const crf = fast ? 26 : 23;
-      encoder.on('progress', onProgress);
-      for (const [i, item] of used.entries()) {
-        current = i;
-        const ext = (item.clip.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
-        const input = `in${i}.${ext}`, output = `part${i}.mov`;
-        say('export-status', `${label}: clip ${i + 1} of ${used.length} (${fast ? '720p fast' : '1080p'})…`);
-        await encoder.writeFile(input, new Uint8Array(await item.clip.file.arrayBuffer()));
-        const code = await encoder.exec(partArgs({input, output, keep: item.keep, width, height, hasAudio: item.clip.hasAudio, crf}));
-        await encoder.deleteFile(input);
-        if (code !== 0) throw Error(`Could not encode ${item.clip.name}.`);
-        parts.push(output);
-      }
+      const limits = deviceLimits();
+      const jobs = planJobs(used, {encoders: encoderCount({...limits, jobs: Infinity})});
+      const total = jobs.reduce((sum, job) => sum + job.seconds, 0);
+      const done = jobs.map(() => 0); // seconds of finished video per job
+      let shown = 0;
+      const showProgress = () => {
+        shown = Math.max(shown, Math.min(99, Math.round(done.reduce((sum, s) => sum + s, 0) / total * 100)));
+        say('export-status', `${label} ${used.length} clip${used.length === 1 ? '' : 's'} (${fast ? '720p fast' : '1080p'})… ${shown}%`);
+      };
+      const encode = async (ffmpeg, job) => {
+        const {clip} = job;
+        const ext = (clip.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+        const input = `in${job.index}.${ext}`, output = `part${job.index}.mov`;
+        const onProgress = ({time}) => { // microseconds of this part written so far
+          if (!(time > 0)) return;
+          done[job.index] = Math.min(job.seconds, time / 1e6);
+          showProgress();
+        };
+        ffmpeg.on('progress', onProgress);
+        try {
+          await ffmpeg.writeFile(input, new Uint8Array(await clip.file.arrayBuffer()));
+          const code = await ffmpeg.exec(partArgs({input, output, keep: job.keep, width, height, hasAudio: clip.hasAudio, crf}));
+          if (code !== 0) throw Error(`Could not encode ${clip.name}.`);
+          const bytes = ffmpeg === encoder ? null : await ffmpeg.readFile(output);
+          done[job.index] = job.seconds;
+          showProgress();
+          return {output, bytes};
+        } finally {
+          ffmpeg.off('progress', onProgress);
+          await ffmpeg.deleteFile(input).catch(() => {});
+          if (ffmpeg !== encoder) await ffmpeg.deleteFile(output).catch(() => {});
+        }
+      };
+      parts.push(...jobs.map(job => `part${job.index}.mov`));
+      showProgress();
+      const encoded = await runJobs(jobs, {first: encoder, encode, count: encoderCount({...limits, jobs: jobs.length}),
+        openEncoder: openFFmpeg, closeEncoder: ffmpeg => ffmpeg.terminate()});
+      for (const {output, bytes} of encoded) if (bytes) await encoder.writeFile(output, bytes);
       say('export-status', 'Joining the parts…');
       await encoder.writeFile('parts.txt', new TextEncoder().encode(concatList(parts)));
       const code = await encoder.exec(joinArgs({list: 'parts.txt', output: 'merged.mp4'}));
       if (code !== 0) throw Error('Could not join the parts.');
       const merged = new File([await encoder.readFile('merged.mp4')], 'cutline-merged.mp4', {type: 'video/mp4'});
-      const total = plan.clips.reduce((sum, c) => sum + c.duration, 0);
+      const raw = plan.clips.reduce((sum, c) => sum + c.duration, 0);
       const kept = used.reduce((sum, x) => sum + x.keep.reduce((s, r) => s + r.end - r.start, 0), 0);
-      countFinished('merge', {files: used.map(x => x.clip.file), secondsTrimmed: total - kept > 0.05 ? total - kept : 0});
+      countFinished('merge', {files: used.map(x => x.clip.file), secondsTrimmed: raw - kept > 0.05 ? raw - kept : 0});
       return merged;
     } finally {
       if (encoder) {
-        encoder.off?.('progress', onProgress);
         for (const f of [...parts, 'parts.txt', 'merged.mp4']) {
           try { await encoder.deleteFile(f); } catch {}
         }
