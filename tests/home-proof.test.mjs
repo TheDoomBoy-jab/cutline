@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {TAKES, kept, seconds, takesCsv, totals} from '../creator-studio/take-proof.js';
 
 const read = name => readFile(new URL(`../creator-studio/${name}`, import.meta.url), 'utf8');
-const text = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+const text = html => html.split(/<[^>]*>/).join('').split(/\s+/).join(' ');
 
 test('the numbers printed on the pages are the sums of the nine takes', async () => {
   const sum = totals();
